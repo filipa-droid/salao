@@ -164,9 +164,9 @@ export function renderFicha(el, [id]) {
         ${(c.familia || []).length ? `<div class="chips">${c.familia.map(f => `<button class="chip" data-fam="${f.id}">${h(f.nome)}${f.num ? ` <i class="cnum">nº ${f.num}</i>` : ''}</button>`).join('')}</div>` : '<p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p>'}</section>
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precos.map(k => { const s = M.service(k), p = c.precos[k]; return `<button class="li btnli" data-pr="${k}"><span>${h(s.nome)}<small>${durTxt(p.dur || s.dur)} · normal ${eur(s.preco)}</small></span><span><b>${eur(p.preco)}</b> ›</span></button>`; }).join('') : '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
-      ${c.zappy && (c.zappy.hist || []).length ? `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3><button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button></div>
-        <p class="muted">${c.zappy.hist.length} ${c.zappy.hist.length === 1 ? 'marcação' : 'marcações'} da Zappy. Usa <b>Adicionar</b> no histórico abaixo para as passar com os serviços da app.</p>
-        <div class="zhist">${c.zappy.hist.map(z => `<div class="zrow"><span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span><span class="hs">${h(z.servico || '—')}</span><span class="hv"><b>${z.preco != null && z.preco !== '' ? (typeof z.preco === 'number' ? eur(z.preco) : h(z.preco)) : ''}</b><small>${h(z.estado || '')}</small></span></div>`).join('')}</div></section>` : ''}
+      ${c.zappy && (c.zappy.hist || []).length ? (() => { const zh = zappyOrdem(c.zappy.hist), nf = zh.filter(x => x.z.feito).length; return `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3><button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button></div>
+        <p class="muted">Marcações passadas e futuras da Zappy${nf ? ` · ${nf} de ${zh.length} já na app` : ''}. Toca em <b>+</b> para a passares para a app com os serviços certos: as futuras vão para a agenda, as passadas para o histórico.</p>
+        <div class="zhist">${zh.map(({ z, i, fut }) => `<div class="zrow${z.feito ? ' done' : ''}${fut ? ' fut' : ''}"><span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span><span class="hs">${h(z.servico || '—')}${fut ? '<small class="zfut">Futura</small>' : ''}</span><span class="hv"><b>${z.preco != null && z.preco !== '' ? (typeof z.preco === 'number' ? eur(z.preco) : h(z.preco)) : ''}</b><small>${h(z.estado || '')}</small></span>${z.feito ? `<span class="zok" title="Já está na app">${icon('check', 16)}</span>` : `<button class="icon-btn sm zadd" data-zadd="${i}" aria-label="Passar para a app">+</button>`}</div>`).join('')}</div></section>`; })() : ''}
       <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
         ${hist.length ? histFiltros(c, hist) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
     </div>`;
@@ -177,6 +177,13 @@ export function renderFicha(el, [id]) {
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => { const f = hf[c.id]; bookingForm({ clientId: c.id, famId: f && f.quem && f.quem !== 'eu' ? f.quem : null, passada: true }); };
   if (hist.length) histLigar(el, c, hist);
+  el.querySelectorAll('[data-zadd]').forEach(x => (x.onclick = () => {
+    const i = +x.dataset.zadd, z = c.zappy.hist[i], fut = zFutura(z);
+    const nota = 'Zappy: ' + [z.servico, z.preco !== '' && z.preco != null ? (typeof z.preco === 'number' ? eur(z.preco) : z.preco) : '', z.estado].filter(v => v && !/por indicar/.test(v)).join(' · ');
+    bookingForm({ clientId: c.id, data: z.data, inicio: z.hora || '', passada: !fut, notas: nota, onSave: async () => {
+      const cc = M.client(c.id); if (cc && cc.zappy && cc.zappy.hist && cc.zappy.hist[i]) { cc.zappy.hist[i].feito = true; await db.put('clients', cc); }
+    } });
+  }));
   const pk = q('[data-provok]'); if (pk) pk.onclick = async () => { if (!(await confirmBox('Guardar a ficha de ' + c.nome + '? Passa para a lista normal de clientes.', 'Guardar ficha'))) return; c.provisoria = false; await db.put('clients', c); toast('Ficha guardada: ' + c.nome + ' está na lista de clientes'); };
   el.querySelectorAll('[data-zdel]').forEach(b => (b.onclick = async () => {
     const k = b.dataset.zdel;
@@ -274,4 +281,16 @@ function histLigar(el, c, hist) {
   [['#h-de', 'de'], ['#h-ate', 'ate'], ['#h-est', 'est'], ['#h-serv', 'serv'], ['#h-quem', 'quem']].forEach(([s, k]) => { const i = q(s); if (i) i.addEventListener('change', () => { f[k] = i.value; draw(); }); });
   q('[data-hclr]').onclick = () => { hf[c.id] = null; renderFicha(el, [c.id]); enhanceDates(el); };
   draw();
+}
+
+// Histórico da Zappy: futuras primeiro (da mais próxima para a mais longe), depois as passadas (da mais recente para a mais antiga)
+function zFutura(z) {
+  const t = todayIso(); if (!z.data) return false;
+  if (z.data !== t) return z.data > t;
+  const n = new Date(); return (z.hora || '00:00') >= String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0');
+}
+function zappyOrdem(hist) {
+  const L = hist.map((z, i) => ({ z, i, fut: zFutura(z) }));
+  const k = x => (x.z.data || '') + ' ' + (x.z.hora || '');
+  return L.filter(x => x.fut).sort((a, b) => k(a).localeCompare(k(b))).concat(L.filter(x => !x.fut).sort((a, b) => k(b).localeCompare(k(a))));
 }

@@ -23,9 +23,9 @@ function servOpts(sel, clientId) {
   return '<option value="">Escolher serviço…</option>' + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
 }
 
-export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {}) {
+export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave } = {}) {
   // passada: adicionar à mão uma marcação que já aconteceu (fica logo concluída, faltou ou desmarcada)
-  const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: '' };
+  const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: notas || '' };
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
   const st = { rep: '', ate: addIso(b.data, 91) };
   const pn = sheet(sheetHead(edit ? 'Editar marcação' : passada ? 'Adicionar marcação anterior' : 'Nova marcação') + `<div class="form">
@@ -165,6 +165,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
       toast(edit ? 'Marcação alterada' : passada ? 'Adicionada ao histórico' : 'Marcação guardada');
     }
     pn.close();
+    if (onSave) onSave(b);
   };
   cliBox(); famBox(); itemsBox();
   return pn;
