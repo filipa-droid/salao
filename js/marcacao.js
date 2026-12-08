@@ -5,7 +5,7 @@ import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays
 
 function timeOpts(sel, incEnd) {
   const s = db.settings(); let o = '';
-  for (let m = 0; m < 24 * 60 + (incEnd ? 1 : 0); m += 15) o += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`;
+  for (let m = 0; m < 24 * 60 + (incEnd ? 1 : 0); m += 5) o += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`;
   if (sel && !o.includes(`>${sel}<`)) o = `<option selected>${sel}</option>` + o;
   return o;
 }

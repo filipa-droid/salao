@@ -23,6 +23,31 @@ export function dRel(s) {
   if (s === addIso(t, -1)) return 'ontem';
   return dWeek(s).toLowerCase();
 }
+// Campos de data com aspeto igual aos outros: mostra "Hoje, ter 8 dez" e abre o calendário do telemóvel ao tocar
+export function dateTxt(s) {
+  if (!s) return '';
+  const t = todayIso(), d = parse(s);
+  const base = WD[d.getDay()].toLowerCase() + ' ' + d.getDate() + ' ' + MS[d.getMonth()] + (d.getFullYear() !== parse(t).getFullYear() ? ' ' + d.getFullYear() : '');
+  if (s === t) return 'Hoje, ' + base;
+  if (s === addIso(t, 1)) return 'Amanhã, ' + base;
+  if (s === addIso(t, -1)) return 'Ontem, ' + base;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+export function enhanceDates(root) {
+  root.querySelectorAll('input[type=date]:not([data-pick]):not(.dnative)').forEach(inp => {
+    const w = document.createElement('span');
+    w.className = 'dfield';
+    inp.replaceWith(w);
+    inp.classList.add('dnative');
+    w.innerHTML = `<span class="dtxt"></span>${icon('agenda', 18)}`;
+    w.appendChild(inp);
+    const txt = w.firstElementChild;
+    const upd = () => { txt.textContent = inp.value ? dateTxt(inp.value) : (inp.dataset.ph || 'Escolher dia'); txt.classList.toggle('ph', !inp.value); };
+    inp.addEventListener('input', upd); inp.addEventListener('change', upd);
+    inp.addEventListener('click', () => { try { inp.showPicker(); } catch (e) {} });
+    upd();
+  });
+}
 export const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 export const toHM = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 export const durTxt = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) : '') : m + ' min');
@@ -100,6 +125,7 @@ export function sheet(html, { onClose, wide } = {}) {
   wrap.innerHTML = `<div class="sheet-bd"></div><div class="sheet-pn${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   root.appendChild(wrap);
   const pn = wrap.lastElementChild;
+  enhanceDates(pn);
   const close = () => { if (!wrap.isConnected) return; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
   pn.close = close;
   wrap.firstElementChild.addEventListener('click', close);
