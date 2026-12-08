@@ -77,15 +77,24 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
     q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; b.famId = x.dataset.famid || null; famBox(); };
   }
   // --- serviços ---
+  // Ao escolher o serviço: se a cliente tem preço próprio entra esse; senão, se o serviço tem PVP,
+  // o valor fica vazio com o PVP em sombreado como sugestão; senão entra o valor normal.
+  const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
+  function aplicar(it) {
+    const c = M.client(b.clientId), proprio = c && c.precos && c.precos[it.serviceId];
+    Object.assign(it, M.priceFor(b.clientId, it.serviceId));
+    it.semValor = !proprio && !!pvpOf(it);
+    if (it.semValor) it.preco = 0;
+  }
   function itemsBox() {
     q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
       <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
       ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
-      <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${money(it.preco)}"> €</span></label></div></div>`).join('');
+      <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
     fim();
   }
   function refreshItems() { // ao trocar de cliente, aplica os preços dela
-    b.items.forEach(it => { if (it.serviceId) Object.assign(it, M.priceFor(b.clientId, it.serviceId)); });
+    b.items.forEach(it => { if (it.serviceId) aplicar(it); });
     itemsBox();
   }
   q('[data-items]').addEventListener('change', e => {
@@ -93,12 +102,12 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
     const it = b.items[+row.dataset.i], k = e.target.dataset.k;
     if (k === 'serviceId') {
       if (e.target.value === '_outro') { it.serviceId = ''; it.outro = true; it.nome = ''; }
-      else { const s = M.service(e.target.value); it.serviceId = e.target.value; it.outro = false; it.nome = s ? s.nome : ''; Object.assign(it, M.priceFor(b.clientId, it.serviceId)); }
+      else { const s = M.service(e.target.value); it.serviceId = e.target.value; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
       itemsBox();
       if (it.outro) { const f = q(`[data-i="${row.dataset.i}"] [data-k=nome]`); if (f) f.focus(); }
     } else if (k === 'nome') it.nome = e.target.value.trim();
     else if (k === 'dur') { it.dur = Math.max(5, parseInt(e.target.value, 10) || 30); fim(); }
-    else if (k === 'preco') it.preco = num(e.target.value);
+    else if (k === 'preco') { it.preco = num(e.target.value); it.semValor = !e.target.value.trim(); }
   });
   q('[data-items]').addEventListener('click', e => { const r = e.target.closest('[data-rm]'); if (!r) return; b.items.splice(+r.closest('[data-i]').dataset.i, 1); itemsBox(); });
   q('[data-additem]').onclick = () => { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); };
@@ -125,7 +134,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
     if (!b.clientId) { toast('Escolhe ou cria a cliente'); q('#f-cli') && q('#f-cli').focus(); return; }
     b.items = b.items.filter(i => i.serviceId || i.nome);
     if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
-    b.items.forEach(i => { delete i.outro; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
+    b.items.forEach(i => { delete i.outro; delete i.semValor; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
     b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value;
     if (passada) {
       const e = est.value;

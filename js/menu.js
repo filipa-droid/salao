@@ -69,7 +69,7 @@ function servForm(s0) {
   const cats = [...new Set(M.services().map(x => x.cat).filter(Boolean))];
   const pn = sheet(sheetHead(s0 ? 'Editar serviço' : 'Novo serviço') + `<div class="form">
     <div class="row2 nome-pvp"><div class="fld"><label for="s-n">Nome</label><input id="s-n" value="${h(s.nome)}" placeholder="Ex.: Coloração raiz" autofocus></div>
-      <div class="fld"><label for="s-pvp">PVP</label><input id="s-pvp" value="${h(pvpTxt(s.pvp))}" placeholder="Ex.: 50€ - 65€" autocomplete="off"></div></div>
+      <div class="fld"><label for="s-pvp">PVP</label><input id="s-pvp" type="text" inputmode="text" value="${h(pvpTxt(s.pvp))}" placeholder="Ex.: 50€ - 65€" autocomplete="off"></div></div>
     <div class="fld"><label for="s-c">Categoria</label><input id="s-c" list="s-cats" value="${h(s.cat || '')}" placeholder="Ex.: Coloração"><datalist id="s-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
     <div class="row2"><div class="fld"><label for="s-d">Duração (min)</label><input id="s-d" inputmode="numeric" value="${s.dur}"></div><div class="fld"><label for="s-p">Valor (€)</label><input id="s-p" inputmode="decimal" value="${money(s.preco)}"></div></div>
     <button class="btn primary big" data-save>Guardar serviço</button>${s0 ? '<button class="btn danger-ghost" data-del>Apagar serviço</button>' : ''}</div>`);

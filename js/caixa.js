@@ -49,6 +49,8 @@ export function bookingActions(b) {
 
 export function caixa(b) {
   const it = b.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 }));
+  // serviço sem valor escrito na marcação: o campo fica vazio com o PVP em sombreado
+  const pvp = b.items.map(i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; });
   const p = { metodo: 'Dinheiro', desconto: 0 };
   const pn = sheet(sheetHead('Caixa · ' + M.whoName(b)) + `<div class="form">
     <div data-its></div>
@@ -59,11 +61,13 @@ export function caixa(b) {
   const q = s => pn.querySelector(s);
   const tot = () => Math.max(0, it.reduce((t, i) => t + i.preco, 0) - p.desconto);
   const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = 'Receber ' + eur(tot()); };
-  q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${money(i.preco)}"> €</span></div>`).join('');
+  q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
   q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
   q('[data-pay]').onclick = async () => {
+    const falta = [...pn.querySelectorAll('[data-k]')].find(x => !x.value.trim());
+    if (falta) { toast('Escreve o valor de ' + it[+falta.dataset.k].nome); falta.focus(); return; }
     b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100, em: new Date().toISOString() };
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
     await db.put('bookings', b);

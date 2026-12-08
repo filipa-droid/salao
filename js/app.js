@@ -63,7 +63,17 @@ async function start() {
   let rz, lastW = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW) return; lastW = innerWidth; if (/^#\/?agenda|^$/.test(location.hash) && !document.querySelector('.sheet')) { cur = ''; route(); } }, 250); });
   setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   route();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Atualizações: ao voltar à app procura versão nova; quando chega, recarrega sozinha (se não estiveres a meio de um formulário)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let pend = false;
+    const reload = () => { if (document.querySelector('.sheet')) { pend = true; return; } location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) reload(); });
+    setInterval(() => { if (pend && !document.querySelector('.sheet')) location.reload(); }, 3000);
+  }
 }
 start();
 window.__app = { db, go };
