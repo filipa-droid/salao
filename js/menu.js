@@ -50,7 +50,7 @@ export function renderServicos(el) {
   const cats = Object.keys(byCat);
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço${list.length > 1 ? ' · arrasta ⋮⋮ para ordenar' : ''}</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
     ${list.length ? `<div class="groups" data-cats>${cats.map(c => `<div class="group" data-sid="${h(c)}"><div class="ghd">${cats.length > 1 ? `<span class="grip" data-cgrip aria-label="Arrastar categoria">${icon('grip', 16)}</span>` : ''}<span class="gn">${h(c)}</span><span>${byCat[c].length}</span></div>
-      <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}${s.pvp != null ? ' · PVP ' + eur(s.pvp) : ''}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
+      <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}${pvpTxt(s.pvp) ? ' · PVP ' + h(pvpTxt(s.pvp)) : ''}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelector('[data-new]').onclick = () => servForm();
@@ -62,12 +62,14 @@ export function renderServicos(el) {
   const cb = el.querySelector('[data-cats]');
   if (cb) sortable(cb, '.group', '[data-cgrip]', async names => { await db.saveSettings({ catOrdem: names }); toast('Ordem guardada'); });
 }
+// PVP é texto livre (ex.: «50€ - 65€»); os que foram guardados como número mostram-se em euros
+const pvpTxt = v => (v == null || v === '' ? '' : typeof v === 'number' ? eur(v) : String(v));
 function servForm(s0) {
   const s = s0 ? Object.assign({}, s0) : { nome: '', cat: '', dur: 45, preco: 0 };
   const cats = [...new Set(M.services().map(x => x.cat).filter(Boolean))];
   const pn = sheet(sheetHead(s0 ? 'Editar serviço' : 'Novo serviço') + `<div class="form">
     <div class="row2 nome-pvp"><div class="fld"><label for="s-n">Nome</label><input id="s-n" value="${h(s.nome)}" placeholder="Ex.: Coloração raiz" autofocus></div>
-      <div class="fld"><label for="s-pvp">PVP (€)</label><input id="s-pvp" inputmode="decimal" value="${s.pvp != null && s.pvp !== '' ? money(s.pvp) : ''}" placeholder="0,00"></div></div>
+      <div class="fld"><label for="s-pvp">PVP</label><input id="s-pvp" value="${h(pvpTxt(s.pvp))}" placeholder="Ex.: 50€ - 65€" autocomplete="off"></div></div>
     <div class="fld"><label for="s-c">Categoria</label><input id="s-c" list="s-cats" value="${h(s.cat || '')}" placeholder="Ex.: Coloração"><datalist id="s-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
     <div class="row2"><div class="fld"><label for="s-d">Duração (min)</label><input id="s-d" inputmode="numeric" value="${s.dur}"></div><div class="fld"><label for="s-p">Valor (€)</label><input id="s-p" inputmode="decimal" value="${money(s.preco)}"></div></div>
     <button class="btn primary big" data-save>Guardar serviço</button>${s0 ? '<button class="btn danger-ghost" data-del>Apagar serviço</button>' : ''}</div>`);
@@ -75,7 +77,7 @@ function servForm(s0) {
   q('[data-save]').onclick = async () => {
     s.nome = q('#s-n').value.trim(); if (!s.nome) { toast('Escreve o nome do serviço'); return; }
     s.cat = q('#s-c').value.trim(); s.dur = Math.max(5, parseInt(q('#s-d').value, 10) || 30); s.preco = num(q('#s-p').value);
-    const pv = q('#s-pvp').value.trim(); s.pvp = pv ? num(pv) : null;
+    s.pvp = q('#s-pvp').value.trim(); // texto livre, escrito à mão
     await db.put('services', s); toast('Serviço guardado'); pn.close();
   };
   const d = q('[data-del]');
