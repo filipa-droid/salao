@@ -5,6 +5,8 @@ import * as agenda from './agenda.js';
 import * as clientes from './clientes.js';
 import * as menu from './menu.js';
 import * as rel from './relatorios.js';
+import * as stock from './stock.js';
+import * as contab from './contab.js';
 
 const ROUTES = {
   agenda: (el, p) => agenda.render(el, p),
@@ -15,6 +17,14 @@ const ROUTES = {
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
   relatorios: (el, p) => rel.render(el, p),
+  stock: el => stock.renderStock(el),
+  produto: (el, p) => stock.renderProduto(el, p),
+  compras: (el, p) => (p[0] === 'mes' ? stock.renderCompraMes(el, p.slice(1)) : stock.renderCompras(el)),
+  consumos: (el, p) => (p[0] === 'mes' ? stock.renderConsumoMes(el, p.slice(1)) : stock.renderConsumos(el)),
+  grafico: (el, p) => stock.renderGrafico(el, p),
+  contabilidade: el => contab.renderContab(el),
+  despesas: (el, p) => contab.renderDespesas(el, p),
+  meses: (el, p) => contab.renderMeses(el, p),
 };
 const TAB = { agenda: 'agenda', clientes: 'clientes', cliente: 'clientes' };
 

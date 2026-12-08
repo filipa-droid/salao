@@ -87,4 +87,5 @@ export async function wipe() { await importData({ app: 'salao', dados: {} }); }
 const subs = new Set();
 export function onChange(fn) { subs.add(fn); return () => subs.delete(fn); }
 let pending = false;
-function changed() { if (pending) return; pending = true; queueMicrotask(() => { pending = false; subs.forEach(f => f()); }); }
+export let ver = 0; // muda a cada alteração (para cálculos em cache)
+function changed() { ver++; if (pending) return; pending = true; queueMicrotask(() => { pending = false; subs.forEach(f => f()); }); }

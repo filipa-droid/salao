@@ -42,7 +42,8 @@ export function enhanceDates(root) {
     w.innerHTML = `<span class="dtxt"></span>${icon('agenda', 18)}`;
     w.appendChild(inp);
     const txt = w.firstElementChild;
-    const upd = () => { txt.textContent = inp.value ? dateTxt(inp.value) : (inp.dataset.ph || 'Escolher dia'); txt.classList.toggle('ph', !inp.value); };
+    if (inp.classList.contains('compact')) w.classList.add('compact');
+    const upd = () => { txt.textContent = inp.value ? (w.classList.contains('compact') ? dShort(inp.value) : dateTxt(inp.value)) : (inp.dataset.ph || 'Escolher dia'); txt.classList.toggle('ph', !inp.value); };
     inp.addEventListener('input', upd); inp.addEventListener('change', upd);
     inp.addEventListener('click', () => { try { inp.showPicker(); } catch (e) {} });
     upd();
@@ -55,17 +56,27 @@ export const durTxt = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' 
 // O "mês" do salão: do dia X do mês anterior ao dia X-1 deste (por defeito 26 a 25).
 // O mês tem o nome do mês em que acaba.
 export function periodOf(d) {
+  const ds = iso(d);
+  for (let k = -1; k <= 2; k++) { const x = new Date(d.getFullYear(), d.getMonth() + k, 1), p = periodByYM(x.getFullYear(), x.getMonth()); if (ds >= p.a && ds <= p.b) return p; }
   const s = settings().diaInicio || 1;
   if (s === 1) return periodByYM(d.getFullYear(), d.getMonth());
   const end = d.getDate() >= s ? new Date(d.getFullYear(), d.getMonth() + 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
   return periodByYM(end.getFullYear(), end.getMonth());
 }
-export function periodByYM(y, m) {
+// Datas normais de um mês (sem as alterações do "Definir meses")
+export function periodBase(y, m) {
   const s = settings().diaInicio || 1;
   const a = s === 1 ? new Date(y, m, 1) : new Date(y, m - 1, s);
   const b = s === 1 ? new Date(y, m + 1, 0) : new Date(y, m, s - 1);
-  return { y, m, ym: y + '-' + pad(m + 1), nome: MF[m], a: iso(a), b: iso(b), txt: dShort(iso(a)) + ' a ' + dShort(iso(b)) };
+  return { a: iso(a), b: iso(b) };
 }
+export function periodByYM(y, m) {
+  const x = new Date(y, m, 1); y = x.getFullYear(); m = x.getMonth();
+  const ym = y + '-' + pad(m + 1), o = (settings().meses || {})[ym], base = periodBase(y, m);
+  const a = o && o.a ? o.a : base.a, b = o && o.b ? o.b : base.b;
+  return { y, m, ym, nome: MF[m], a, b, txt: dShort(a) + ' a ' + dShort(b), alterado: !!(o && (o.a || o.b)) };
+}
+export const periodYM = ym => periodByYM(+ym.slice(0, 4), +ym.slice(5, 7) - 1);
 export const shiftPeriod = (p, n) => { const d = new Date(p.y, p.m + n, 1); return periodByYM(d.getFullYear(), d.getMonth()); };
 export const inRange = (s, a, b) => s >= a && s <= b;
 

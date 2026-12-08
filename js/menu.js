@@ -10,7 +10,7 @@ export function openDrawer() {
   const s = db.settings();
   const dias = s.ultimaCopia ? Math.floor((Date.now() - s.ultimaCopia) / 864e5) : null;
   const cur = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'agenda';
-  const sec = { cliente: 'clientes' }[cur] || cur;
+  const sec = { cliente: 'clientes', produto: 'stock', grafico: 'compras' }[cur] || cur;
   const it = (k, ic, t, to, o = {}) => `<button class="dr-it${sec === k ? ' on' : ''}${o.sub ? ' sub' : ''}${o.soon ? ' soon' : ''}" ${o.soon ? 'data-soon' : `data-to="${to}"`}>${ic ? icon(ic) : ''}<span>${t}</span>${o.soon ? '<em>em breve</em>' : ''}</button>`;
   const wrap = document.createElement('div');
   wrap.className = 'drawer';
@@ -20,13 +20,14 @@ export function openDrawer() {
       ${it('agenda', 'agenda', 'Agenda', 'agenda/dia')}
       ${it('clientes', 'clientes', 'Clientes', 'clientes')}
       ${it('servicos', 'scissors', 'Serviços', 'servicos')}
-      ${it('contab', 'wallet', 'Contabilidade', '', { soon: 1 })}
+      ${it('contabilidade', 'wallet', 'Contabilidade', 'contabilidade')}
       ${it('relatorios', '', 'Relatórios', 'relatorios/mes', { sub: 1 })}
-      ${it('despesas', '', 'Despesas gerais', '', { sub: 1, soon: 1 })}
-      ${it('stock', 'box', 'Gestão de Stock', '', { soon: 1 })}
-      ${it('compras', '', 'Compras', '', { sub: 1, soon: 1 })}
-      ${it('consumos', '', 'Consumos', '', { sub: 1, soon: 1 })}
+      ${it('despesas', '', 'Despesas gerais', 'despesas', { sub: 1 })}
+      ${it('stock', 'box', 'Gestão de Stock', 'stock')}
+      ${it('compras', '', 'Compras', 'compras', { sub: 1 })}
+      ${it('consumos', '', 'Consumos', 'consumos', { sub: 1 })}
       ${it('notas', 'note', 'Notas', 'notas')}
+      ${it('meses', 'agenda', 'Definir meses', 'meses')}
       ${it('definicoes', 'gear', 'Definições e cópias', 'definicoes')}
     </nav>
     ${dias === null || dias >= 7 ? `<button class="dr-copy" data-to="definicoes">${icon('download', 18)}<span><b>${dias === null ? 'Ainda sem cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Toca para guardar uma cópia</small></span></button>` : ''}
