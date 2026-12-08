@@ -27,8 +27,49 @@ export function renderList(el) {
   };
   el.querySelector('[data-q]').oninput = e => { lastQ = e.target.value; draw(); };
   el.querySelector('[data-list]').onclick = e => { const r = e.target.closest('[data-id]'); if (r) go('cliente/' + r.dataset.id); };
-  el.querySelector('[data-new]').onclick = () => clientForm();
+  el.querySelector('[data-new]').onclick = () => newClientForm();
   draw();
+}
+
+// Nova cliente: ficha completa em branco (dados, fórmula, família e preços), tudo guardado de uma vez
+export function newClientForm({ nome = '', tel = '', onSave } = {}) {
+  const servs = M.services();
+  const famRow = () => `<div class="nc-row" data-famrow><div class="fld"><input data-fn placeholder="Nome (ex.: Leonor)" aria-label="Nome do familiar"></div><div class="fld"><input data-fo placeholder="Notas (opcional)" aria-label="Notas do familiar"></div><button class="icon-btn sm" data-rmrow aria-label="Tirar">${icon('x', 16)}</button></div>`;
+  const prRow = () => `<div class="nc-row pr" data-prrow><div class="fld"><select data-ps aria-label="Serviço">${servs.map(s => `<option value="${s.id}">${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</select></div><div class="fld"><input data-pv inputmode="decimal" placeholder="Valor €" aria-label="Valor"></div><div class="fld"><input data-pd inputmode="numeric" placeholder="min" aria-label="Duração em minutos"></div><button class="icon-btn sm" data-rmrow aria-label="Tirar">${icon('x', 16)}</button></div>`;
+  const pn = sheet(sheetHead('Nova cliente') + `<div class="form">
+    <section class="card"><h3>Dados</h3>
+      <div class="fld"><label for="n-nome">Nome</label><input id="n-nome" value="${h(nome)}" autocomplete="off" ${nome ? '' : 'autofocus'}></div>
+      <div class="fld"><label for="n-tel">Telemóvel</label><input id="n-tel" type="tel" value="${h(tel)}" ${nome && !tel ? 'autofocus' : ''}></div>
+      <div class="fld"><label for="n-disp">Disponibilidade</label><input id="n-disp" placeholder="Ex.: sábados de manhã"></div>
+      <div class="fld"><label for="n-obs">Observações</label><textarea id="n-obs" rows="2" placeholder="Ex.: alérgica a amoníaco"></textarea></div></section>
+    <section class="card"><h3>Fórmula</h3><textarea id="n-for" rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol"></textarea></section>
+    <section class="card"><div class="card-hd"><h3>Família</h3></div><p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p><div data-fams></div><button class="link" data-addfam>+ Adicionar familiar</button></section>
+    <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3></div><p class="muted">Se paga outro valor ou demora mais num serviço, entra sozinho nas marcações.</p><div class="nc-row pr nc-lbl" data-prlbl hidden><small>Serviço</small><small>Valor (€)</small><small>Minutos</small><span></span></div><div data-prs></div>
+      ${servs.length ? '<button class="link" data-addpr>+ Adicionar preço</button>' : '<p class="hint">Primeiro cria os serviços em Menu › Serviços.</p>'}</section>
+    <button class="btn primary big" data-save>Guardar cliente</button></div>`);
+  const q = s => pn.querySelector(s);
+  pn.addEventListener('click', e => { const r = e.target.closest('[data-rmrow]'); if (r) r.parentElement.remove(); });
+  q('[data-addfam]').onclick = () => { q('[data-fams]').insertAdjacentHTML('beforeend', famRow()); const l = pn.querySelectorAll('[data-fn]'); l[l.length - 1].focus(); };
+  const ap = q('[data-addpr]');
+  if (ap) ap.onclick = () => {
+    q('[data-prs]').insertAdjacentHTML('beforeend', prRow()); q('[data-prlbl]').hidden = false;
+    const r = pn.querySelectorAll('[data-prrow]'), row = r[r.length - 1], sel = row.querySelector('[data-ps]');
+    const fill = () => { const s = M.service(sel.value); row.querySelector('[data-pv]').value = money(s.preco); row.querySelector('[data-pd]').value = s.dur; };
+    sel.onchange = fill; fill(); row.querySelector('[data-pv]').select();
+  };
+  q('[data-save]').onclick = async () => {
+    const n = q('#n-nome').value.trim().replace(/\s+/g, ' ');
+    if (!n) { toast('Escreve o nome'); q('#n-nome').focus(); return; }
+    const dup = M.clients().find(x => norm(x.nome) === norm(n));
+    if (dup && !(await confirmBox('Já existe uma cliente chamada ' + dup.nome + '. Guardar mesmo assim?', 'Guardar'))) return;
+    const f = q('#n-for').value.trim();
+    const c = { nome: n, tel: q('#n-tel').value.trim(), disp: q('#n-disp').value.trim(), obs: q('#n-obs').value.trim(), formula: f, formulas: f ? [{ data: todayIso(), txt: f }] : [], familia: [], precos: {}, criada: todayIso() };
+    pn.querySelectorAll('[data-famrow]').forEach(r => { const fn = r.querySelector('[data-fn]').value.trim(); if (fn) c.familia.push({ id: db.uid(), nome: fn, notas: r.querySelector('[data-fo]').value.trim() }); });
+    pn.querySelectorAll('[data-prrow]').forEach(r => { c.precos[r.querySelector('[data-ps]').value] = { preco: num(r.querySelector('[data-pv]').value), dur: parseInt(r.querySelector('[data-pd]').value, 10) || 0 }; });
+    const saved = await db.put('clients', c);
+    toast('Cliente criada: ' + saved.nome); pn.close();
+    if (onSave) onSave(saved); else go('cliente/' + saved.id);
+  };
 }
 
 export function clientForm(edit) {

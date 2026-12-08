@@ -355,3 +355,10 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .dfield.compact svg{display:none}
 .dfield.compact .dtxt{flex:none}
 .li > b:last-child{white-space:nowrap}
+
+/* Nova cliente: linhas de família e preços */
+.nc-row{display:grid;grid-template-columns:1fr 1fr 30px;gap:6px;align-items:center;margin-bottom:6px}
+.nc-row.pr{grid-template-columns:1.6fr 1fr .7fr 30px}
+.nc-row .fld{margin:0}
+.nc-row input,.nc-row select{min-height:40px;padding:6px 10px;font-size:15px}
+.nc-lbl{margin-bottom:2px}.nc-lbl small{font-size:11.5px;color:var(--muted);font-weight:600;padding-left:4px}

@@ -1,6 +1,7 @@
 // Nova marcação / editar marcação / bloquear agenda
 import * as db from './db.js';
 import * as M from './model.js';
+import { newClientForm } from './clientes.js';
 import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
 
 function timeOpts(sel, incEnd) {
@@ -47,16 +48,17 @@ export function bookingForm({ data, inicio, clientId, edit } = {}) {
       const show = () => {
         const v = inp.value.trim(), list = v ? M.searchClients(v).slice(0, 6) : [];
         q('[data-sugs]').innerHTML = list.map(c => `<button data-cid="${c.id}"><b>${h(c.nome)}</b><small>${h(c.tel || '')}</small></button>`).join('')
-          + (v && !list.some(c => norm(c.nome) === norm(v)) ? `<button data-newcli><b>+ Nova cliente: ${h(v)}</b><small>fica guardada nos Clientes</small></button>` : '');
+          + (v && !list.some(c => norm(c.nome) === norm(v)) ? `<button data-newcli><b>+ Nova cliente: ${h(v)}</b><small>abre a ficha para preencheres os dados</small></button>` : '');
       };
       inp.oninput = show;
       q('[data-sugs]').onclick = async e => {
         const c = e.target.closest('[data-cid]');
         if (c) { b.clientId = c.dataset.cid; }
         else if (e.target.closest('[data-newcli]')) {
+          // abre a ficha completa da nova cliente; ao guardar fica escolhida nesta marcação
           const v = inp.value.trim(), tel = /^[\d\s+]{6,}$/.test(v) ? v : '';
-          const nc = await db.put('clients', { nome: tel ? 'Cliente ' + tel : v, tel, familia: [], criada: todayIso() });
-          b.clientId = nc.id; toast('Cliente criada: ' + nc.nome);
+          newClientForm({ nome: tel ? '' : v, tel, onSave: nc => { b.clientId = nc.id; cliBox(); famBox(); refreshItems(); } });
+          return;
         } else return;
         cliBox(); famBox(); refreshItems();
       };
