@@ -58,14 +58,19 @@ export const durTxt = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' 
 export function periodOf(d) {
   const ds = iso(d);
   for (let k = -1; k <= 2; k++) { const x = new Date(d.getFullYear(), d.getMonth() + k, 1), p = periodByYM(x.getFullYear(), x.getMonth()); if (ds >= p.a && ds <= p.b) return p; }
-  const s = settings().diaInicio || 1;
-  if (s === 1) return periodByYM(d.getFullYear(), d.getMonth());
-  const end = d.getDate() >= s ? new Date(d.getFullYear(), d.getMonth() + 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
-  return periodByYM(end.getFullYear(), end.getMonth());
+  return periodByYM(d.getFullYear(), d.getMonth());
 }
-// Datas normais de um mês (sem as alterações do "Definir meses")
+// último domingo de um mês do calendário
+const lastSunday = (y, m) => { const e = new Date(y, m + 1, 0); return new Date(y, m, e.getDate() - e.getDay()); };
+// Datas normais de um mês (sem as alterações do "Definir meses").
+// Por defeito o mês fecha no último domingo e o seguinte abre na segunda; em alternativa, num dia fixo.
 export function periodBase(y, m) {
-  const s = settings().diaInicio || 1;
+  const st = settings();
+  if ((st.regraMes || 'domingo') === 'domingo') {
+    const b = lastSunday(y, m), a = addDays(lastSunday(y, m - 1), 1);
+    return { a: iso(a), b: iso(b) };
+  }
+  const s = st.diaInicio || 1;
   const a = s === 1 ? new Date(y, m, 1) : new Date(y, m - 1, s);
   const b = s === 1 ? new Date(y, m + 1, 0) : new Date(y, m, s - 1);
   return { a: iso(a), b: iso(b) };

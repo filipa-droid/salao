@@ -100,8 +100,9 @@ export function renderDefinicoes(el) {
       <div class="fld"><label for="d-nome">Nome</label><input id="d-nome" value="${h(s.nome)}"></div>
       <div class="row2"><div class="fld"><label for="d-hi">Começo a trabalhar</label><select id="d-hi">${hopts(s.horaIni, 0, 12)}</select></div><div class="fld"><label for="d-hf">Acabo de trabalhar</label><select id="d-hf">${hopts(s.horaFim, 13, 24)}</select></div></div>
       <p class="hint">A agenda mostra sempre as 24 horas. Fora deste horário as horas ficam sombreadas e a agenda abre na hora em que começas.</p>
-      <div class="fld"><label for="d-di">O mês do salão começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select>
-      <p class="hint" data-mex></p></div>
+      <div class="fld"><label for="d-rm">O mês do salão fecha</label><select id="d-rm"><option value="domingo"${(s.regraMes || 'domingo') === 'domingo' ? ' selected' : ''}>No último domingo do mês</option><option value="dia"${s.regraMes === 'dia' ? ' selected' : ''}>Num dia fixo</option></select></div>
+      <div class="fld" data-difld><label for="d-di">O mês começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
+      <p class="hint" data-mex></p>
       <button class="btn primary" data-save>Guardar</button></section>
     <section class="card"><h3>Cópia de segurança</h3>
       <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
@@ -110,12 +111,17 @@ export function renderDefinicoes(el) {
     <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
   const q = x => el.querySelector(x);
   q('[data-back]').onclick = back;
-  const mex = () => { const d = +q('#d-di').value; q('[data-mex]').textContent = d === 1 ? 'Cada mês vai do dia 1 ao último dia do mês.' : `Ex.: o mês de Dezembro vai de ${d} de novembro a ${d - 1} de dezembro.`; };
-  q('#d-di').onchange = mex; mex();
+  const mex = () => {
+    const dom = q('#d-rm').value === 'domingo', d = +q('#d-di').value;
+    q('[data-difld]').hidden = dom;
+    q('[data-mex]').textContent = dom ? 'Cada mês fecha no último domingo e o seguinte abre na segunda. Ex.: Dezembro 2026 vai de 30 nov a 27 dez. Podes acertar um mês em Definir meses.'
+      : d === 1 ? 'Cada mês vai do dia 1 ao último dia do mês.' : `Ex.: o mês de Dezembro vai de ${d} de novembro a ${d - 1} de dezembro.`;
+  };
+  q('#d-di').onchange = mex; q('#d-rm').onchange = mex; mex();
   q('[data-save]').onclick = async () => {
     const hi = +q('#d-hi').value, hf = +q('#d-hf').value;
     if (hf <= hi) { toast('A hora de fecho tem de ser depois da abertura'); return; }
-    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, diaInicio: +q('#d-di').value });
+    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, regraMes: q('#d-rm').value, diaInicio: +q('#d-di').value });
     toast('Definições guardadas');
   };
   q('[data-exp]').onclick = async () => {
