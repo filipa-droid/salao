@@ -411,3 +411,4 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .zrow.done{opacity:.55}
 .zrow .zfut{display:inline-block;margin-top:3px;background:var(--pre-bg);color:var(--pre);border-radius:6px;padding:0 6px;font-weight:700;font-size:11px}
 .zrow .hv{white-space:normal;max-width:108px}.zrow .hv small{line-height:1.25}
+.card .sub-h{margin:14px 0 6px;font-size:13px}

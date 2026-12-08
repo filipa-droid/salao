@@ -72,8 +72,9 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
       <div class="fld"><label for="n-nome">Nome</label><input id="n-nome" value="${h(nome)}" autocomplete="off" ${nome ? '' : 'autofocus'}></div>
       <div class="fld"><label for="n-tel">Telemóvel</label><input id="n-tel" type="tel" value="${h(tel)}" ${nome && !tel ? 'autofocus' : ''}></div>
       <div class="fld"><label for="n-disp">Disponibilidade</label><input id="n-disp" placeholder="Ex.: sábados de manhã"></div>
-      <div class="fld"><label for="n-obs">Observações</label><textarea id="n-obs" rows="2" placeholder="Ex.: alérgica a amoníaco"></textarea></div></section>
-    <section class="card"><h3>Fórmula</h3><textarea id="n-for" rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol"></textarea></section>
+</section>
+    <section class="card"><h3>Fórmula</h3><textarea id="n-for" rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol"></textarea>
+      <h3 class="sub-h">Observações</h3><textarea id="n-obs" rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…"></textarea></section>
     <section class="card"><div class="card-hd"><h3>Família</h3></div><p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p><div class="nc-row fam nc-lbl" data-famlbl hidden><small>Nº</small><small>Nome</small><small>Notas</small><span></span></div><div data-fams></div><button class="link" data-addfam>+ Adicionar familiar</button></section>
     <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3></div><p class="muted">Se paga outro valor ou demora mais num serviço, entra sozinho nas marcações.</p><div class="nc-row pr nc-lbl" data-prlbl hidden><small>Serviço</small><small>Valor (€)</small><small>Minutos</small><span></span></div><div data-prs></div>
       ${servs.length ? '<button class="link" data-addpr>+ Adicionar preço</button>' : '<p class="hint">Primeiro cria os serviços em Menu › Serviços.</p>'}</section>
@@ -117,7 +118,6 @@ export function clientForm(edit) {
     <div class="fld"><label for="c-nome">Nome</label><input id="c-nome" value="${h(c.nome)}" autocomplete="off" autofocus></div>
     <div class="fld"><label for="c-tel">Telemóvel</label><input id="c-tel" type="tel" value="${h(c.tel || '')}"></div>
     <div class="fld"><label for="c-disp">Disponibilidade</label><input id="c-disp" placeholder="Ex.: sábados de manhã" value="${h(c.disp || '')}"></div>
-    <div class="fld"><label for="c-obs">Observações</label><textarea id="c-obs" rows="2" placeholder="Ex.: alérgica a amoníaco">${h(c.obs || '')}</textarea></div>
     <button class="btn primary big" data-save>Guardar cliente</button>${edit ? '<button class="btn danger-ghost" data-del>Apagar cliente</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
   q('[data-save]').onclick = async () => {
@@ -126,7 +126,7 @@ export function clientForm(edit) {
     const cn = lerNum(q('#c-num'), c.id); if (cn == null) return; c.num = cn;
     const dup = M.clients().find(x => x.id !== c.id && norm(x.nome) === norm(c.nome));
     if (dup && !(await confirmBox('Já existe uma cliente chamada ' + dup.nome + '. Guardar mesmo assim?', 'Guardar'))) return;
-    Object.assign(c, { tel: q('#c-tel').value.trim(), disp: q('#c-disp').value.trim(), obs: q('#c-obs').value.trim() });
+    Object.assign(c, { tel: q('#c-tel').value.trim(), disp: q('#c-disp').value.trim() });
     if (!c.criada) c.criada = todayIso();
     const saved = await db.put('clients', c);
     toast(edit ? 'Cliente guardada' : 'Cliente criada'); pn.close();
@@ -154,10 +154,12 @@ export function renderFicha(el, [id]) {
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
       ${c.provisoria ? `<section class="card prov"><div><b>Ficha provisória</b><small>Veio da Zappy só com nº, nome e telemóvel. Quando acabares de passar tudo, toca em Guardar ficha e ela passa para a lista normal de clientes.</small></div><button class="btn sm primary" data-provok>Guardar ficha</button></section>` : ''}
       <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
-        <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div><div class="kv"><span>Observações</span><p>${h(c.obs || '—')}</p></div></section>
+        <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
-        ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}</section>
+        ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
+        <h3 class="sub-h">Observações</h3>
+        <textarea data-obs rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
       <section class="card"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
@@ -193,6 +195,9 @@ export function renderFicha(el, [id]) {
   }));
   const fo = q('[data-for]'), fs = q('[data-savefor]');
   fo.oninput = () => { fs.hidden = fo.value.trim() === (c.formula || ''); };
+  const ob = q('[data-obs]'), os = q('[data-saveobs]');
+  ob.oninput = () => { os.hidden = ob.value.trim() === (c.obs || ''); };
+  os.onclick = async () => { c.obs = ob.value.trim(); await db.put('clients', c); toast('Observações guardadas'); };
   fs.onclick = async () => {
     const t = fo.value.trim(); c.formula = t;
     if (t) { c.formulas = c.formulas || []; if (!c.formulas.length || c.formulas[0].txt !== t || c.formulas[0].data !== todayIso()) c.formulas.unshift({ data: todayIso(), txt: t }); }
