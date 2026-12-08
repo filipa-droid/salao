@@ -1,0 +1,156 @@
+// Nova marcação / editar marcação / bloquear agenda
+import * as db from './db.js';
+import * as M from './model.js';
+import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
+
+function timeOpts(sel, incEnd) {
+  const s = db.settings(); let o = '';
+  for (let m = s.horaIni * 60; m < s.horaFim * 60 + (incEnd ? 1 : 0); m += 15) o += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`;
+  if (sel && !o.includes(`>${sel}<`)) o = `<option selected>${sel}</option>` + o;
+  return o;
+}
+function servOpts(sel) {
+  const byCat = {};
+  M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
+  return '<option value="">Escolher serviço…</option>' + Object.keys(byCat).map(c => `<optgroup label="${h(c)}">${byCat[c].map(s => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${h(s.nome)}</option>`).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
+}
+
+export function bookingForm({ data, inicio, clientId, edit } = {}) {
+  const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || todayIso(), inicio: inicio || '', clientId: clientId || null, famId: null, items: [], estado: 'marcada', notas: '' };
+  if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
+  const st = { rep: '', ate: addIso(b.data, 91) };
+  const pn = sheet(sheetHead(edit ? 'Editar marcação' : 'Nova marcação') + `<div class="form">
+    ${edit ? '' : '<button class="btn sm ghost" data-goblock>Bloquear agenda</button>'}
+    <div class="fld"><label for="f-cli">Cliente</label><div data-clibox></div></div>
+    <div data-fam></div>
+    <div class="fld"><label>Serviços</label><div data-items></div><button class="link" data-additem>+ Adicionar serviço</button></div>
+    <div class="row2"><div class="fld"><label for="f-data">Dia</label><input type="date" id="f-data" value="${b.data}"></div>
+      <div class="fld"><label for="f-hora">Hora</label><select id="f-hora">${timeOpts(b.inicio || '10:00')}</select></div></div>
+    <p class="hint" data-fim></p>
+    <label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>
+    ${edit ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option></select></div>
+    <div class="fld" data-atebox hidden><label for="f-ate">Até</label><input type="date" id="f-ate" value="${st.ate}"></div>`}
+    <div class="fld"><label for="f-notas">Notas</label><textarea id="f-notas" rows="2" placeholder="Ex.: trazer foto da cor">${h(b.notas || '')}</textarea></div>
+    <p class="warn" data-warn hidden></p>
+    <button class="btn primary big" data-save>${edit ? 'Guardar alterações' : 'Guardar marcação'}</button></div>`);
+
+  const q = s => pn.querySelector(s);
+  // --- cliente ---
+  function cliBox() {
+    const c = M.client(b.clientId);
+    if (c) {
+      q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${h(c.nome)}</b>${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div>`;
+      q('[data-chg]').onclick = () => { b.clientId = null; b.famId = null; cliBox(); famBox(); setTimeout(() => q('#f-cli') && q('#f-cli').focus(), 0); };
+    } else {
+      q('[data-clibox]').innerHTML = `<input id="f-cli" autocomplete="off" placeholder="Nome ou telemóvel" ${edit ? '' : 'autofocus'}><div class="sugs" data-sugs></div>`;
+      const inp = q('#f-cli');
+      const show = () => {
+        const v = inp.value.trim(), list = v ? M.searchClients(v).slice(0, 6) : [];
+        q('[data-sugs]').innerHTML = list.map(c => `<button data-cid="${c.id}"><b>${h(c.nome)}</b><small>${h(c.tel || '')}</small></button>`).join('')
+          + (v && !list.some(c => norm(c.nome) === norm(v)) ? `<button data-newcli><b>+ Nova cliente: ${h(v)}</b><small>fica guardada nos Clientes</small></button>` : '');
+      };
+      inp.oninput = show;
+      q('[data-sugs]').onclick = async e => {
+        const c = e.target.closest('[data-cid]');
+        if (c) { b.clientId = c.dataset.cid; }
+        else if (e.target.closest('[data-newcli]')) {
+          const v = inp.value.trim(), tel = /^[\d\s+]{6,}$/.test(v) ? v : '';
+          const nc = await db.put('clients', { nome: tel ? 'Cliente ' + tel : v, tel, familia: [], criada: todayIso() });
+          b.clientId = nc.id; toast('Cliente criada: ' + nc.nome);
+        } else return;
+        cliBox(); famBox(); refreshItems();
+      };
+    }
+  }
+  function famBox() {
+    const c = M.client(b.clientId), f = (c && c.familia) || [];
+    q('[data-fam]').innerHTML = f.length ? `<div class="fld"><label>Para quem</label><div class="chips">${[{ id: '', nome: c.nome.split(' ')[0] + ' (a própria)' }, ...f].map(x => `<button class="chip${(b.famId || '') === x.id ? ' on' : ''}" data-famid="${x.id}">${h(x.nome)}</button>`).join('')}</div></div>` : '';
+    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; b.famId = x.dataset.famid || null; famBox(); };
+  }
+  // --- serviços ---
+  function itemsBox() {
+    q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
+      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
+      ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
+      <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${money(it.preco)}"> €</span></label></div></div>`).join('');
+    fim();
+  }
+  function refreshItems() { // ao trocar de cliente, aplica os preços dela
+    b.items.forEach(it => { if (it.serviceId) Object.assign(it, M.priceFor(b.clientId, it.serviceId)); });
+    itemsBox();
+  }
+  q('[data-items]').addEventListener('change', e => {
+    const row = e.target.closest('[data-i]'); if (!row) return;
+    const it = b.items[+row.dataset.i], k = e.target.dataset.k;
+    if (k === 'serviceId') {
+      if (e.target.value === '_outro') { it.serviceId = ''; it.outro = true; it.nome = ''; }
+      else { const s = M.service(e.target.value); it.serviceId = e.target.value; it.outro = false; it.nome = s ? s.nome : ''; Object.assign(it, M.priceFor(b.clientId, it.serviceId)); }
+      itemsBox();
+      if (it.outro) { const f = q(`[data-i="${row.dataset.i}"] [data-k=nome]`); if (f) f.focus(); }
+    } else if (k === 'nome') it.nome = e.target.value.trim();
+    else if (k === 'dur') { it.dur = Math.max(5, parseInt(e.target.value, 10) || 30); fim(); }
+    else if (k === 'preco') it.preco = num(e.target.value);
+  });
+  q('[data-items]').addEventListener('click', e => { const r = e.target.closest('[data-rm]'); if (!r) return; b.items.splice(+r.closest('[data-i]').dataset.i, 1); itemsBox(); });
+  q('[data-additem]').onclick = () => { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); };
+
+  function fim() {
+    const ini = q('#f-hora').value, d = q('#f-data').value, dur = b.items.reduce((t, i) => t + (+i.dur || 0), 0) || 30, end = toMin(ini) + dur;
+    q('[data-fim]').textContent = `${dLong(d)} · ${ini} às ${toHM(end)} (${durTxt(dur)})`;
+    const clash = M.dayBookings(d).filter(x => x.id !== b.id && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
+    const blk = M.dayBlocks(d).filter(k => toMin(k.inicio) < end && toMin(k.fim) > toMin(ini));
+    const w = q('[data-warn]');
+    const msgs = [];
+    if (clash.length) msgs.push('Já tens a esta hora: ' + clash.map(x => M.whoName(x) + ' (' + x.inicio + ')').join(', ') + '.');
+    if (blk.length) msgs.push('Esta hora está bloqueada: ' + blk.map(k => k.motivo || 'bloqueio').join(', ') + '.');
+    w.hidden = !msgs.length; w.textContent = msgs.join(' ');
+  }
+  q('#f-hora').onchange = fim; q('#f-data').onchange = fim;
+  const rep = q('#f-rep'); if (rep) rep.onchange = () => { q('[data-atebox]').hidden = !rep.value; };
+  const gb = q('[data-goblock]'); if (gb) gb.onclick = () => { pn.close(); blockForm({ data: q('#f-data').value, inicio: q('#f-hora').value }); };
+
+  q('[data-save]').onclick = async () => {
+    if (!b.clientId) { toast('Escolhe ou cria a cliente'); q('#f-cli') && q('#f-cli').focus(); return; }
+    b.items = b.items.filter(i => i.serviceId || i.nome);
+    if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
+    b.items.forEach(i => { delete i.outro; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
+    b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value;
+    b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
+    b.notas = q('#f-notas').value.trim();
+    const every = rep ? +rep.value : 0;
+    if (every) {
+      const ate = q('#f-ate').value || addIso(b.data, 91), serie = db.uid();
+      let d = b.data, n = 0;
+      while (d <= ate && n < 60) { await db.put('bookings', Object.assign(JSON.parse(JSON.stringify(b)), { id: null, data: d, serie })); d = addIso(d, every); n++; }
+      toast(n + ' marcações guardadas');
+    } else {
+      await db.put('bookings', b);
+      toast(edit ? 'Marcação alterada' : 'Marcação guardada');
+    }
+    pn.close();
+  };
+  cliBox(); famBox(); itemsBox();
+  return pn;
+}
+
+// ---------- Bloquear agenda ----------
+export function blockForm({ data, inicio, edit } = {}) {
+  const k = edit || { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' };
+  const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, db.settings().horaFim * 60));
+  const pn = sheet(sheetHead(edit ? 'Bloqueio' : 'Bloquear agenda') + `<div class="form">
+    <div class="fld"><label for="b-mot">Motivo</label><input id="b-mot" placeholder="Ex.: almoço, consulta, folga" value="${h(k.motivo || '')}"></div>
+    <div class="fld"><label for="b-data">Dia</label><input type="date" id="b-data" value="${k.data}"></div>
+    <div class="row2"><div class="fld"><label for="b-ini">Das</label><select id="b-ini">${timeOpts(k.inicio)}</select></div><div class="fld"><label for="b-fim">Às</label><select id="b-fim">${timeOpts(fimDef, true)}</select></div></div>
+    <div class="fld"><label for="b-rep">Repetir</label><select id="b-rep"><option value="">Só neste dia</option><option value="semanal"${k.rep === 'semanal' ? ' selected' : ''}>Todas as semanas</option><option value="quinzenal"${k.rep === 'quinzenal' ? ' selected' : ''}>De 2 em 2 semanas</option></select></div>
+    <div class="fld" data-ate ${k.rep ? '' : 'hidden'}><label for="b-ate">Até <small>(vazio = sempre)</small></label><input type="date" id="b-ate" value="${k.ate || ''}"></div>
+    <button class="btn primary big" data-save>Guardar bloqueio</button>${edit ? '<button class="btn danger-ghost" data-del>Tirar bloqueio</button>' : ''}</div>`);
+  const q = s => pn.querySelector(s);
+  q('#b-rep').onchange = () => { q('[data-ate]').hidden = !q('#b-rep').value; };
+  q('[data-save]').onclick = async () => {
+    const o = Object.assign(k, { motivo: q('#b-mot').value.trim(), data: q('#b-data').value || todayIso(), inicio: q('#b-ini').value, fim: q('#b-fim').value, rep: q('#b-rep').value, ate: q('#b-ate').value || '' });
+    if (toMin(o.fim) <= toMin(o.inicio)) { toast('A hora de fim tem de ser depois do início'); return; }
+    await db.put('blocks', o); toast('Agenda bloqueada'); pn.close();
+  };
+  const dl = q('[data-del]');
+  if (dl) dl.onclick = async () => { if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); } };
+}

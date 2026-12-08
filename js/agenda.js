@@ -1,0 +1,145 @@
+// Agenda: vista diária e semanal
+import * as db from './db.js';
+import * as M from './model.js';
+import { h, icon, iso, parse, today, todayIso, addIso, monday, dWeek, dShort, MS, WD, toMin, toHM, eur0, $, $$, toast } from './util.js';
+import { bookingForm, blockForm } from './marcacao.js';
+import { bookingActions } from './caixa.js';
+import { go } from './app.js';
+
+const PX = 60; // píxeis por hora (diária)
+const PXW = 44; // píxeis por hora (semanal)
+
+export function render(el, [vista = 'dia', dIso]) {
+  const d = dIso && /^\d{4}-\d{2}-\d{2}$/.test(dIso) ? dIso : todayIso();
+  if (vista === 'semana') return renderWeek(el, d);
+  return renderDay(el, d);
+}
+
+function hours() { const s = db.settings(); return { ini: s.horaIni, fim: s.horaFim }; }
+
+function topBar(vista, d) {
+  const t = todayIso();
+  const isNow = vista === 'dia' ? d === t : iso(monday(parse(d))) === iso(monday(today()));
+  return `<div class="seg" role="tablist"><button role="tab" class="${vista === 'semana' ? 'on' : ''}" data-v="semana">Semanal</button><button role="tab" class="${vista === 'dia' ? 'on' : ''}" data-v="dia">Diária</button></div>
+  <div class="nav-arrows">${isNow ? '' : `<button class="btn sm" data-today>Hoje</button>`}<button class="icon-btn bd" data-prev aria-label="${vista === 'dia' ? 'Dia anterior' : 'Semana anterior'}">${icon('left')}</button><button class="icon-btn bd" data-next aria-label="${vista === 'dia' ? 'Dia seguinte' : 'Semana seguinte'}">${icon('right')}</button></div>`;
+}
+
+function wireTop(el, vista, d) {
+  el.querySelector('[data-v="semana"]').onclick = () => go('agenda/semana/' + d, true);
+  el.querySelector('[data-v="dia"]').onclick = () => go('agenda/dia/' + d, true);
+  const step = vista === 'dia' ? 1 : 7;
+  el.querySelector('[data-prev]').onclick = () => go(`agenda/${vista}/${addIso(d, -step)}`, true);
+  el.querySelector('[data-next]').onclick = () => go(`agenda/${vista}/${addIso(d, step)}`, true);
+  const tb = el.querySelector('[data-today]'); if (tb) tb.onclick = () => go(`agenda/${vista}/${todayIso()}`, true);
+  el.querySelector('[data-new]').onclick = () => newMenu(d);
+  const pick = el.querySelector('[data-pick]');
+  if (pick) pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true);
+}
+
+function newMenu(d, hm) {
+  bookingForm({ data: d, inicio: hm });
+}
+
+// ---------- Diária ----------
+function renderDay(el, d) {
+  const { ini, fim } = hours();
+  const list = M.dayBookings(d);
+  const blocks = M.dayBlocks(d);
+  const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
+  const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
+  el.innerHTML = `<header class="scr-hd">
+    <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
+    <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}</p></div>
+    <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
+    <div class="ag-bar">${topBar('dia', d)}</div>
+    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span></div>
+    <div class="grid-wrap" data-scroll><div class="day-grid" style="height:${(fim - ini) * PX + 20}px" data-grid></div></div>`;
+  wireTop(el, 'dia', d);
+  const g = el.querySelector('[data-grid]');
+  let html = '';
+  for (let hh = ini; hh <= fim; hh++) {
+    const y = (hh - ini) * PX + 10;
+    html += `<div class="hl" style="top:${y}px"><span>${String(hh % 24).padStart(2, '0')}:00</span></div>`;
+    if (hh < fim) html += `<div class="hl half" style="top:${y + PX / 2}px"></div>`;
+  }
+  const top = hm => (toMin(hm) / 60 - ini) * PX + 10;
+  blocks.forEach(k => {
+    html += `<div class="blk" style="top:${top(k.inicio)}px;height:${Math.max(18, (toMin(k.fim) - toMin(k.inicio)) / 60 * PX)}px" data-blk="${k.id}"><span>${h(k.motivo || 'Bloqueado')} · ${k.inicio}–${k.fim}</span></div>`;
+  });
+  M.layout(list, b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
+    const ht = Math.max(22, M.bDur(b) / 60 * PX - 2);
+    const st = b.pago ? 'paga' : b.estado;
+    const c = M.client(b.clientId);
+    html += `<button class="bk ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + ${col} * (100% - 56px) / ${cols});width:calc((100% - 56px) / ${cols} - 3px)">
+      <b>${h(M.whoName(b))}</b><span>${b.inicio} · ${h(M.bServ(b))}</span>${ht > 50 && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
+  });
+  if (d === todayIso()) {
+    const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+    if (m >= ini * 60 && m <= fim * 60) html += `<div class="now" style="top:${(m / 60 - ini) * PX + 10}px"></div>`;
+  }
+  g.innerHTML = html;
+  g.addEventListener('click', e => {
+    const bk = e.target.closest('[data-bk]');
+    if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
+    const bl = e.target.closest('[data-blk]');
+    if (bl) return blockForm({ edit: db.get('blocks', bl.dataset.blk) });
+    const r = g.getBoundingClientRect(), y = e.clientY - r.top - 10;
+    const m = Math.floor((ini * 60 + (y / PX) * 60) / 15) * 15;
+    if (m < ini * 60 || m >= fim * 60) return;
+    newMenu(d, toHM(Math.max(ini * 60, m)));
+  });
+  scrollToNow(el, ini, PX, d);
+}
+
+function scrollToNow(el, ini, px, d) {
+  const sc = el.querySelector('[data-scroll]');
+  const n = new Date(), first = M.dayBookings(d)[0];
+  const list = M.dayBookings(d), nowM = n.getHours() * 60 + n.getMinutes();
+  const later = list.find(b => M.bEnd(b) > nowM - 30);
+  const m = d === todayIso() ? (later ? Math.min(nowM - 60, toMin(later.inicio) - 30) : (first ? toMin(first.inicio) - 30 : nowM - 60)) : (first ? toMin(first.inicio) - 30 : Math.max(ini, 8) * 60);
+  requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px); });
+}
+
+// ---------- Semanal ----------
+function renderWeek(el, d) {
+  const { ini, fim } = hours();
+  const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
+  const t = todayIso();
+  const all = days.map(x => M.dayBookings(x));
+  const n = all.reduce((s, a) => s + a.length, 0);
+  const a = parse(days[0]), b = parse(days[6]);
+  const tit = a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} ${MS[b.getMonth()]}` : `${dShort(days[0])} a ${dShort(days[6])}`;
+  el.innerHTML = `<header class="scr-hd">
+    <div class="ttl"><label class="date-pick"><h1>${tit}</h1><input type="date" data-pick value="${d}" aria-label="Escolher semana"></label><p class="sub">${n} ${n === 1 ? 'marcação' : 'marcações'}</p></div>
+    <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
+    <div class="ag-bar">${topBar('semana', d)}</div>
+    <div class="wk-head">${days.map((x, i) => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
+    <div class="grid-wrap" data-scroll><div class="wk-grid" style="height:${(fim - ini) * PXW + 12}px" data-grid></div></div>`;
+  wireTop(el, 'semana', d);
+  el.querySelectorAll('[data-day]').forEach(bt => (bt.onclick = () => go('agenda/dia/' + bt.dataset.day)));
+  const g = el.querySelector('[data-grid]');
+  let html = '';
+  for (let hh = ini; hh <= fim; hh++) html += `<div class="hl" style="top:${(hh - ini) * PXW + 6}px"><span>${hh % 24}</span></div>`;
+  const top = hm => (toMin(hm) / 60 - ini) * PXW + 6;
+  days.forEach((x, i) => {
+    html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:calc(28px + ${i} * (100% - 28px) / 7)" data-col="${x}">`;
+    M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
+    M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
+      const st = b.pago ? 'paga' : b.estado;
+      html += `<button class="bk sm ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${Math.max(14, M.bDur(b) / 60 * PXW - 1)}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${h(M.whoName(b).split(' ')[0])}</b><span>${h(M.bServ(b))}</span></button>`;
+    });
+    html += '</div>';
+  });
+  g.innerHTML = html;
+  g.addEventListener('click', e => {
+    const bk = e.target.closest('[data-bk]');
+    if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
+    const col = e.target.closest('[data-col]');
+    if (!col) return;
+    const r = g.getBoundingClientRect(), y = e.clientY - r.top - 6;
+    const m = Math.floor((ini * 60 + (y / PXW) * 60) / 30) * 30;
+    if (m < ini * 60 || m >= fim * 60) return;
+    newMenu(col.dataset.col, toHM(Math.max(ini * 60, m)));
+  });
+  scrollToNow(el, ini, PXW, d);
+}

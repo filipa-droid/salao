@@ -1,0 +1,56 @@
+// Arranque e navegação
+import * as db from './db.js';
+import { $, icon, toast } from './util.js';
+import * as agenda from './agenda.js';
+import * as clientes from './clientes.js';
+import * as menu from './menu.js';
+import * as rel from './relatorios.js';
+
+const ROUTES = {
+  agenda: (el, p) => agenda.render(el, p),
+  clientes: el => clientes.renderList(el),
+  cliente: (el, p) => clientes.renderFicha(el, p),
+  menu: el => menu.renderMenu(el),
+  servicos: el => menu.renderServicos(el),
+  notas: el => menu.renderNotas(el),
+  definicoes: el => menu.renderDefinicoes(el),
+  relatorios: (el, p) => rel.render(el, p),
+};
+const TAB = { agenda: 'agenda', clientes: 'clientes', cliente: 'clientes' };
+
+export function go(path, replace) {
+  const h = '#/' + path;
+  if (replace) { history.replaceState(null, '', h); route(); } else location.hash = h;
+}
+export function back() { if (history.length > 1 && sessionStorage.getItem('nav')) history.back(); else go('menu', true); }
+
+let cur = '';
+function route() {
+  const parts = (location.hash.replace(/^#\/?/, '') || 'agenda/dia').split('/');
+  const name = ROUTES[parts[0]] ? parts[0] : 'agenda';
+  const el = $('#screen');
+  const keep = cur === location.hash ? el.scrollTop : 0;
+  const sc = el.querySelector('[data-scroll]'), keepIn = cur === location.hash && sc ? sc.scrollTop : null;
+  cur = location.hash;
+  ROUTES[name](el, parts.slice(1));
+  el.scrollTop = keep;
+  if (keepIn != null) { const s2 = el.querySelector('[data-scroll]'); if (s2) requestAnimationFrame(() => (s2.scrollTop = keepIn)); }
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (TAB[name] || 'menu')));
+}
+
+async function start() {
+  $('#tabs').innerHTML = [['menu', 'Menu', 'menu'], ['agenda', 'Agenda', 'agenda/dia'], ['clientes', 'Clientes', 'clientes']]
+    .map(([k, l, to]) => `<button data-tab="${k}" data-to="${to}">${icon(k)}<span>${l}</span></button>`).join('');
+  $('#tabs').onclick = e => { const b = e.target.closest('[data-to]'); if (b) go(b.dataset.to); };
+  try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
+  window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
+  db.onChange(route);
+  // à meia-noite (ou ao voltar à app noutro dia) a agenda passa para o dia novo
+  let day = new Date().toDateString();
+  const tick = () => { const d = new Date().toDateString(); if (d !== day) { day = d; route(); } };
+  setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  route();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+start();
+window.__app = { db, go };

@@ -1,0 +1,121 @@
+// Menu, Serviços, Notas e Definições (com cópias de segurança)
+import * as db from './db.js';
+import * as M from './model.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse } from './util.js';
+import { go, back } from './app.js';
+
+export function renderMenu(el) {
+  const s = db.settings();
+  const dias = s.ultimaCopia ? Math.floor((Date.now() - s.ultimaCopia) / 864e5) : null;
+  const it = (to, ic, t, sub, soon) => `<button class="mrow${soon ? ' soon' : ''}" ${soon ? 'disabled' : `data-go="${to}"`}>${icon(ic)}<span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${soon ? '<em>em breve</em>' : icon('right', 18)}</button>`;
+  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>${h(s.nome)}</h1><p class="sub">Menu</p></div></header>
+    ${dias === null || dias >= 7 ? `<button class="banner" data-go="definicoes">${icon('download', 20)}<span><b>${dias === null ? 'Ainda não fizeste nenhuma cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Os dados só existem neste aparelho. Toca para guardar uma cópia.</small></span></button>` : ''}
+    <div class="menu">
+      ${it('agenda/dia', 'agenda', 'Agenda', 'Marcações do dia e da semana')}
+      ${it('clientes', 'clientes', 'Clientes', 'Fichas, fórmulas e família')}
+      ${it('servicos', 'scissors', 'Serviços', 'Preços e durações')}
+      ${it('relatorios/mes', 'chart', 'Relatórios', 'Faturação do dia, da semana e do mês')}
+      ${it('notas', 'note', 'Notas', 'Lembretes por dia')}
+      ${it('', 'box', 'Stock, compras e consumos', '', true)}
+      ${it('', 'euro', 'Contabilidade e fecho do mês', '', true)}
+      ${it('definicoes', 'gear', 'Definições e cópias', 'Nome, horário, mês do salão, cópia de segurança')}
+    </div>`;
+  el.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go)));
+}
+
+// ---------- Serviços ----------
+export function renderServicos(el) {
+  const list = M.services(), byCat = {};
+  list.forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
+  el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
+    ${list.length ? Object.keys(byCat).map(c => `<div class="group"><div class="ghd">${h(c)}<span>${byCat[c].length}</span></div>${byCat[c].map(s => `<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}</small></span><span><b>${eur(s.preco)}</b> ›</span></button>`).join('')}</div>`).join('')
+      : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}`;
+  el.querySelector('[data-back]').onclick = back;
+  el.querySelector('[data-new]').onclick = () => servForm();
+  el.querySelectorAll('[data-id]').forEach(b => (b.onclick = () => servForm(M.service(b.dataset.id))));
+}
+function servForm(s0) {
+  const s = s0 ? Object.assign({}, s0) : { nome: '', cat: '', dur: 45, preco: 0 };
+  const cats = [...new Set(M.services().map(x => x.cat).filter(Boolean))];
+  const pn = sheet(sheetHead(s0 ? 'Editar serviço' : 'Novo serviço') + `<div class="form">
+    <div class="fld"><label for="s-n">Nome</label><input id="s-n" value="${h(s.nome)}" placeholder="Ex.: Coloração raiz" autofocus></div>
+    <div class="fld"><label for="s-c">Categoria</label><input id="s-c" list="s-cats" value="${h(s.cat || '')}" placeholder="Ex.: Coloração"><datalist id="s-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
+    <div class="row2"><div class="fld"><label for="s-d">Duração (min)</label><input id="s-d" inputmode="numeric" value="${s.dur}"></div><div class="fld"><label for="s-p">Valor (€)</label><input id="s-p" inputmode="decimal" value="${money(s.preco)}"></div></div>
+    <button class="btn primary big" data-save>Guardar serviço</button>${s0 ? '<button class="btn danger-ghost" data-del>Apagar serviço</button>' : ''}</div>`);
+  const q = x => pn.querySelector(x);
+  q('[data-save]').onclick = async () => {
+    s.nome = q('#s-n').value.trim(); if (!s.nome) { toast('Escreve o nome do serviço'); return; }
+    s.cat = q('#s-c').value.trim(); s.dur = Math.max(5, parseInt(q('#s-d').value, 10) || 30); s.preco = num(q('#s-p').value);
+    await db.put('services', s); toast('Serviço guardado'); pn.close();
+  };
+  const d = q('[data-del]');
+  if (d) d.onclick = async () => { if (await confirmBox('Apagar ' + s.nome + '? As marcações já feitas mantêm o nome e o valor.', 'Apagar', true)) { await db.del('services', s.id); toast('Serviço apagado'); pn.close(); } };
+}
+
+// ---------- Notas ----------
+export function renderNotas(el) {
+  const t = todayIso();
+  const list = db.all('notes').slice().sort((a, b) => (a.feita - b.feita) || b.data.localeCompare(a.data));
+  const abertas = list.filter(n => !n.feita), feitas = list.filter(n => n.feita).slice(0, 30);
+  const row = n => `<div class="note-row${n.feita ? ' done' : ''}"><button class="tick" data-tick="${n.id}" aria-label="${n.feita ? 'Voltar a abrir' : 'Dar como feita'}">${n.feita ? icon('check', 16) : ''}</button><span><b>${h(n.txt)}</b><small>${n.data === t ? 'Hoje' : h(dWeek(n.data))}</small></span><button class="icon-btn" data-del="${n.id}" aria-label="Apagar nota">${icon('trash', 18)}</button></div>`;
+  el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Notas</h1><p class="sub">Lembretes. Os de hoje aparecem na Agenda.</p></div></header>
+    <div class="note-new"><input data-txt placeholder="Escrever nota…" aria-label="Nova nota"><input type="date" data-d value="${t}" aria-label="Dia da nota"><button class="btn primary" data-add>Juntar</button></div>
+    <div class="card">${abertas.length ? abertas.map(row).join('') : '<p class="muted">Sem notas por fazer.</p>'}</div>
+    ${feitas.length ? `<div class="ghd plain">Feitas</div><div class="card">${feitas.map(row).join('')}</div>` : ''}`;
+  el.querySelector('[data-back]').onclick = back;
+  const add = async () => { const v = el.querySelector('[data-txt]').value.trim(); if (!v) return; await db.put('notes', { txt: v, data: el.querySelector('[data-d]').value || t, feita: 0 }); toast('Nota juntada'); };
+  el.querySelector('[data-add]').onclick = add;
+  el.querySelector('[data-txt]').onkeydown = e => { if (e.key === 'Enter') add(); };
+  el.querySelectorAll('[data-tick]').forEach(b => (b.onclick = async () => { const n = db.get('notes', b.dataset.tick); n.feita = n.feita ? 0 : 1; await db.put('notes', n); }));
+  el.querySelectorAll('[data-del]').forEach(b => (b.onclick = async () => { await db.del('notes', b.dataset.del); toast('Nota apagada'); }));
+}
+
+// ---------- Definições ----------
+export function renderDefinicoes(el) {
+  const s = db.settings();
+  const hopts = (sel, a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(x => `<option value="${x}"${x === sel ? ' selected' : ''}>${String(x % 24).padStart(2, '0')}:00</option>`).join('');
+  const nC = M.clients().length, nB = M.bookings().length;
+  el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Definições</h1></div></header>
+    <section class="card form"><h3>Salão</h3>
+      <div class="fld"><label for="d-nome">Nome</label><input id="d-nome" value="${h(s.nome)}"></div>
+      <div class="row2"><div class="fld"><label for="d-hi">Agenda abre</label><select id="d-hi">${hopts(s.horaIni, 0, 12)}</select></div><div class="fld"><label for="d-hf">Agenda fecha</label><select id="d-hf">${hopts(s.horaFim, 15, 24)}</select></div></div>
+      <div class="fld"><label for="d-di">O mês do salão começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select>
+      <p class="hint" data-mex></p></div>
+      <button class="btn primary" data-save>Guardar</button></section>
+    <section class="card"><h3>Cópia de segurança</h3>
+      <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
+      <div class="row-btns"><button class="btn primary" data-exp>${icon('download', 18)} Exportar cópia</button><label class="btn">${icon('upload', 18)} Importar cópia<input type="file" accept=".json,application/json" data-imp hidden></label></div>
+      <p class="hint">Importar uma cópia substitui tudo o que está neste aparelho pelo que está na cópia.</p></section>
+    <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
+  const q = x => el.querySelector(x);
+  q('[data-back]').onclick = back;
+  const mex = () => { const d = +q('#d-di').value; q('[data-mex]').textContent = d === 1 ? 'Cada mês vai do dia 1 ao último dia do mês.' : `Ex.: o mês de Dezembro vai de ${d} de novembro a ${d - 1} de dezembro.`; };
+  q('#d-di').onchange = mex; mex();
+  q('[data-save]').onclick = async () => {
+    const hi = +q('#d-hi').value, hf = +q('#d-hf').value;
+    if (hf <= hi) { toast('A hora de fecho tem de ser depois da abertura'); return; }
+    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, horaFimEscolhida: true, diaInicio: +q('#d-di').value });
+    toast('Definições guardadas');
+  };
+  q('[data-exp]').onclick = async () => {
+    const d = new Date(), nm = `salao-copia-${todayIso()}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.json`;
+    await db.saveSettings({ ultimaCopia: Date.now() });
+    const text = JSON.stringify(db.exportData());
+    const file = new File([text], nm, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Cópia do salão' }); toast('Cópia guardada'); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    download(nm, text); toast('Cópia descarregada: ' + nm);
+  };
+  q('[data-imp]').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é uma cópia válida'); return; }
+    const n = (data.dados && data.dados.clients || []).length, m = (data.dados && data.dados.bookings || []).length;
+    if (!(await confirmBox(`Substituir os dados deste aparelho pela cópia de ${data.criada ? new Date(data.criada).toLocaleString('pt-PT') : '?'} (${n} clientes, ${m} marcações)?`, 'Substituir', true))) return;
+    try { await db.importData(data); toast('Cópia importada'); go('agenda/dia', true); } catch (err) { toast(err.message); }
+  };
+  q('[data-wipe]').onclick = async () => {
+    if (!(await confirmBox('Apagar TODOS os dados deste aparelho? Faz antes uma cópia se tiveres dúvidas.', 'Apagar tudo', true))) return;
+    await db.wipe(); toast('Dados apagados'); go('agenda/dia', true);
+  };
+}

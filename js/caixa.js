@@ -1,0 +1,73 @@
+// Ações de uma marcação e caixa (receber pagamento)
+import * as db from './db.js';
+import * as M from './model.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, confirmBox, todayIso } from './util.js';
+import { bookingForm } from './marcacao.js';
+import { go } from './app.js';
+
+export function bookingActions(b) {
+  if (!b) return;
+  const c = M.client(b.clientId);
+  const st = b.pago ? 'Paga · ' + (b.pago.metodo || '') : M.ESTADOS[b.estado];
+  const pn = sheet(sheetHead(M.whoName(b)) + `<div class="form">
+    <div class="bk-sum"><span class="pill ${b.pago ? 'paga' : b.estado}">${h(st)}</span>
+      <p><b>${h(dLong(b.data))} · ${b.inicio}–${toHM(M.bEnd(b))}</b></p>
+      ${b.items.map(i => `<div class="li"><span>${h(i.nome)}</span><span>${eur(b.pago ? ((b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
+      ${b.pago && b.pago.desconto ? `<div class="li"><span>Desconto</span><span>−${eur(b.pago.desconto)}</span></div>` : ''}
+      <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
+      ${b.notas ? `<p class="note">${h(b.notas)}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
+    <div class="acts">
+      ${!b.pago && b.estado !== 'falta' ? `<button class="btn primary big" data-a="caixa">Receber ${eur(M.bTotal(b))}</button>` : ''}
+      ${b.estado === 'pre' ? '<button class="btn big" data-a="confirmar">Confirmar marcação</button>' : ''}
+      <div class="grid2">
+        ${b.pago ? '' : '<button class="btn" data-a="editar">Editar</button>'}
+        <button class="btn" data-a="cliente">Ver cliente</button>
+        ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
+        ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
+        ${b.pago ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar</button>'}
+      </div></div></div>`);
+  pn.addEventListener('click', async e => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    const k = a.dataset.a;
+    if (k === 'caixa') { pn.close(); caixa(b); }
+    else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
+    else if (k === 'editar') { pn.close(); bookingForm({ edit: b }); }
+    else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId); }
+    else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
+    else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
+    else if (k === 'desmarcar') {
+      const serie = b.serie && M.bookings().filter(x => x.serie === b.serie && x.data > b.data && M.active(x) && !x.pago);
+      if (!(await confirmBox('Desmarcar ' + M.whoName(b) + ' (' + dLong(b.data) + ' às ' + b.inicio + ')?', 'Desmarcar', true))) return;
+      b.estado = 'cancelada'; await db.put('bookings', b);
+      if (serie && serie.length && await confirmBox('Esta marcação repete-se. Desmarcar também as ' + serie.length + ' seguintes?', 'Desmarcar todas', true)) {
+        for (const x of serie) { x.estado = 'cancelada'; await db.put('bookings', x); }
+      }
+      toast('Marcação desmarcada'); pn.close();
+    }
+  });
+}
+
+export function caixa(b) {
+  const it = b.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 }));
+  const p = { metodo: 'Dinheiro', desconto: 0 };
+  const pn = sheet(sheetHead('Caixa · ' + M.whoName(b)) + `<div class="form">
+    <div data-its></div>
+    <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="0,00"> €</span></div>
+    <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
+    <div class="li tot big"><span>Total</span><span data-tot></span></div>
+    <button class="btn primary big" data-pay></button></div>`);
+  const q = s => pn.querySelector(s);
+  const tot = () => Math.max(0, it.reduce((t, i) => t + i.preco, 0) - p.desconto);
+  const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = 'Receber ' + eur(tot()); };
+  q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${money(i.preco)}"> €</span></div>`).join('');
+  q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
+  q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
+  q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
+  q('[data-pay]').onclick = async () => {
+    b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100, em: new Date().toISOString() };
+    if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
+    await db.put('bookings', b);
+    toast('Recebido ' + eur(b.pago.total) + ' · ' + p.metodo); pn.close();
+  };
+  upd();
+}

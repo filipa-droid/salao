@@ -1,0 +1,128 @@
+import { settings } from './db.js';
+
+// ---------- Datas ----------
+export const MS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+export const MF = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+export const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+export const pad = n => String(n).padStart(2, '0');
+export const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+export const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
+export const todayIso = () => iso(today());
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+export const addIso = (s, n) => iso(addDays(parse(s), n));
+export const monday = d => addDays(d, -((d.getDay() + 6) % 7));
+export const dShort = s => { const d = parse(s); return d.getDate() + ' ' + MS[d.getMonth()]; };
+export const dWeek = s => { const d = parse(s); return WD[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()]; };
+export const dLong = s => { const d = parse(s); return WD[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()] + ' ' + d.getFullYear(); };
+export function dRel(s) {
+  const t = todayIso();
+  if (s === t) return 'hoje';
+  if (s === addIso(t, 1)) return 'amanhã';
+  if (s === addIso(t, -1)) return 'ontem';
+  return dWeek(s).toLowerCase();
+}
+export const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+export const toHM = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+export const durTxt = m => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) : '') : m + ' min');
+
+// O "mês" do salão: do dia X do mês anterior ao dia X-1 deste (por defeito 26 a 25).
+// O mês tem o nome do mês em que acaba.
+export function periodOf(d) {
+  const s = settings().diaInicio || 1;
+  if (s === 1) return periodByYM(d.getFullYear(), d.getMonth());
+  const end = d.getDate() >= s ? new Date(d.getFullYear(), d.getMonth() + 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
+  return periodByYM(end.getFullYear(), end.getMonth());
+}
+export function periodByYM(y, m) {
+  const s = settings().diaInicio || 1;
+  const a = s === 1 ? new Date(y, m, 1) : new Date(y, m - 1, s);
+  const b = s === 1 ? new Date(y, m + 1, 0) : new Date(y, m, s - 1);
+  return { y, m, ym: y + '-' + pad(m + 1), nome: MF[m], a: iso(a), b: iso(b), txt: dShort(iso(a)) + ' a ' + dShort(iso(b)) };
+}
+export const shiftPeriod = (p, n) => { const d = new Date(p.y, p.m + n, 1); return periodByYM(d.getFullYear(), d.getMonth()); };
+export const inRange = (s, a, b) => s >= a && s <= b;
+
+// ---------- Dinheiro ----------
+export function eur(v, dec = 2) {
+  const n = Math.round((v || 0) * 100) / 100;
+  const s = Math.abs(n).toFixed(dec).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return (n < 0 ? '−' : '') + s + ' €';
+}
+export const eur0 = v => (Math.round(v) === Math.round(v * 100) / 100 ? eur(v, 0) : eur(v));
+export function num(s) {
+  if (typeof s === 'number') return s;
+  const t = String(s || '').replace(/[€\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  const v = parseFloat(t);
+  return isNaN(v) ? 0 : v;
+}
+export const money = v => (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ',');
+
+// ---------- HTML ----------
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ESC[c]);
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+export const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function icon(name, size = 22) {
+  const P = {
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    agenda: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    clientes: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.3 0 4 1.5 4.5 4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+    phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
+    chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>', scissors: '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5L20 17M8.2 15.5L20 7"/>',
+    box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', euro: '<path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/>',
+    note: '<path d="M6 3.5h9l4 4v13H6z"/><path d="M14.5 3.5V8h4.5M9 12h7M9 16h5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    trash: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  };
+  return `<svg class="ic" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[name] || ''}</svg>`;
+}
+
+// ---------- Avisos e janelas ----------
+let tt;
+export function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+// Janela que sobe de baixo. Devolve o elemento do painel.
+export function sheet(html, { onClose, wide } = {}) {
+  const root = $('#sheets');
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet';
+  wrap.innerHTML = `<div class="sheet-bd"></div><div class="sheet-pn${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  root.appendChild(wrap);
+  const pn = wrap.lastElementChild;
+  const close = () => { if (!wrap.isConnected) return; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
+  pn.close = close;
+  wrap.firstElementChild.addEventListener('click', close);
+  pn.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+  requestAnimationFrame(() => wrap.classList.add('on'));
+  setTimeout(() => { const f = pn.querySelector('[autofocus]'); if (f) f.focus(); }, 260);
+  return pn;
+}
+export const sheetHead = t => `<div class="sh-hd"><h2>${h(t)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div>`;
+
+export function confirmBox(msg, okTxt = 'Confirmar', danger = false) {
+  return new Promise(res => {
+    let done = false;
+    const pn = sheet(`<p class="confirm-msg">${h(msg)}</p><div class="row-btns"><button class="btn" data-no>Cancelar</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${h(okTxt)}</button></div>`,
+      { onClose: () => { if (!done) res(false); } });
+    pn.querySelector('[data-no]').onclick = () => pn.close();
+    pn.querySelector('[data-ok]').onclick = () => { done = true; res(true); pn.close(); };
+  });
+}
+
+export function download(name, text, type = 'application/json') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}

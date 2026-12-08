@@ -1,0 +1,100 @@
+// Regras do negócio: marcações, clientes, pagamentos, contas.
+import * as db from './db.js';
+import { todayIso, toMin, inRange, norm } from './util.js';
+
+export const ESTADOS = { marcada: 'Marcação', pre: 'Pré-marcação', falta: 'Falta', cancelada: 'Cancelada' };
+export const METODOS = ['Dinheiro', 'MB Way', 'Cartão', 'Transferência'];
+
+// ---------- Clientes ----------
+export const clients = () => db.all('clients').slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+export const client = id => db.get('clients', id);
+export function famMember(c, famId) { return c && famId ? (c.familia || []).find(f => f.id === famId) || null : null; }
+export function whoName(b) {
+  const c = client(b.clientId);
+  if (!c) return b.nomeLivre || 'Cliente';
+  const f = famMember(c, b.famId);
+  return f ? f.nome + ' (' + c.nome.split(' ')[0] + ')' : c.nome;
+}
+export function searchClients(q) {
+  const n = norm(q).trim(), d = n.replace(/\D/g, '');
+  if (!n) return clients();
+  return clients().filter(c => norm(c.nome).includes(n) || (d.length >= 3 && String(c.tel || '').replace(/\D/g, '').includes(d))
+    || (c.familia || []).some(f => norm(f.nome).includes(n)));
+}
+
+// ---------- Serviços ----------
+export const services = () => db.all('services').slice().sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'pt') || a.nome.localeCompare(b.nome, 'pt'));
+export const service = id => db.get('services', id);
+// Preço e duração para esta cliente (personalizados na ficha, ou os do serviço)
+export function priceFor(clientId, serviceId) {
+  const s = service(serviceId), c = client(clientId), p = c && c.precos && c.precos[serviceId];
+  return { preco: p && p.preco != null ? p.preco : (s ? s.preco : 0), dur: p && p.dur ? p.dur : (s ? s.dur : 30) };
+}
+
+// ---------- Marcações ----------
+export const bookings = () => db.all('bookings');
+export const active = b => b.estado !== 'cancelada';
+export const bTotal = b => (b.items || []).reduce((t, i) => t + (+i.preco || 0), 0);
+export const bDur = b => (b.items || []).reduce((t, i) => t + (+i.dur || 0), 0) || 30;
+export const bEnd = b => toMin(b.inicio) + bDur(b);
+export const bServ = b => (b.items || []).map(i => i.nome).join(' + ');
+export const paidValue = b => (b.pago ? +b.pago.total || 0 : 0);
+export function dayBookings(dIso, withCancel = false) {
+  return bookings().filter(b => b.data === dIso && (withCancel || active(b))).sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+export function rangeBookings(a, b) { return bookings().filter(x => active(x) && inRange(x.data, a, b)); }
+export function clientBookings(id) {
+  return bookings().filter(b => b.clientId === id).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
+}
+export function nextBooking(id) {
+  const t = todayIso(), now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  return bookings().filter(b => b.clientId === id && active(b) && b.estado !== 'falta' && !b.pago && (b.data > t || (b.data === t && b.inicio >= hm)))
+    .sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio))[0] || null;
+}
+export function lastVisit(id) {
+  const t = todayIso();
+  return bookings().filter(b => b.clientId === id && active(b) && b.estado !== 'falta' && b.data <= t && (b.pago || b.data < t))
+    .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio))[0] || null;
+}
+export const visits = id => bookings().filter(b => b.clientId === id && b.pago).length;
+
+// Lugares lado a lado quando há marcações sobrepostas
+export function layout(items, start, end) {
+  const ev = items.map(x => ({ x, a: start(x), b: end(x), col: 0, cols: 1 })).sort((p, q) => p.a - q.a || q.b - p.b);
+  let group = [], gEnd = -1;
+  const flush = () => { const n = Math.max(1, ...group.map(g => g.col + 1)); group.forEach(g => (g.cols = n)); group = []; };
+  for (const e of ev) {
+    if (e.a >= gEnd && group.length) flush();
+    const used = group.filter(g => g.b > e.a).map(g => g.col);
+    let c = 0; while (used.includes(c)) c++;
+    e.col = c; group.push(e); gEnd = Math.max(gEnd, e.b);
+  }
+  flush();
+  return ev;
+}
+
+// Bloqueios da agenda num dia (com repetição semanal)
+export function dayBlocks(dIso) {
+  return db.all('blocks').filter(k => {
+    if (k.data === dIso) return true;
+    if (!k.rep || dIso < k.data || (k.ate && dIso > k.ate)) return false;
+    const diff = Math.round((new Date(dIso) - new Date(k.data)) / 864e5);
+    return k.rep === 'semanal' ? diff % 7 === 0 : k.rep === 'quinzenal' ? diff % 14 === 0 : false;
+  });
+}
+
+// ---------- Contas de um período ----------
+export function stats(a, b) {
+  const list = rangeBookings(a, b);
+  const pagas = list.filter(x => x.pago), faltas = list.filter(x => x.estado === 'falta');
+  const fat = pagas.reduce((t, x) => t + paidValue(x), 0);
+  const t = todayIso();
+  const porFazer = list.filter(x => !x.pago && x.estado !== 'falta' && x.data >= t);
+  const prev = fat + porFazer.reduce((s, x) => s + bTotal(x), 0);
+  const dias = new Set(pagas.map(x => x.data)).size;
+  const serv = {};
+  pagas.forEach(x => (x.pago.itens || x.items).forEach(i => { const k = i.nome; serv[k] = serv[k] || { n: 0, v: 0 }; serv[k].n++; serv[k].v += +i.preco || 0; }));
+  const metodos = {};
+  pagas.forEach(x => { const m = x.pago.metodo || 'Dinheiro'; metodos[m] = (metodos[m] || 0) + paidValue(x); });
+  return { list, pagas, faltas, fat, prev, nPrev: pagas.length + porFazer.length, dias, medio: dias ? fat / dias : 0, serv, metodos };
+}
