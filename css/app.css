@@ -418,3 +418,4 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .mini-hist .li{align-items:flex-start}
 small.obs{max-height:5.2em;overflow:hidden}
 textarea{resize:vertical;line-height:1.4}
+.zrow .znota{white-space:pre-wrap;margin-top:2px}
