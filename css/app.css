@@ -85,11 +85,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .blk.sm{left:0;right:0;border-radius:3px;padding:0}
 .now{position:absolute;left:44px;right:0;border-top:2px solid var(--red);z-index:3}
 .now::before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--red)}
-.wk-head{display:grid;grid-template-columns:repeat(7,1fr);margin-left:28px;gap:0}
 .wk-d{border:0;background:none;display:flex;flex-direction:column;align-items:center;padding:2px 0;font-size:11.5px;color:var(--muted);border-radius:10px}
 .wk-d b{font-size:16px;color:var(--ink)}
 .wk-d.today{background:var(--lav)}
-.wk-col{position:absolute;top:0;bottom:0;width:calc((100% - 28px) / 7);border-left:1px solid var(--line)}
 .wk-col.today{background:rgba(209,200,228,.15)}
 
 /* listas */
@@ -237,3 +235,16 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .dfield .dtxt.ph{color:var(--muted)}
 .dfield svg{flex:none;color:var(--lav-t)}
 .dfield input.dnative{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;padding:0;margin:0;border:0;cursor:pointer;-webkit-appearance:none;appearance:none;z-index:1}
+
+/* Semanal: dias presos em cima, horas presas à esquerda, tudo move junto */
+.grid-wrap.wk{overflow:auto;overscroll-behavior:contain}
+.wk-in{position:relative;min-width:100%}
+.wk-head{position:sticky;top:0;z-index:4;display:flex;background:var(--card);border-bottom:1px solid var(--line);padding:4px 0}
+.wk-corner{position:sticky;left:0;z-index:5;flex:none;width:30px;background:var(--card);margin:-4px 0}
+.wk-d{flex:none}
+.wk-body{display:flex;position:relative}
+.wk-hrs{position:sticky;left:0;z-index:3;flex:none;width:30px;background:var(--card);border-right:1px solid var(--line)}
+.wk-hrs span{position:absolute;left:0;right:4px;text-align:right;transform:translateY(-50%);font-size:10.5px;font-weight:600;color:var(--muted)}
+.wk-grid{flex:none;margin:0}
+.wk-half{left:0!important}
+.wk-col{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}

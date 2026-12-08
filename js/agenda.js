@@ -107,6 +107,9 @@ function scrollToNow(el, ini, px, d, abre, fecha) {
 }
 
 // ---------- Semanal ----------
+// Os dias ficam presos ao topo da grelha e as horas à esquerda: move-se tudo junto, para os lados e para cima/baixo.
+// Ao abrir mostra de terça a sábado no horário de trabalho; segunda e domingo ficam ao lado.
+const HW = 30; // largura da coluna das horas
 function renderWeek(el, d) {
   const { ini, fim, abre, fecha } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
@@ -119,22 +122,35 @@ function renderWeek(el, d) {
     <div class="ttl"><label class="date-pick"><h1>${tit}</h1><input type="date" data-pick value="${d}" aria-label="Escolher semana"></label><p class="sub">${n} ${n === 1 ? 'marcação' : 'marcações'}</p></div>
     <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
     <div class="ag-bar">${topBar('semana', d)}</div>
-    <div class="wk-head">${days.map((x, i) => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
-    <div class="grid-wrap" data-scroll><div class="wk-grid" data-grid></div></div>`;
+    <div class="grid-wrap wk" data-scroll><div class="wk-in">
+      <div class="wk-head"><div class="wk-corner"></div>${days.map(x => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
+      <div class="wk-body"><div class="wk-hrs" data-hrs></div><div class="wk-grid" data-grid></div></div>
+    </div></div>`;
   wireTop(el, 'semana', d);
-  const PXW = fitPx(el.querySelector('[data-scroll]'), 20, abre, fecha, 24, 60);
-  el.querySelector('[data-grid]').style.height = (fim - ini) * PXW + 12 + 'px';
+  const sc = el.querySelector('[data-scroll]'), head = el.querySelector('.wk-head');
+  const colW = Math.max(52, (sc.clientWidth - HW - 2) / 5);
+  el.querySelector('.wk-in').style.width = HW + 7 * colW + 'px';
+  el.querySelectorAll('.wk-d').forEach(x => (x.style.width = colW + 'px'));
+  const PXW = Math.max(24, Math.min(60, (sc.clientHeight - head.offsetHeight - 20) / Math.max(1, fecha - abre)));
+  const H = (fim - ini) * PXW + 12;
+  const g = el.querySelector('[data-grid]'), hrs = el.querySelector('[data-hrs]');
+  g.style.height = hrs.style.height = H + 'px'; g.style.width = 7 * colW + 'px';
   el.querySelectorAll('[data-day]').forEach(bt => (bt.onclick = () => go('agenda/dia/' + bt.dataset.day)));
-  const g = el.querySelector('[data-grid]');
+  let hh_ = '';
+  for (let hh = ini; hh <= fim; hh++) hh_ += `<span style="top:${(hh - ini) * PXW + 6}px">${String(hh % 24).padStart(2, '0')}</span>`;
+  hrs.innerHTML = hh_;
   let html = offHtml(abre, fecha, PXW, 6);
-  for (let hh = ini; hh <= fim; hh++) html += `<div class="hl" style="top:${(hh - ini) * PXW + 6}px"><span>${hh % 24}</span></div>`;
+  for (let hh = ini; hh <= fim; hh++) {
+    html += `<div class="hl" style="top:${(hh - ini) * PXW + 6}px"></div>`;
+    if (hh < fim && PXW >= 36) html += `<div class="hl half wk-half" style="top:${(hh - ini) * PXW + 6 + PXW / 2}px"></div>`;
+  }
   const top = hm => (toMin(hm) / 60 - ini) * PXW + 6;
   days.forEach((x, i) => {
-    html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:calc(28px + ${i} * (100% - 28px) / 7)" data-col="${x}">`;
+    html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:${i * colW}px;width:${colW}px" data-col="${x}">`;
     M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
       const st = b.pago ? 'paga' : b.estado;
-      html += `<button class="bk sm ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${Math.max(14, M.bDur(b) / 60 * PXW - 1)}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${h(M.whoName(b).split(' ')[0])}</b><span>${h(M.bServ(b))}</span></button>`;
+      html += `<button class="bk sm ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${Math.max(14, M.bDur(b) / 60 * PXW - 1)}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${h(M.whoName(b).split(' ')[0])}</b><span>${b.inicio} · ${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });
@@ -144,10 +160,11 @@ function renderWeek(el, d) {
     if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
     const col = e.target.closest('[data-col]');
     if (!col) return;
-    const r = g.getBoundingClientRect(), y = e.clientY - r.top - 6;
+    const y = e.clientY - col.getBoundingClientRect().top - 6;
     const m = Math.floor((ini * 60 + (y / PXW) * 60) / 30) * 30;
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(col.dataset.col, toHM(Math.max(ini * 60, m)));
   });
   scrollToNow(el, ini, PXW, d, abre, fecha);
+  requestAnimationFrame(() => { sc.scrollLeft = colW; }); // começa na terça
 }
