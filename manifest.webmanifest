@@ -1,6 +1,6 @@
 {
-  "name": "Salão",
-  "short_name": "Salão",
+  "name": "Agenda",
+  "short_name": "Agenda",
   "description": "Agenda, clientes e contas do salão",
   "lang": "pt-PT",
   "start_url": "./#/agenda/dia",
