@@ -362,3 +362,19 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .nc-row .fld{margin:0}
 .nc-row input,.nc-row select{min-height:40px;padding:6px 10px;font-size:15px}
 .nc-lbl{margin-bottom:2px}.nc-lbl small{font-size:11.5px;color:var(--muted);font-weight:600;padding-left:4px}
+/* nº de cliente */
+.cnum{font-style:normal;font-weight:600;font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:1px 6px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.num-fld input{max-width:120px}
+.nc-row.fam{grid-template-columns:58px 1fr 1fr 30px}
+/* histórico de marcações na ficha */
+.hfil{display:flex;flex-direction:column;gap:8px;margin-bottom:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.hfil .fld>label{font-size:12px}
+.hrow{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:start;width:100%;text-align:left;padding:9px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit}
+.hrow:last-of-type{border-bottom:0}
+.hrow small{display:block;color:var(--muted);font-size:12px}
+.hrow .hd b{font-size:13.5px}
+.hrow .hs{font-size:14px}
+.hrow .hv{text-align:right;white-space:nowrap}
+.hrow .est{font-weight:700}
+.e-concluida{color:var(--green,#3d7a4f)!important}.e-falta{color:var(--red)!important}.e-cancelada{text-decoration:line-through}.e-receber{color:var(--amber,#b26b00)!important}.e-pre{font-style:italic}
+.hist [data-hclr]{display:block;margin:0 0 4px auto}

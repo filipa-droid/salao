@@ -35,6 +35,7 @@ const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); 
 const cache = {};
 export async function load() {
   for (const s of STORES) cache[s] = await tx(s, 'readonly', st => req(st.getAll()));
+  await ensureNums();
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
 }
 export const all = s => cache[s] || [];
@@ -53,6 +54,25 @@ export async function del(s, id) {
   await tx(s, 'readwrite', st => req(st.delete(id)));
   cache[s] = all(s).filter(x => x.id !== id);
   changed();
+}
+// Nº de cliente: cada cliente e cada familiar tem um número único (para sincronizar bases de dados).
+// Quem ainda não tem recebe o seguinte livre, pela ordem em que foi criada.
+export function usedNums(skip) {
+  const u = new Set();
+  for (const c of all('clients')) { if (c.num && c.id !== skip) u.add(+c.num); for (const f of c.familia || []) if (f.num && f.id !== skip) u.add(+f.num); }
+  return u;
+}
+export function nextNum(extra) { const u = usedNums(); for (const n of extra || []) u.add(+n); let m = 0; u.forEach(n => { if (n > m) m = n; }); return m + 1; }
+async function ensureNums() {
+  const cl = all('clients').slice().sort((a, b) => String(a.criada || '').localeCompare(String(b.criada || '')) || (a.updatedAt || 0) - (b.updatedAt || 0));
+  const fix = [];
+  for (const c of cl) {
+    let ch = false;
+    if (!c.num) { c.num = nextNum(); ch = true; }
+    for (const f of c.familia || []) if (!f.num) { f.num = nextNum(); ch = true; }
+    if (ch) fix.push(c);
+  }
+  if (fix.length) await tx('clients', 'readwrite', st => Promise.all(fix.map(c => req(st.put(c)))));
 }
 export function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 

@@ -15,12 +15,22 @@ export function whoName(b) {
   const f = famMember(c, b.famId);
   return f ? f.nome + ' (' + c.nome.split(' ')[0] + ')' : c.nome;
 }
+// Procura pelo nº de cliente (aceita «12», «nº 12», «#12»): devolve a cliente e, se for o nº de um familiar, o familiar
+export function byNum(q) {
+  const m = /^(?:n[.ºo°]*\s*|#\s*)?(\d{1,6})$/.exec(norm(q).trim()); if (!m) return null;
+  const k = +m[1];
+  for (const c of clients()) { if (+c.num === k) return { c, f: null }; const f = (c.familia || []).find(x => +x.num === k); if (f) return { c, f }; }
+  return null;
+}
 export function searchClients(q) {
   const n = norm(q).trim(), d = n.replace(/\D/g, '');
   if (!n) return clients();
-  return clients().filter(c => norm(c.nome).includes(n) || (d.length >= 3 && String(c.tel || '').replace(/\D/g, '').includes(d))
-    || (c.familia || []).some(f => norm(f.nome).includes(n)));
+  const hit = byNum(q);
+  const list = clients().filter(c => (!hit || c !== hit.c) && (norm(c.nome).includes(n) || (d.length >= 3 && String(c.tel || '').replace(/\D/g, '').includes(d))
+    || (c.familia || []).some(f => norm(f.nome).includes(n))));
+  return hit ? [hit.c].concat(list) : list;
 }
+export const numTxt = x => (x && x.num ? 'nº ' + x.num : '');
 
 // ---------- Serviços ----------
 export const services = () => db.all('services').slice().sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'pt') || a.nome.localeCompare(b.nome, 'pt'));
