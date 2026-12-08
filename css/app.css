@@ -412,3 +412,9 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .zrow .zfut{display:inline-block;margin-top:3px;background:var(--pre-bg);color:var(--pre);border-radius:6px;padding:0 6px;font-weight:700;font-size:11px}
 .zrow .hv{white-space:normal;max-width:108px}.zrow .hv small{line-height:1.25}
 .card .sub-h{margin:14px 0 6px;font-size:13px}
+/* texto escrito por ti: mantém parágrafos e mudanças de linha */
+.note,.kv p,small.obs,.note-row b,.mini-hist .li span:last-child,.zrow .hs{white-space:pre-wrap;overflow-wrap:anywhere}
+.mini-hist .li{display:grid;grid-template-columns:72px 1fr}.mini-hist .li span:last-child{text-align:left}
+.mini-hist .li{align-items:flex-start}
+small.obs{max-height:5.2em;overflow:hidden}
+textarea{resize:vertical;line-height:1.4}

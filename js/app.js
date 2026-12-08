@@ -1,6 +1,6 @@
 // Arranque e navegação
 import * as db from './db.js';
-import { $, icon, toast, enhanceDates } from './util.js';
+import { $, icon, toast, enhanceDates, autoGrow } from './util.js';
 import * as agenda from './agenda.js';
 import * as clientes from './clientes.js';
 import * as menu from './menu.js';
@@ -43,7 +43,7 @@ function route() {
   const sc = el.querySelector('[data-scroll]'), keepIn = cur === location.hash && sc ? sc.scrollTop : null;
   cur = location.hash;
   ROUTES[name](el, parts.slice(1));
-  enhanceDates(el);
+  enhanceDates(el); autoGrow(el);
   el.scrollTop = keep;
   if (keepIn != null) { const s2 = el.querySelector('[data-scroll]'); if (s2) requestAnimationFrame(() => (s2.scrollTop = keepIn)); }
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (TAB[name] || '')));

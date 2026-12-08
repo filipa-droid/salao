@@ -33,6 +33,14 @@ export function dateTxt(s) {
   if (s === addIso(t, -1)) return 'Ontem, ' + base;
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
+// Caixas de texto crescem com o que tem escrito (mostra os parágrafos todos, sem cortar)
+export function autoGrow(root) {
+  root.querySelectorAll('textarea').forEach(t => {
+    const fit = () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 3, 520) + 'px'; };
+    if (!t.dataset.grow) { t.dataset.grow = 1; t.addEventListener('input', fit); }
+    requestAnimationFrame(fit);
+  });
+}
 export function enhanceDates(root) {
   root.querySelectorAll('input[type=date]:not([data-pick]):not(.dnative)').forEach(inp => {
     const w = document.createElement('span');
@@ -141,7 +149,7 @@ export function sheet(html, { onClose, wide } = {}) {
   wrap.innerHTML = `<div class="sheet-bd"></div><div class="sheet-pn${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   root.appendChild(wrap);
   const pn = wrap.lastElementChild;
-  enhanceDates(pn);
+  enhanceDates(pn); autoGrow(pn);
   const close = () => { if (!wrap.isConnected) return; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
   pn.close = close;
   wrap.firstElementChild.addEventListener('click', close);
