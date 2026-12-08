@@ -10,10 +10,17 @@ function timeOpts(sel, incEnd) {
   if (sel && !o.includes(`>${sel}<`)) o = `<option selected>${sel}</option>` + o;
   return o;
 }
-function servOpts(sel) {
+// Lista de serviços: primeiro os preços personalizados da cliente (se tiver), depois a tabela normal
+function servOpts(sel, clientId) {
+  const c = clientId && M.client(clientId), pr = (c && c.precos) || {};
+  const meus = M.services().filter(s => pr[s.id]);
+  let marcado = false;
+  // na tabela normal, um serviço que ela tem com preço próprio leva «|n»: escolhido daí entra o preço normal
+  const op = (s, txt, normal) => { const v = s.id + (normal && pr[s.id] ? '|n' : ''), on = !marcado && v === sel; if (on) marcado = true; return `<option value="${v}"${on ? ' selected' : ''}>${h(txt)}</option>`; };
+  const pers = meus.length ? `<optgroup label="${h('Preços de ' + c.nome.split(' ')[0])}">${meus.map(s => op(s, s.nome + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
   const byCat = {};
   M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  return '<option value="">Escolher serviço…</option>' + Object.keys(byCat).map(c => `<optgroup label="${h(c)}">${byCat[c].map(s => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${h(s.nome)}</option>`).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
+  return '<option value="">Escolher serviço…</option>' + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
 }
 
 export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {}) {
@@ -81,20 +88,20 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
   // o valor fica vazio com o PVP em sombreado como sugestão; senão entra o valor normal.
   const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
   function aplicar(it) {
-    const c = M.client(b.clientId), proprio = c && c.precos && c.precos[it.serviceId];
-    Object.assign(it, M.priceFor(b.clientId, it.serviceId));
+    const c = M.client(b.clientId), proprio = !it.normal && c && c.precos && c.precos[it.serviceId];
+    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId));
     it.semValor = !proprio && !!pvpOf(it);
     if (it.semValor) it.preco = 0;
   }
   function itemsBox() {
     q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
-      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
+      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId + (it.normal ? '|n' : ''), b.clientId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
       ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
       <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
     fim();
   }
   function refreshItems() { // ao trocar de cliente, aplica os preços dela
-    b.items.forEach(it => { if (it.serviceId) aplicar(it); });
+    b.items.forEach(it => { if (it.serviceId) { it.normal = false; aplicar(it); } });
     itemsBox();
   }
   q('[data-items]').addEventListener('change', e => {
@@ -102,7 +109,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
     const it = b.items[+row.dataset.i], k = e.target.dataset.k;
     if (k === 'serviceId') {
       if (e.target.value === '_outro') { it.serviceId = ''; it.outro = true; it.nome = ''; }
-      else { const s = M.service(e.target.value); it.serviceId = e.target.value; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
+      else { const [id, n] = e.target.value.split('|'), s = M.service(id); it.serviceId = id; it.normal = n === 'n'; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
       itemsBox();
       if (it.outro) { const f = q(`[data-i="${row.dataset.i}"] [data-k=nome]`); if (f) f.focus(); }
     } else if (k === 'nome') it.nome = e.target.value.trim();
@@ -134,7 +141,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada } = {
     if (!b.clientId) { toast('Escolhe ou cria a cliente'); q('#f-cli') && q('#f-cli').focus(); return; }
     b.items = b.items.filter(i => i.serviceId || i.nome);
     if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
-    b.items.forEach(i => { delete i.outro; delete i.semValor; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
+    b.items.forEach(i => { delete i.outro; delete i.semValor; delete i.normal; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
     b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value;
     if (passada) {
       const e = est.value;
