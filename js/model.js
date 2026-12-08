@@ -33,7 +33,12 @@ export function searchClients(q) {
 export const numTxt = x => (x && x.num ? 'nº ' + x.num : '');
 
 // ---------- Serviços ----------
-export const services = () => db.all('services').slice().sort((a, b) => (a.cat || '').localeCompare(b.cat || '', 'pt') || a.nome.localeCompare(b.nome, 'pt'));
+// Ordem: a que escolheste ao arrastar (categorias e serviços); o que é novo vai para o fim
+export function services() {
+  const co = db.settings().catOrdem || [], ci = c => { const i = co.indexOf(c || 'Outros'); return i < 0 ? 1e6 : i; };
+  return db.all('services').slice().sort((a, b) => ci(a.cat) - ci(b.cat) || (ci(a.cat) === 1e6 ? (a.cat || '').localeCompare(b.cat || '', 'pt') : 0)
+    || (a.ordem ?? 1e6) - (b.ordem ?? 1e6) || a.nome.localeCompare(b.nome, 'pt'));
+}
 export const service = id => db.get('services', id);
 // Preço e duração para esta cliente (personalizados na ficha, ou os do serviço)
 export function priceFor(clientId, serviceId) {

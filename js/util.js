@@ -108,7 +108,7 @@ export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel
 export const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 export function icon(name, size = 22) {
   const P = {
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>', wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
     agenda: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     clientes: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.3 0 4 1.5 4.5 4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -167,4 +167,39 @@ export function download(name, text, type = 'application/json') {
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// Arrastar para ordenar: carregar na pega (⋮⋮) e mover para cima/baixo. Ao largar chama done(ids pela nova ordem).
+export function sortable(box, itemSel, handleSel, done) {
+  box.addEventListener('pointerdown', e => {
+    const hd = e.target.closest(handleSel); if (!hd || !box.contains(hd)) return;
+    const it = hd.closest(itemSel); if (!it || it.parentElement !== box) return;
+    e.preventDefault();
+    const scr = document.getElementById('screen');
+    let y0 = e.clientY, moved = false, timer = null, lastY = e.clientY;
+    const sc0 = () => scr.scrollTop; let s0 = sc0();
+    it.classList.add('dragging'); hd.setPointerCapture(e.pointerId);
+    const pos = () => { it.style.transform = `translateY(${lastY - y0 + (sc0() - s0)}px)`; };
+    const step = () => {
+      const mid = lastY; // segue o dedo
+      const prev = it.previousElementSibling && it.previousElementSibling.matches(itemSel) ? it.previousElementSibling : null;
+      const next = it.nextElementSibling && it.nextElementSibling.matches(itemSel) ? it.nextElementSibling : null;
+      if (next) { const n = next.getBoundingClientRect(); if (mid > n.top + n.height / 2) { box.insertBefore(next, it); y0 += n.height + (parseFloat(getComputedStyle(next).marginTop) || 0); moved = true; } }
+      if (prev) { const p = prev.getBoundingClientRect(); if (mid < p.top + p.height / 2) { box.insertBefore(it, prev); y0 -= p.height + (parseFloat(getComputedStyle(prev).marginTop) || 0); moved = true; } }
+      pos();
+    };
+    const auto = () => { // perto do topo/fundo do ecrã, a página rola sozinha
+      const v = scr.getBoundingClientRect(), d = lastY < v.top + 60 ? -8 : lastY > v.bottom - 60 ? 8 : 0;
+      if (d) { scr.scrollTop += d; step(); }
+      timer = requestAnimationFrame(auto);
+    };
+    timer = requestAnimationFrame(auto);
+    const mv = ev => { lastY = ev.clientY; pos(); step(); };
+    const up = () => {
+      cancelAnimationFrame(timer); hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+      it.classList.remove('dragging'); it.style.transform = '';
+      if (moved) done([...box.children].filter(x => x.matches(itemSel)).map(x => x.dataset.sid));
+    };
+    hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+  });
 }

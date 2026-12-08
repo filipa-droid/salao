@@ -1,7 +1,7 @@
 // Menu, Serviços, Notas e Definições (com cópias de segurança)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable } from './util.js';
 import { go, back } from './app.js';
 
 // Menu: gaveta lateral que abre por cima do ecrã (como no protótipo)
@@ -47,12 +47,20 @@ export function openDrawer() {
 export function renderServicos(el) {
   const list = M.services(), byCat = {};
   list.forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
-    ${list.length ? Object.keys(byCat).map(c => `<div class="group"><div class="ghd">${h(c)}<span>${byCat[c].length}</span></div>${byCat[c].map(s => `<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}</small></span><span><b>${eur(s.preco)}</b> ›</span></button>`).join('')}</div>`).join('')
+  const cats = Object.keys(byCat);
+  el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço${list.length > 1 ? ' · arrasta ⋮⋮ para ordenar' : ''}</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
+    ${list.length ? `<div class="groups" data-cats>${cats.map(c => `<div class="group" data-sid="${h(c)}"><div class="ghd">${cats.length > 1 ? `<span class="grip" data-cgrip aria-label="Arrastar categoria">${icon('grip', 16)}</span>` : ''}<span class="gn">${h(c)}</span><span>${byCat[c].length}</span></div>
+      <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelector('[data-new]').onclick = () => servForm();
   el.querySelectorAll('[data-id]').forEach(b => (b.onclick = () => servForm(M.service(b.dataset.id))));
+  el.querySelectorAll('[data-servs]').forEach(box => sortable(box, '.srow', '[data-sgrip]', async ids => {
+    for (let i = 0; i < ids.length; i++) { const s = M.service(ids[i]); if (s && s.ordem !== i) { s.ordem = i; await db.put('services', s); } }
+    toast('Ordem guardada');
+  }));
+  const cb = el.querySelector('[data-cats]');
+  if (cb) sortable(cb, '.group', '[data-cgrip]', async names => { await db.saveSettings({ catOrdem: names }); toast('Ordem guardada'); });
 }
 function servForm(s0) {
   const s = s0 ? Object.assign({}, s0) : { nome: '', cat: '', dur: 45, preco: 0 };

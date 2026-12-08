@@ -378,3 +378,14 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .hrow .est{font-weight:700}
 .e-concluida{color:var(--green,#3d7a4f)!important}.e-falta{color:var(--red)!important}.e-cancelada{text-decoration:line-through}.e-receber{color:var(--amber,#b26b00)!important}.e-pre{font-style:italic}
 .hist [data-hclr]{display:block;margin:0 0 4px auto}
+/* arrastar para ordenar (serviços) */
+.groups{display:flex;flex-direction:column;gap:12px}
+.srow{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);background:var(--card)}
+.group .ghd+[data-servs]>.srow:first-child{border-top:0}
+.srow .btnli{border-top:0;flex:1;min-width:0}
+.grip{display:inline-flex;align-items:center;justify-content:center;width:30px;align-self:stretch;margin-left:-8px;color:var(--muted);touch-action:none;cursor:grab;flex:none}
+.grip svg{fill:currentColor;stroke:none}
+.ghd .grip{width:24px;margin:-6px 2px -6px -10px}
+.ghd .gn{flex:1}
+.dragging{position:relative;z-index:5;box-shadow:0 6px 18px rgba(60,40,20,.18);border-radius:10px;transition:none}
+.group.dragging{border-radius:var(--r)}
