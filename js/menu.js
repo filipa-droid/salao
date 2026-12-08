@@ -186,7 +186,11 @@ export function renderDefinicoes(el) {
 async function juntarZappy(c, zap) {
   const cur = c.zappy || {}, hist = (cur.hist || []).slice(), k = x => [x.data, x.hora, x.servico].join('|'), tem = new Set(hist.map(k));
   const dias = new Set(M.clientBookings(c.id).filter(b => b.estado !== 'cancelada').map(b => b.data));
-  const novas = zap.hist.filter(x => !tem.has(k(x)));
+  // linhas que já desdobraste (x.de = visita original) contam como já cá estando
+  const desd = new Set(hist.filter(x => x.de).map(x => x.data + '|' + x.de));
+  // as que já estavam ganham o detalhe dos serviços (itens), para as poderes desdobrar
+  zap.hist.forEach(x => { if (x.itens) { const o = hist.find(y => k(y) === k(x)); if (o && !o.itens) o.itens = x.itens; } });
+  const novas = zap.hist.filter(x => !tem.has(k(x)) && !desd.has(x.data + '|' + x.servico));
   const reais = new Set(novas.filter(x => !/por indicar/.test(x.servico || '')).map(x => x.data));
   const fica = hist.filter(x => x.feito || !/por indicar/.test(x.servico || '') || !reais.has(x.data));
   novas.forEach(x => { if (dias.has(x.data)) x.feito = true; });
