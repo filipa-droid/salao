@@ -78,7 +78,8 @@ export function renderDefinicoes(el) {
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Definições</h1></div></header>
     <section class="card form"><h3>Salão</h3>
       <div class="fld"><label for="d-nome">Nome</label><input id="d-nome" value="${h(s.nome)}"></div>
-      <div class="row2"><div class="fld"><label for="d-hi">Agenda abre</label><select id="d-hi">${hopts(s.horaIni, 0, 12)}</select></div><div class="fld"><label for="d-hf">Agenda fecha</label><select id="d-hf">${hopts(s.horaFim, 15, 24)}</select></div></div>
+      <div class="row2"><div class="fld"><label for="d-hi">Começo a trabalhar</label><select id="d-hi">${hopts(s.horaIni, 0, 12)}</select></div><div class="fld"><label for="d-hf">Acabo de trabalhar</label><select id="d-hf">${hopts(s.horaFim, 13, 24)}</select></div></div>
+      <p class="hint">A agenda mostra sempre as 24 horas. Fora deste horário as horas ficam sombreadas e a agenda abre na hora em que começas.</p>
       <div class="fld"><label for="d-di">O mês do salão começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select>
       <p class="hint" data-mex></p></div>
       <button class="btn primary" data-save>Guardar</button></section>
@@ -94,7 +95,7 @@ export function renderDefinicoes(el) {
   q('[data-save]').onclick = async () => {
     const hi = +q('#d-hi').value, hf = +q('#d-hf').value;
     if (hf <= hi) { toast('A hora de fecho tem de ser depois da abertura'); return; }
-    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, horaFimEscolhida: true, diaInicio: +q('#d-di').value });
+    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, diaInicio: +q('#d-di').value });
     toast('Definições guardadas');
   };
   q('[data-exp]').onclick = async () => {

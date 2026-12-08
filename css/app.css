@@ -65,6 +65,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .grid-wrap{flex:1;min-height:340px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r);position:relative}
 #screen:has(.grid-wrap){overflow:hidden}
 .day-grid,.wk-grid{position:relative;margin-right:4px}
+.off{position:absolute;left:0;right:0;background:rgba(47,42,38,.045);pointer-events:none}
 .hl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
 .hl.half{border-top-style:dashed;left:48px}
 .hl span{position:absolute;left:6px;top:-8px;font-size:11px;font-weight:600;color:var(--muted);background:var(--card);padding-right:4px}

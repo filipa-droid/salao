@@ -15,7 +15,9 @@ export function render(el, [vista = 'dia', dIso]) {
   return renderDay(el, d);
 }
 
-function hours() { const s = db.settings(); return { ini: s.horaIni, fim: s.horaFim }; }
+// A agenda mostra sempre as 24 horas; o horário de trabalho só sombreia o resto e decide onde a agenda abre
+function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim }; }
+const offHtml = (abre, fecha, px, pad) => (abre > 0 ? `<div class="off" style="top:${pad}px;height:${abre * px}px"></div>` : '') + (fecha < 24 ? `<div class="off" style="top:${fecha * px + pad}px;height:${(24 - fecha) * px}px"></div>` : '');
 
 function topBar(vista, d) {
   const t = todayIso();
@@ -42,7 +44,7 @@ function newMenu(d, hm) {
 
 // ---------- Diária ----------
 function renderDay(el, d) {
-  const { ini, fim } = hours();
+  const { ini, fim, abre, fecha } = hours();
   const list = M.dayBookings(d);
   const blocks = M.dayBlocks(d);
   const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
@@ -56,7 +58,7 @@ function renderDay(el, d) {
     <div class="grid-wrap" data-scroll><div class="day-grid" style="height:${(fim - ini) * PX + 20}px" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const g = el.querySelector('[data-grid]');
-  let html = '';
+  let html = offHtml(abre, fecha, PX, 10);
   for (let hh = ini; hh <= fim; hh++) {
     const y = (hh - ini) * PX + 10;
     html += `<div class="hl" style="top:${y}px"><span>${String(hh % 24).padStart(2, '0')}:00</span></div>`;
@@ -88,21 +90,21 @@ function renderDay(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(d, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PX, d);
+  scrollToNow(el, ini, PX, d, abre);
 }
 
-function scrollToNow(el, ini, px, d) {
+function scrollToNow(el, ini, px, d, abre) {
   const sc = el.querySelector('[data-scroll]');
   const n = new Date(), first = M.dayBookings(d)[0];
   const list = M.dayBookings(d), nowM = n.getHours() * 60 + n.getMinutes();
   const later = list.find(b => M.bEnd(b) > nowM - 30);
-  const m = d === todayIso() ? (later ? Math.min(nowM - 60, toMin(later.inicio) - 30) : (first ? toMin(first.inicio) - 30 : nowM - 60)) : (first ? toMin(first.inicio) - 30 : Math.max(ini, 8) * 60);
+  const m = d === todayIso() ? (later ? Math.min(nowM - 60, toMin(later.inicio) - 30) : (first ? toMin(first.inicio) - 30 : nowM - 60)) : (first ? toMin(first.inicio) - 30 : abre * 60);
   requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px); });
 }
 
 // ---------- Semanal ----------
 function renderWeek(el, d) {
-  const { ini, fim } = hours();
+  const { ini, fim, abre, fecha } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
   const t = todayIso();
   const all = days.map(x => M.dayBookings(x));
@@ -118,7 +120,7 @@ function renderWeek(el, d) {
   wireTop(el, 'semana', d);
   el.querySelectorAll('[data-day]').forEach(bt => (bt.onclick = () => go('agenda/dia/' + bt.dataset.day)));
   const g = el.querySelector('[data-grid]');
-  let html = '';
+  let html = offHtml(abre, fecha, PXW, 6);
   for (let hh = ini; hh <= fim; hh++) html += `<div class="hl" style="top:${(hh - ini) * PXW + 6}px"><span>${hh % 24}</span></div>`;
   const top = hm => (toMin(hm) / 60 - ini) * PXW + 6;
   days.forEach((x, i) => {
@@ -141,5 +143,5 @@ function renderWeek(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(col.dataset.col, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PXW, d);
+  scrollToNow(el, ini, PXW, d, abre);
 }

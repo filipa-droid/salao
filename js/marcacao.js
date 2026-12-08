@@ -5,7 +5,7 @@ import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays
 
 function timeOpts(sel, incEnd) {
   const s = db.settings(); let o = '';
-  for (let m = s.horaIni * 60; m < s.horaFim * 60 + (incEnd ? 1 : 0); m += 15) o += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`;
+  for (let m = 0; m < 24 * 60 + (incEnd ? 1 : 0); m += 15) o += `<option${toHM(m) === sel ? ' selected' : ''}>${toHM(m)}</option>`;
   if (sel && !o.includes(`>${sel}<`)) o = `<option selected>${sel}</option>` + o;
   return o;
 }
@@ -136,7 +136,7 @@ export function bookingForm({ data, inicio, clientId, edit } = {}) {
 // ---------- Bloquear agenda ----------
 export function blockForm({ data, inicio, edit } = {}) {
   const k = edit || { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' };
-  const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, db.settings().horaFim * 60));
+  const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, 24 * 60));
   const pn = sheet(sheetHead(edit ? 'Bloqueio' : 'Bloquear agenda') + `<div class="form">
     <div class="fld"><label for="b-mot">Motivo</label><input id="b-mot" placeholder="Ex.: almoço, consulta, folga" value="${h(k.motivo || '')}"></div>
     <div class="fld"><label for="b-data">Dia</label><input type="date" id="b-data" value="${k.data}"></div>
