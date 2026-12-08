@@ -71,6 +71,21 @@ export function lastVisit(id) {
   return bookings().filter(b => b.clientId === id && active(b) && b.estado !== 'falta' && b.data <= t && (b.pago || b.data < t))
     .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio))[0] || null;
 }
+// Clientes inativas: sem marcações (que não foram desmarcadas) nos últimos 9 meses e sem nada marcado para a frente.
+// Uma cliente criada há menos de 9 meses nunca é inativa. Voltam a ser ativas sozinhas quando marcas.
+export const MESES_INATIVA = 9;
+export function corteInativa() { const d = new Date(); d.setMonth(d.getMonth() - MESES_INATIVA); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+export function ultimasMarcacoes() { // clientId -> data da marcação mais recente (inclui futuras)
+  const m = {};
+  for (const b of bookings()) if (b.clientId && active(b) && (!m[b.clientId] || b.data > m[b.clientId])) m[b.clientId] = b.data;
+  return m;
+}
+export function inativa(c, ult, corte) {
+  ult = ult || ultimasMarcacoes(); corte = corte || corteInativa();
+  const u = ult[c.id];
+  if (u) return u < corte;
+  return (c.criada || '0000') < corte;
+}
 export const visits = id => bookings().filter(b => b.clientId === id && b.pago).length;
 
 // Lugares lado a lado quando há marcações sobrepostas

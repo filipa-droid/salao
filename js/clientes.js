@@ -6,7 +6,7 @@ import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
 
-let lastQ = '';
+let lastQ = '', vista = 'ativas';
 // Nº de cliente: tem de ser um número inteiro e não pode estar a ser usado por outra pessoa (cliente ou familiar)
 function quemTem(n, skip) {
   for (const c of M.clients()) { if (c.id !== skip && +c.num === n) return c.nome; for (const f of c.familia || []) if (f.id !== skip && +f.num === n) return f.nome + ' (família de ' + c.nome + ')'; }
@@ -23,22 +23,33 @@ const numFld = (id, v) => `<div class="fld num-fld"><label for="${id}">Nº de cl
 export function renderList(el) {
   el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Clientes</h1><p class="sub" data-n></p></div><button class="btn primary" data-new>Nova cliente</button></header>
     <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" value="${h(lastQ)}" data-q aria-label="Procurar cliente"></label>
+    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button></div>
+    <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <div class="list" data-list></div>`;
   const draw = () => {
-    const list = M.searchClients(lastQ);
+    const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
+    const ina = new Set(M.clients().filter(c => M.inativa(c, ult, corte)).map(c => c.id));
+    const nI = ina.size, nA = M.clients().length - nI;
+    el.querySelector('[data-v=ativas]').textContent = 'Ativas · ' + nA; el.querySelector('[data-v=inativas]').textContent = 'Inativas · ' + nI;
+    el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === vista && !lastQ));
+    // a procurar, aparecem todas (as inativas com etiqueta); sem procura, só as da vista escolhida
+    const list = M.searchClients(lastQ).filter(c => lastQ || (vista === 'inativas') === ina.has(c.id));
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
+    el.querySelector('[data-info]').hidden = !(!lastQ && vista === 'inativas');
+    if (!lastQ && vista === 'inativas' && !list.length) html = '<div class="empty"><p>Nenhuma cliente inativa.</p></div>';
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
     list.forEach(c => {
       const l = norm(c.nome).charAt(0).toUpperCase();
       if (l !== L && !lastQ) { L = l; html += `<div class="lhd">${h(l)}</div>`; }
-      const nx = M.nextBooking(c.id), v = M.visits(c.id);
-      html += `<button class="row" data-id="${c.id}"><span><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}</b><small>${v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita'} · ${nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura'}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
+      const nx = M.nextBooking(c.id), v = M.visits(c.id), off = ina.has(c.id);
+      html += `<button class="row" data-id="${c.id}"><span><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}${off && lastQ ? ' <i class="cnum ina">inativa</i>' : ''}</b><small>${off ? (ult[c.id] ? 'Última marcação: ' + h(dShort(ult[c.id])) : 'Nunca marcou') + (v ? ' · ' + v + (v === 1 ? ' visita' : ' visitas') : '') : (v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita') + ' · ' + (nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura')}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
     });
     if (lastQ && !list.length) html = `<div class="empty"><p>Nenhuma cliente com «${h(lastQ)}».</p></div>`;
     el.querySelector('[data-list]').innerHTML = html;
   };
   el.querySelector('[data-q]').oninput = e => { lastQ = e.target.value; draw(); };
+  el.querySelector('[data-vista]').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; vista = b.dataset.v; if (lastQ) { lastQ = ''; el.querySelector('[data-q]').value = ''; } draw(); };
   el.querySelector('[data-list]').onclick = e => { const r = e.target.closest('[data-id]'); if (r) go('cliente/' + r.dataset.id); };
   el.querySelector('[data-new]').onclick = () => newClientForm();
   draw();
@@ -131,7 +142,7 @@ export function renderFicha(el, [id]) {
   const gasto = hist.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
   const precos = Object.keys(c.precos || {}).filter(k => M.service(k));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
+    <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
     <div class="cards">
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}

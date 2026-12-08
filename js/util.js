@@ -13,7 +13,7 @@ export const todayIso = () => iso(today());
 export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const addIso = (s, n) => iso(addDays(parse(s), n));
 export const monday = d => addDays(d, -((d.getDay() + 6) % 7));
-export const dShort = s => { const d = parse(s); return d.getDate() + ' ' + MS[d.getMonth()]; };
+export const dShort = s => { const d = parse(s); return d.getDate() + ' ' + MS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
 export const dWeek = s => { const d = parse(s); return WD[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()]; };
 export const dLong = s => { const d = parse(s); return WD[d.getDay()] + ', ' + d.getDate() + ' ' + MS[d.getMonth()] + ' ' + d.getFullYear(); };
 export function dRel(s) {
