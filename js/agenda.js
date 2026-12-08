@@ -16,8 +16,8 @@ export function render(el, [vista = 'dia', dIso]) {
 }
 
 // A agenda mostra sempre as 24 horas; o horário de trabalho só sombreia o resto e decide onde a agenda abre
-// vIni..vFim: o que se vê ao abrir (uma hora antes e uma depois do horário: 08:00–21:00)
-function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim, vIni: Math.max(0, s.horaIni - 1), vFim: Math.min(24, s.horaFim + 1) }; }
+// vIni..vFim: o que se vê ao abrir (do início do horário até uma hora depois do fim: 09:00–21:00)
+function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim, vIni: s.horaIni, vFim: Math.min(24, s.horaFim + 1) }; }
 const offHtml = (abre, fecha, px, pad) => (abre > 0 ? `<div class="off" style="top:${pad}px;height:${abre * px}px"></div>` : '') + (fecha < 24 ? `<div class="off" style="top:${fecha * px + pad}px;height:${(24 - fecha) * px}px"></div>` : '');
 
 function topBar(vista, d) {
@@ -96,7 +96,7 @@ function renderDay(el, d) {
   scrollToNow(el, ini, PX, vIni);
 }
 
-// Ao abrir mostra sempre a mesma janela (08:00–21:00); o resto do dia vê-se a rolar
+// Ao abrir mostra sempre a mesma janela (09:00–21:00); o resto do dia vê-se a rolar
 function scrollToNow(el, ini, px, vIni) {
   const sc = el.querySelector('[data-scroll]');
   const m = vIni * 60;
