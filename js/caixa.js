@@ -35,7 +35,7 @@ export function bookingActions(b) {
     if (k === 'caixa') { pn.close(); caixa(b); }
     else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
     else if (k === 'editar') { pn.close(); bookingForm({ edit: b }); }
-    else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId); }
+    else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
     else if (k === 'repor') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }

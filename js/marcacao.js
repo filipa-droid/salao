@@ -17,7 +17,7 @@ function servOpts(sel, clientId, famId) {
   let marcado = false;
   // na tabela normal, um serviço que ela tem com preço próprio leva «|n»: escolhido daí entra o preço normal
   const op = (s, txt, normal) => { const v = s.id + (normal && pr[s.id] ? '|n' : ''), on = !marcado && v === sel; if (on) marcado = true; return `<option value="${v}"${on ? ' selected' : ''}>${h(txt)}</option>`; };
-  const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(s => op(s, s.nome + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
+  const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(s => op(s, (pr[s.id].nome || s.nome) + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
   const byCat = {};
   M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
   return '<option value="">Escolher serviço…</option>' + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
@@ -90,6 +90,8 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function aplicar(it) {
     const proprio = !it.normal && M.precosDe(b.clientId, b.famId)[it.serviceId];
     Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId));
+    // nome: o que lhe deste no preço personalizado, senão o do serviço
+    const sv = M.service(it.serviceId); if (sv && !it.outro) it.nome = (proprio && proprio.nome) || sv.nome;
     it.semValor = !proprio && !!pvpOf(it);
     if (it.semValor) it.preco = 0;
   }
