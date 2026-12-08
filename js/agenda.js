@@ -16,7 +16,8 @@ export function render(el, [vista = 'dia', dIso]) {
 }
 
 // A agenda mostra sempre as 24 horas; o horário de trabalho só sombreia o resto e decide onde a agenda abre
-function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim }; }
+// vIni..vFim: o que se vê ao abrir (uma hora antes e uma depois do horário: 08:00–21:00)
+function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim, vIni: Math.max(0, s.horaIni - 1), vFim: Math.min(24, s.horaFim + 1) }; }
 const offHtml = (abre, fecha, px, pad) => (abre > 0 ? `<div class="off" style="top:${pad}px;height:${abre * px}px"></div>` : '') + (fecha < 24 ? `<div class="off" style="top:${fecha * px + pad}px;height:${(24 - fecha) * px}px"></div>` : '');
 
 function topBar(vista, d) {
@@ -44,7 +45,7 @@ function newMenu(d, hm) {
 
 // ---------- Diária ----------
 function renderDay(el, d) {
-  const { ini, fim, abre, fecha } = hours();
+  const { ini, fim, abre, fecha, vIni, vFim } = hours();
   const list = M.dayBookings(d);
   const blocks = M.dayBlocks(d);
   const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
@@ -58,7 +59,7 @@ function renderDay(el, d) {
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const g = el.querySelector('[data-grid]');
-  const PX = fitPx(el.querySelector('[data-scroll]'), 26, abre, fecha, 26, 80);
+  const PX = fitPx(el.querySelector('[data-scroll]'), 26, vIni, vFim, 22, 80);
   g.style.height = (fim - ini) * PX + 20 + 'px';
   let html = offHtml(abre, fecha, PX, 10);
   for (let hh = ini; hh <= fim; hh++) {
@@ -92,17 +93,13 @@ function renderDay(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(d, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PX, d, abre, fecha);
+  scrollToNow(el, ini, PX, vIni);
 }
 
-// Ao abrir mostra o horário de trabalho inteiro; só sobe se houver marcações mais cedo,
-// e no dia de hoje fora do horário mostra a hora atual
-function scrollToNow(el, ini, px, d, abre, fecha) {
+// Ao abrir mostra sempre a mesma janela (08:00–21:00); o resto do dia vê-se a rolar
+function scrollToNow(el, ini, px, vIni) {
   const sc = el.querySelector('[data-scroll]');
-  const list = M.dayBookings(d), n = new Date(), nowM = n.getHours() * 60 + n.getMinutes();
-  let m = abre * 60;
-  if (list[0] && toMin(list[0].inicio) < m) m = toMin(list[0].inicio) - 15;
-  if (d === todayIso() && (nowM < abre * 60 - 30 || nowM > fecha * 60)) m = nowM - 60;
+  const m = vIni * 60;
   requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px - 4); });
 }
 
@@ -111,7 +108,7 @@ function scrollToNow(el, ini, px, d, abre, fecha) {
 // Ao abrir mostra de terça a sábado no horário de trabalho; segunda e domingo ficam ao lado.
 const HW = 30; // largura da coluna das horas
 function renderWeek(el, d) {
-  const { ini, fim, abre, fecha } = hours();
+  const { ini, fim, abre, fecha, vIni, vFim } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
   const t = todayIso();
   const all = days.map(x => M.dayBookings(x));
@@ -131,7 +128,7 @@ function renderWeek(el, d) {
   const colW = Math.max(52, (sc.clientWidth - HW - 2) / 5);
   el.querySelector('.wk-in').style.width = HW + 7 * colW + 'px';
   el.querySelectorAll('.wk-d').forEach(x => (x.style.width = colW + 'px'));
-  const PXW = Math.max(24, Math.min(60, (sc.clientHeight - head.offsetHeight - 20) / Math.max(1, fecha - abre)));
+  const PXW = Math.max(20, Math.min(60, (sc.clientHeight - head.offsetHeight - 20) / Math.max(1, vFim - vIni)));
   const H = (fim - ini) * PXW + 12;
   const g = el.querySelector('[data-grid]'), hrs = el.querySelector('[data-hrs]');
   g.style.height = hrs.style.height = H + 'px'; g.style.width = 7 * colW + 'px';
@@ -165,6 +162,6 @@ function renderWeek(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(col.dataset.col, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PXW, d, abre, fecha);
+  scrollToNow(el, ini, PXW, vIni);
   requestAnimationFrame(() => { sc.scrollLeft = colW; }); // começa na terça
 }
