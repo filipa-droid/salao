@@ -8,6 +8,7 @@ import { go } from './app.js';
 export function bookingActions(b) {
   if (!b) return;
   const c = M.client(b.clientId);
+  const canc = b.estado === 'cancelada' && !b.pago;
   const st = b.pago ? 'Paga · ' + (b.pago.metodo || '') : M.ESTADOS[b.estado];
   const pn = sheet(sheetHead(M.whoName(b)) + `<div class="form">
     <div class="bk-sum"><span class="pill ${b.pago ? 'paga' : b.estado}">${h(st)}</span>
@@ -17,15 +18,17 @@ export function bookingActions(b) {
       <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
       ${b.notas ? `<p class="note">${h(b.notas)}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
     <div class="acts">
-      ${!b.pago && b.estado !== 'falta' ? `<button class="btn primary big" data-a="caixa">Receber ${eur(M.bTotal(b))}</button>` : ''}
+      ${canc ? '<button class="btn big" data-a="repor">Voltar a marcar</button>' : ''}
+      ${!b.pago && !canc && b.estado !== 'falta' ? `<button class="btn primary big" data-a="caixa">Receber ${eur(M.bTotal(b))}</button>` : ''}
       ${b.estado === 'pre' ? '<button class="btn big" data-a="confirmar">Confirmar marcação</button>' : ''}
       <div class="grid2">
         ${b.pago ? '' : '<button class="btn" data-a="editar">Editar</button>'}
         <button class="btn" data-a="cliente">Ver cliente</button>
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
-        ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
-        ${b.pago ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar</button>'}
-      </div></div></div>`);
+        ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
+        ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar</button>'}
+      </div>
+      <button class="link danger-link" data-a="apagar">${icon('trash', 16)} Apagar marcação</button></div></div>`);
   pn.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]'); if (!a) return;
     const k = a.dataset.a;
@@ -35,6 +38,12 @@ export function bookingActions(b) {
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
+    else if (k === 'repor') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }
+    else if (k === 'apagar') {
+      // apaga de vez (não fica como desmarcada); se estava paga, o valor sai dos relatórios
+      if (!(await confirmBox('Apagar de vez a marcação de ' + M.whoName(b) + ' (' + dLong(b.data) + ' às ' + b.inicio + ')?' + (b.pago ? ' Estava paga: os ' + eur(b.pago.total) + ' saem dos relatórios.' : '') + ' Não dá para desfazer.', 'Apagar', true))) return;
+      await db.del('bookings', b.id); toast('Marcação apagada'); pn.close();
+    }
     else if (k === 'desmarcar') {
       const serie = b.serie && M.bookings().filter(x => x.serie === b.serie && x.data > b.data && M.active(x) && !x.pago);
       if (!(await confirmBox('Desmarcar ' + M.whoName(b) + ' (' + dLong(b.data) + ' às ' + b.inicio + ')?', 'Desmarcar', true))) return;
