@@ -191,7 +191,7 @@ export function renderFicha(el, [id, fid]) {
   el.querySelectorAll('[data-zdel]').forEach(b => (b.onclick = async () => {
     const k = b.dataset.zdel;
     if (!(await confirmBox(k === 'obs' ? 'Apagar os dados da Zappy desta cliente? Confirma que já passaste tudo para a ficha.' : 'Apagar o histórico da Zappy desta cliente? Confirma que já passaste as marcações que querias.', 'Apagar', true))) return;
-    delete c.zappy[k]; if (!c.zappy.obs && !(c.zappy.hist || []).length) delete c.zappy;
+    delete c.zappy[k]; c.zappyApagado = Object.assign(c.zappyApagado || {}, { [k]: true }); if (!c.zappy.obs && !(c.zappy.hist || []).length) delete c.zappy;
     await db.put('clients', c); toast(k === 'obs' ? 'Dados da Zappy apagados' : 'Histórico da Zappy apagado');
   }));
   const fo = q('[data-for]'), fs = q('[data-savefor]');

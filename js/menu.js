@@ -166,16 +166,34 @@ export function renderDefinicoes(el) {
       const n = parseInt(z.num, 10); if (!n || !z.nome) { falhas.push(z.nome || '?'); continue; }
       const zap = { obs: String(z.obs || '').trim(), hist: (z.hist || []).filter(x => x && (x.data || x.servico)) };
       const ja = M.clients().find(c => +c.num === n);
-      if (ja) { ja.zappy = zap; await db.put('clients', ja); juntas++; continue; }
+      if (ja) { await juntarZappy(ja, zap); juntas++; continue; }
       if (M.clients().some(c => (c.familia || []).some(x => +x.num === n))) { falhas.push(n + ' ' + z.nome); continue; }
       const datas = zap.hist.map(x => x.data).filter(Boolean).sort();
       await db.put('clients', { num: n, nome: String(z.nome).trim(), tel: String(z.tel || '').trim(), disp: '', obs: '', formula: '', formulas: [], familia: [], precos: {}, criada: datas[0] || todayIso(), provisoria: true, zappy: zap });
       novas++;
     }
-    toast(`${novas} fichas novas${juntas ? ', ' + juntas + ' já existiam (juntei a Zappy)' : ''}${falhas.length ? '. Não entraram: ' + falhas.join(', ') : ''}`);
+    toast(`${novas} fichas novas${juntas ? ', ' + juntas + ' já existiam (juntei as marcações novas)' : ''}${falhas.length ? '. Não entraram: ' + falhas.join(', ') : ''}`);
   };
   q('[data-wipe]').onclick = async () => {
     if (!(await confirmBox('Apagar TODOS os dados deste aparelho? Faz antes uma cópia se tiveres dúvidas.', 'Apagar tudo', true))) return;
     await db.wipe(); toast('Dados apagados'); go('agenda/dia', true);
   };
+}
+
+// Junta a Zappy a uma ficha que já existe sem apagar nada: as linhas que já lá estão (e as que já passaste
+// para a app) ficam; entram só as que faltam. Uma linha «Serviço por indicar» sai quando chega a visita real desse dia.
+// As observações só entram se a ficha não as tem e não as apagaste depois de as passar.
+async function juntarZappy(c, zap) {
+  const cur = c.zappy || {}, hist = (cur.hist || []).slice(), k = x => [x.data, x.hora, x.servico].join('|'), tem = new Set(hist.map(k));
+  const dias = new Set(M.clientBookings(c.id).filter(b => b.estado !== 'cancelada').map(b => b.data));
+  const novas = zap.hist.filter(x => !tem.has(k(x)));
+  const reais = new Set(novas.filter(x => !/por indicar/.test(x.servico || '')).map(x => x.data));
+  const fica = hist.filter(x => x.feito || !/por indicar/.test(x.servico || '') || !reais.has(x.data));
+  novas.forEach(x => { if (dias.has(x.data)) x.feito = true; });
+  const obs = cur.obs || ((c.zappyApagado || {}).obs ? '' : zap.obs);
+  c.zappy = { obs, hist: fica.concat(novas) };
+  if (!c.zappy.obs) delete c.zappy.obs;
+  if (!c.zappy.hist.length) delete c.zappy.hist;
+  if (!c.zappy.obs && !c.zappy.hist) delete c.zappy;
+  await db.put('clients', c);
 }
