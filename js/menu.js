@@ -120,6 +120,9 @@ export function renderDefinicoes(el) {
       <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
       <div class="row-btns"><button class="btn primary" data-exp>${icon('download', 18)} Exportar cópia</button><label class="btn">${icon('upload', 18)} Importar cópia<input type="file" accept=".json,application/json" data-imp hidden></label></div>
       <p class="hint">Importar uma cópia substitui tudo o que está neste aparelho pelo que está na cópia.</p></section>
+    <section class="card"><h3>Fichas provisórias da Zappy</h3>
+      <p class="muted">Junta clientes da Zappy a partir do ficheiro que te preparei. Ficam como fichas provisórias, com os dados e o histórico da Zappy em caixas à parte. Não apaga nada do que já tens: se o nº de cliente já existir, só junta as caixas da Zappy.</p>
+      <label class="btn">${icon('upload', 18)} Importar fichas da Zappy<input type="file" accept=".json,application/json" data-zimp hidden></label></section>
     <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
   const q = x => el.querySelector(x);
   q('[data-back]').onclick = back;
@@ -152,6 +155,24 @@ export function renderDefinicoes(el) {
     const n = (data.dados && data.dados.clients || []).length, m = (data.dados && data.dados.bookings || []).length;
     if (!(await confirmBox(`Substituir os dados deste aparelho pela cópia de ${data.criada ? new Date(data.criada).toLocaleString('pt-PT') : '?'} (${n} clientes, ${m} marcações)?`, 'Substituir', true))) return;
     try { await db.importData(data); toast('Cópia importada'); go('agenda/dia', true); } catch (err) { toast(err.message); }
+  };
+  q('[data-zimp]').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
+    if (!data || data.app !== 'salao-zappy' || !Array.isArray(data.clientes)) { toast('Este ficheiro não é das fichas da Zappy'); return; }
+    if (!(await confirmBox(`Juntar ${data.clientes.length} fichas provisórias da Zappy?`, 'Juntar'))) return;
+    let novas = 0, juntas = 0; const falhas = [];
+    for (const z of data.clientes) {
+      const n = parseInt(z.num, 10); if (!n || !z.nome) { falhas.push(z.nome || '?'); continue; }
+      const zap = { obs: String(z.obs || '').trim(), hist: (z.hist || []).filter(x => x && (x.data || x.servico)) };
+      const ja = M.clients().find(c => +c.num === n);
+      if (ja) { ja.zappy = zap; await db.put('clients', ja); juntas++; continue; }
+      if (M.clients().some(c => (c.familia || []).some(x => +x.num === n))) { falhas.push(n + ' ' + z.nome); continue; }
+      const datas = zap.hist.map(x => x.data).filter(Boolean).sort();
+      await db.put('clients', { num: n, nome: String(z.nome).trim(), tel: String(z.tel || '').trim(), disp: '', obs: '', formula: '', formulas: [], familia: [], precos: {}, criada: datas[0] || todayIso(), provisoria: true, zappy: zap });
+      novas++;
+    }
+    toast(`${novas} fichas novas${juntas ? ', ' + juntas + ' já existiam (juntei a Zappy)' : ''}${falhas.length ? '. Não entraram: ' + falhas.join(', ') : ''}`);
   };
   q('[data-wipe]').onclick = async () => {
     if (!(await confirmBox('Apagar TODOS os dados deste aparelho? Faz antes uma cópia se tiveres dúvidas.', 'Apagar tudo', true))) return;

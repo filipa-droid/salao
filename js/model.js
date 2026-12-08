@@ -82,7 +82,9 @@ export function ultimasMarcacoes() { // clientId -> data da marcação mais rece
 }
 export function inativa(c, ult, corte) {
   ult = ult || ultimasMarcacoes(); corte = corte || corteInativa();
-  const u = ult[c.id];
+  let u = ult[c.id];
+  // conta também a última marcação que veio da Zappy (exceto desmarcadas)
+  for (const z of (c.zappy && c.zappy.hist) || []) if (z.data && !/cancel|desmarc|anul/i.test(z.estado || '') && (!u || z.data > u)) u = z.data;
   if (u) return u < corte;
   return (c.criada || '0000') < corte;
 }

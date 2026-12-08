@@ -2,7 +2,7 @@
 :root{
   --bg:#FBF8F2; --card:#FFFFFF; --blk:#F8EDE7; --lav:#D1C8E4; --lav-t:#5E4E86; --lav-b:#A596C9;
   --save:#FAEFB7; --save-b:#E9D98A; --pre:#6F86A6; --pre-bg:#E6ECF3; --red:#BE3A32; --red-bg:#F7E3E1;
-  --paid:#C2705F; --paid-bg:#F3E1DA; --ink:#2F2A26; --muted:#7A6C63; --line:#E9E0D5; --field:#F4EEE6;
+  --paid:#DE8AA5; --paid-bg:#FCE8EF; --ink:#2F2A26; --muted:#7A6C63; --line:#E9E0D5; --field:#F4EEE6;
   --serif:'Libre Caslon Text',Georgia,serif; --sans:'Work Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
   --r:14px; --safe-b:env(safe-area-inset-bottom,0px);
 }
@@ -393,3 +393,15 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .cl-seg{margin:0 0 10px}
 .cnum.ina{background:var(--red-bg);border-color:transparent;color:var(--red)}
 .cl-info{margin:0 2px 8px;font-size:12px}
+/* fichas provisórias e caixas da Zappy */
+.cnum.prv{background:var(--save);border-color:var(--save-b);color:var(--ink)}
+.card.prov{display:flex;align-items:center;gap:10px;background:var(--save);border-color:var(--save-b)}
+.card.prov>div{flex:1}.card.prov small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.card.zappy{background:#FFFDF7;border-style:dashed;border-color:var(--save-b)}
+.card.zappy .muted{font-size:12px;margin:2px 0 8px}
+.ztxt{white-space:pre-wrap;font-size:13px;line-height:1.4;background:var(--field);border-radius:10px;padding:9px 11px;user-select:text;-webkit-user-select:text}
+.zhist{max-height:340px;overflow:auto}
+.zrow{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.zrow:first-child{border-top:0}
+.zrow small{display:block;color:var(--muted);font-size:11.5px}
+.zrow .hv{text-align:right;white-space:nowrap}

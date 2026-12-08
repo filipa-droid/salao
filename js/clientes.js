@@ -23,27 +23,33 @@ const numFld = (id, v) => `<div class="fld num-fld"><label for="${id}">Nº de cl
 export function renderList(el) {
   el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Clientes</h1><p class="sub" data-n></p></div><button class="btn primary" data-new>Nova cliente</button></header>
     <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" value="${h(lastQ)}" data-q aria-label="Procurar cliente"></label>
-    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button></div>
+    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="prov" hidden>Provisórias</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <div class="list" data-list></div>`;
   const draw = () => {
     const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
-    const ina = new Set(M.clients().filter(c => M.inativa(c, ult, corte)).map(c => c.id));
-    const nI = ina.size, nA = M.clients().length - nI;
+    // as fichas provisórias (vindas da Zappy) ficam à parte até carregares em «Guardar ficha»
+    const prov = new Set(M.clients().filter(c => c.provisoria).map(c => c.id));
+    const ina = new Set(M.clients().filter(c => !c.provisoria && M.inativa(c, ult, corte)).map(c => c.id));
+    const nI = ina.size, nP = prov.size, nA = M.clients().length - nI - nP;
+    if (!nP && vista === 'prov') vista = 'ativas';
     el.querySelector('[data-v=ativas]').textContent = 'Ativas · ' + nA; el.querySelector('[data-v=inativas]').textContent = 'Inativas · ' + nI;
+    const bp = el.querySelector('[data-v=prov]'); bp.hidden = !nP; bp.textContent = 'Provisórias · ' + nP;
+    const grupo = c => (prov.has(c.id) ? 'prov' : ina.has(c.id) ? 'inativas' : 'ativas');
     el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === vista && !lastQ));
     // a procurar, aparecem todas (as inativas com etiqueta); sem procura, só as da vista escolhida
-    const list = M.searchClients(lastQ).filter(c => lastQ || (vista === 'inativas') === ina.has(c.id));
+    const list = M.searchClients(lastQ).filter(c => lastQ || grupo(c) === vista);
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
-    el.querySelector('[data-info]').hidden = !(!lastQ && vista === 'inativas');
-    if (!lastQ && vista === 'inativas' && !list.length) html = '<div class="empty"><p>Nenhuma cliente inativa.</p></div>';
+    const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
+    inf.textContent = vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
+    if (!lastQ && vista !== 'ativas' && !list.length) html = '<div class="empty"><p>Nenhuma cliente inativa.</p></div>';
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
     list.forEach(c => {
       const l = norm(c.nome).charAt(0).toUpperCase();
       if (l !== L && !lastQ) { L = l; html += `<div class="lhd">${h(l)}</div>`; }
-      const nx = M.nextBooking(c.id), v = M.visits(c.id), off = ina.has(c.id);
-      html += `<button class="row" data-id="${c.id}"><span><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}${off && lastQ ? ' <i class="cnum ina">inativa</i>' : ''}</b><small>${off ? (ult[c.id] ? 'Última marcação: ' + h(dShort(ult[c.id])) : 'Nunca marcou') + (v ? ' · ' + v + (v === 1 ? ' visita' : ' visitas') : '') : (v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita') + ' · ' + (nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura')}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
+      const nx = M.nextBooking(c.id), v = M.visits(c.id), off = ina.has(c.id) && !prov.has(c.id);
+      html += `<button class="row" data-id="${c.id}"><span><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}${off && lastQ ? ' <i class="cnum ina">inativa</i>' : ''}${c.provisoria ? ' <i class="cnum prv">provisória</i>' : ''}</b><small>${off ? (ult[c.id] ? 'Última marcação: ' + h(dShort(ult[c.id])) : 'Nunca marcou') + (v ? ' · ' + v + (v === 1 ? ' visita' : ' visitas') : '') : (v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita') + ' · ' + (nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura')}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
     });
     if (lastQ && !list.length) html = `<div class="empty"><p>Nenhuma cliente com «${h(lastQ)}».</p></div>`;
     el.querySelector('[data-list]').innerHTML = html;
@@ -142,19 +148,25 @@ export function renderFicha(el, [id]) {
   const gasto = hist.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
   const precos = Object.keys(c.precos || {}).filter(k => M.service(k));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
+    <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
     <div class="cards">
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
+      ${c.provisoria ? `<section class="card prov"><div><b>Ficha provisória</b><small>Veio da Zappy só com nº, nome e telemóvel. Quando acabares de passar tudo, toca em Guardar ficha e ela passa para a lista normal de clientes.</small></div><button class="btn sm primary" data-provok>Guardar ficha</button></section>` : ''}
       <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
         <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div><div class="kv"><span>Observações</span><p>${h(c.obs || '—')}</p></div></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
         ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}</section>
+      ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
+        <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
       <section class="card"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
         ${(c.familia || []).length ? `<div class="chips">${c.familia.map(f => `<button class="chip" data-fam="${f.id}">${h(f.nome)}${f.num ? ` <i class="cnum">nº ${f.num}</i>` : ''}</button>`).join('')}</div>` : '<p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p>'}</section>
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precos.map(k => { const s = M.service(k), p = c.precos[k]; return `<button class="li btnli" data-pr="${k}"><span>${h(s.nome)}<small>${durTxt(p.dur || s.dur)} · normal ${eur(s.preco)}</small></span><span><b>${eur(p.preco)}</b> ›</span></button>`; }).join('') : '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
+      ${c.zappy && (c.zappy.hist || []).length ? `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3><button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button></div>
+        <p class="muted">${c.zappy.hist.length} ${c.zappy.hist.length === 1 ? 'marcação' : 'marcações'} da Zappy. Usa <b>Adicionar</b> no histórico abaixo para as passar com os serviços da app.</p>
+        <div class="zhist">${c.zappy.hist.map(z => `<div class="zrow"><span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span><span class="hs">${h(z.servico || '—')}</span><span class="hv"><b>${z.preco != null && z.preco !== '' ? (typeof z.preco === 'number' ? eur(z.preco) : h(z.preco)) : ''}</b><small>${h(z.estado || '')}</small></span></div>`).join('')}</div></section>` : ''}
       <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
         ${hist.length ? histFiltros(c, hist) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
     </div>`;
@@ -165,6 +177,13 @@ export function renderFicha(el, [id]) {
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => { const f = hf[c.id]; bookingForm({ clientId: c.id, famId: f && f.quem && f.quem !== 'eu' ? f.quem : null, passada: true }); };
   if (hist.length) histLigar(el, c, hist);
+  const pk = q('[data-provok]'); if (pk) pk.onclick = async () => { if (!(await confirmBox('Guardar a ficha de ' + c.nome + '? Passa para a lista normal de clientes.', 'Guardar ficha'))) return; c.provisoria = false; await db.put('clients', c); toast('Ficha guardada: ' + c.nome + ' está na lista de clientes'); };
+  el.querySelectorAll('[data-zdel]').forEach(b => (b.onclick = async () => {
+    const k = b.dataset.zdel;
+    if (!(await confirmBox(k === 'obs' ? 'Apagar os dados da Zappy desta cliente? Confirma que já passaste tudo para a ficha.' : 'Apagar o histórico da Zappy desta cliente? Confirma que já passaste as marcações que querias.', 'Apagar', true))) return;
+    delete c.zappy[k]; if (!c.zappy.obs && !(c.zappy.hist || []).length) delete c.zappy;
+    await db.put('clients', c); toast(k === 'obs' ? 'Dados da Zappy apagados' : 'Histórico da Zappy apagado');
+  }));
   const fo = q('[data-for]'), fs = q('[data-savefor]');
   fo.oninput = () => { fs.hidden = fo.value.trim() === (c.formula || ''); };
   fs.onclick = async () => {
