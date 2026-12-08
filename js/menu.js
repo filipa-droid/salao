@@ -4,23 +4,42 @@ import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse } from './util.js';
 import { go, back } from './app.js';
 
-export function renderMenu(el) {
+// Menu: gaveta lateral que abre por cima do ecrã (como no protótipo)
+export function openDrawer() {
+  if (document.querySelector('.drawer')) return;
   const s = db.settings();
   const dias = s.ultimaCopia ? Math.floor((Date.now() - s.ultimaCopia) / 864e5) : null;
-  const it = (to, ic, t, sub, soon) => `<button class="mrow${soon ? ' soon' : ''}" ${soon ? 'disabled' : `data-go="${to}"`}>${icon(ic)}<span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${soon ? '<em>em breve</em>' : icon('right', 18)}</button>`;
-  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>${h(s.nome)}</h1><p class="sub">Menu</p></div></header>
-    ${dias === null || dias >= 7 ? `<button class="banner" data-go="definicoes">${icon('download', 20)}<span><b>${dias === null ? 'Ainda não fizeste nenhuma cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Os dados só existem neste aparelho. Toca para guardar uma cópia.</small></span></button>` : ''}
-    <div class="menu">
-      ${it('agenda/dia', 'agenda', 'Agenda', 'Marcações do dia e da semana')}
-      ${it('clientes', 'clientes', 'Clientes', 'Fichas, fórmulas e família')}
-      ${it('servicos', 'scissors', 'Serviços', 'Preços e durações')}
-      ${it('relatorios/mes', 'chart', 'Relatórios', 'Faturação do dia, da semana e do mês')}
-      ${it('notas', 'note', 'Notas', 'Lembretes por dia')}
-      ${it('', 'box', 'Stock, compras e consumos', '', true)}
-      ${it('', 'euro', 'Contabilidade e fecho do mês', '', true)}
-      ${it('definicoes', 'gear', 'Definições e cópias', 'Nome, horário, mês do salão, cópia de segurança')}
-    </div>`;
-  el.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go)));
+  const cur = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'agenda';
+  const sec = { cliente: 'clientes' }[cur] || cur;
+  const it = (k, ic, t, to, o = {}) => `<button class="dr-it${sec === k ? ' on' : ''}${o.sub ? ' sub' : ''}${o.soon ? ' soon' : ''}" ${o.soon ? 'data-soon' : `data-to="${to}"`}>${ic ? icon(ic) : ''}<span>${t}</span>${o.soon ? '<em>em breve</em>' : ''}</button>`;
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer';
+  wrap.innerHTML = `<div class="drawer-bd"></div><aside class="drawer-pn" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="dr-hd"><b>Menu</b><button data-close aria-label="Fechar menu">${icon('x')}</button></div>
+    <nav aria-label="Menu principal">
+      ${it('agenda', 'agenda', 'Agenda', 'agenda/dia')}
+      ${it('clientes', 'clientes', 'Clientes', 'clientes')}
+      ${it('servicos', 'scissors', 'Serviços', 'servicos')}
+      ${it('contab', 'wallet', 'Contabilidade', '', { soon: 1 })}
+      ${it('relatorios', '', 'Relatórios', 'relatorios/mes', { sub: 1 })}
+      ${it('despesas', '', 'Despesas gerais', '', { sub: 1, soon: 1 })}
+      ${it('stock', 'box', 'Gestão de Stock', '', { soon: 1 })}
+      ${it('compras', '', 'Compras', '', { sub: 1, soon: 1 })}
+      ${it('consumos', '', 'Consumos', '', { sub: 1, soon: 1 })}
+      ${it('notas', 'note', 'Notas', 'notas')}
+      ${it('definicoes', 'gear', 'Definições e cópias', 'definicoes')}
+    </nav>
+    ${dias === null || dias >= 7 ? `<button class="dr-copy" data-to="definicoes">${icon('download', 18)}<span><b>${dias === null ? 'Ainda sem cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Toca para guardar uma cópia</small></span></button>` : ''}
+  </aside>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); document.removeEventListener('keydown', esc); };
+  const esc = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc);
+  wrap.firstElementChild.onclick = close;
+  wrap.querySelector('[data-close]').onclick = close;
+  wrap.querySelectorAll('[data-to]').forEach(b => (b.onclick = () => { close(); go(b.dataset.to); }));
+  wrap.querySelectorAll('[data-soon]').forEach(b => (b.onclick = () => toast('Chega numa das próximas fases')));
+  requestAnimationFrame(() => wrap.classList.add('on'));
 }
 
 // ---------- Serviços ----------

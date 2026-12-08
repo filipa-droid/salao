@@ -10,7 +10,7 @@ const ROUTES = {
   agenda: (el, p) => agenda.render(el, p),
   clientes: el => clientes.renderList(el),
   cliente: (el, p) => clientes.renderFicha(el, p),
-  menu: el => menu.renderMenu(el),
+  menu: () => { go('agenda/dia', true); menu.openDrawer(); },
   servicos: el => menu.renderServicos(el),
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
@@ -22,7 +22,7 @@ export function go(path, replace) {
   const h = '#/' + path;
   if (replace) { history.replaceState(null, '', h); route(); } else location.hash = h;
 }
-export function back() { if (history.length > 1 && sessionStorage.getItem('nav')) history.back(); else go('menu', true); }
+export function back() { if (history.length > 1 && sessionStorage.getItem('nav')) history.back(); else go('agenda/dia', true); }
 
 let cur = '';
 function route() {
@@ -35,13 +35,13 @@ function route() {
   ROUTES[name](el, parts.slice(1));
   el.scrollTop = keep;
   if (keepIn != null) { const s2 = el.querySelector('[data-scroll]'); if (s2) requestAnimationFrame(() => (s2.scrollTop = keepIn)); }
-  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (TAB[name] || 'menu')));
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (TAB[name] || '')));
 }
 
 async function start() {
   $('#tabs').innerHTML = [['menu', 'Menu', 'menu'], ['agenda', 'Agenda', 'agenda/dia'], ['clientes', 'Clientes', 'clientes']]
     .map(([k, l, to]) => `<button data-tab="${k}" data-to="${to}">${icon(k)}<span>${l}</span></button>`).join('');
-  $('#tabs').onclick = e => { const b = e.target.closest('[data-to]'); if (b) go(b.dataset.to); };
+  $('#tabs').onclick = e => { const b = e.target.closest('[data-to]'); if (!b) return; if (b.dataset.tab === 'menu') menu.openDrawer(); else go(b.dataset.to); };
   try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
   db.onChange(route);
