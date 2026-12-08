@@ -102,6 +102,78 @@ export function renderNotas(el) {
   el.querySelectorAll('[data-del]').forEach(b => (b.onclick = async () => { await db.del('notes', b.dataset.del); toast('Nota apagada'); }));
 }
 
+// ---------- Cópia no servidor (só na app do iPhone) ----------
+// A app do iPhone guarda o utilizador e a palavra-passe no iPhone (Keychain) e faz a cópia
+// sozinha sempre que se sai da app. No browser esta parte não aparece.
+const NAS = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.nas;
+const nas = (cmd, x) => NAS.postMessage(Object.assign({ cmd }, x || {}));
+const quando = ms => new Date(ms).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+async function copiarNas() {
+  await nas('copiar', { texto: JSON.stringify(db.exportData()) });
+  await db.saveSettings({ ultimaCopia: Date.now() });
+}
+
+async function pintaNas(box) {
+  if (!box || !box.isConnected) return;
+  let e;
+  try { e = await nas('estado'); } catch (err) { box.innerHTML = `<h3>Cópia no servidor</h3><p class="muted">${h(err.message)}</p>`; return; }
+  if (!e.ligado) {
+    box.innerHTML = `<h3>Cópia no servidor</h3>
+      <p class="muted">Guarda uma cópia num servidor seguro, sozinha, sempre que sais da app. Só tens de pôr o utilizador e a palavra-passe uma vez: ficam guardados no iPhone.</p>
+      <div class="fld"><label for="n-u">Utilizador</label><input id="n-u" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="fld"><label for="n-p">Palavra-passe</label><input id="n-p" type="password" autocomplete="current-password"></div>
+      <div class="fld"><label for="n-s">Servidor</label><input id="n-s" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${h(e.servidor || '')}"></div>
+      <p class="hint">Só mudas o servidor se te disserem para usar outro.</p>
+      <button class="btn primary" data-nl>Ligar</button>`;
+    const bt = box.querySelector('[data-nl]');
+    box.querySelector('#n-p').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); bt.click(); } };
+    bt.onclick = async () => {
+      if (bt.disabled) return;
+      bt.disabled = true; bt.textContent = 'A ligar…';
+      try {
+        await nas('ligar', { utilizador: box.querySelector('#n-u').value, palavra: box.querySelector('#n-p').value, servidor: box.querySelector('#n-s').value });
+        await copiarNas(); toast('Ligado. A primeira cópia já está no servidor');
+      } catch (err) { toast(err.message); }
+      pintaNas(box);
+    };
+    return;
+  }
+  box.innerHTML = `<h3>Cópia no servidor</h3>
+    <p class="muted">Ligado como <b>${h(e.utilizador)}</b>${e.servidor && e.servidor !== e.servidorPadrao ? ' em <b>' + h(e.servidor.replace(/^https:\/\//, '')) + '</b>' : ''}. A app guarda uma cópia no servidor sempre que sais dela (uma por dia, as antigas ficam lá). ${e.ultima ? 'Última cópia no servidor: ' + quando(e.ultima) + '.' : 'Ainda sem cópia no servidor.'}</p>
+    ${e.erro ? `<p class="hint" style="color:var(--red)">${h(e.erro)}</p>` : ''}
+    <div class="row-btns"><button class="btn primary" data-nc>${icon('upload', 18)} Copiar agora</button><button class="btn" data-nr>${icon('download', 18)} Ir buscar cópia</button></div>
+    <button class="btn danger-ghost" data-nd>Desligar do servidor</button>`;
+  const bc = box.querySelector('[data-nc]');
+  bc.onclick = async () => {
+    bc.disabled = true;
+    try { await copiarNas(); toast('Cópia guardada no servidor'); } catch (err) { toast(err.message); }
+    pintaNas(box);
+  };
+  box.querySelector('[data-nr]').onclick = () => restaurarNas();
+  box.querySelector('[data-nd]').onclick = async () => {
+    if (!(await confirmBox('Desligar a cópia no servidor? As cópias que já lá estão não são apagadas.', 'Desligar'))) return;
+    await nas('desligar'); toast('Desligado do servidor'); pintaNas(box);
+  };
+}
+
+async function restaurarNas() {
+  const pn = sheet(sheetHead('Cópias no servidor') + '<p class="muted">A procurar…</p>');
+  let l;
+  try { l = await nas('lista'); } catch (err) { pn.close(); toast(err.message); return; }
+  if (!l.length) { pn.querySelector('.muted').textContent = 'Ainda não há cópias no servidor.'; return; }
+  pn.innerHTML = sheetHead('Cópias no servidor') + '<p class="muted">Escolhe a cópia que queres trazer para este iPhone.</p>' +
+    l.slice(0, 30).map(c => `<button class="li btn" data-nome="${h(c.nome)}"><span>${c.data ? quando(Date.parse(c.data)) : h(c.nome)}</span><span class="muted">${Math.max(1, Math.round(c.tamanho / 1024))} KB</span></button>`).join('');
+  pn.querySelectorAll('[data-nome]').forEach(b => (b.onclick = async () => {
+    let data;
+    try { data = JSON.parse(await nas('abrir', { nome: b.dataset.nome })); } catch (err) { toast(err.message || 'Esta cópia não é válida'); return; }
+    const n = (data.dados && data.dados.clients || []).length, m = (data.dados && data.dados.bookings || []).length;
+    pn.close();
+    if (!(await confirmBox(`Substituir os dados deste aparelho pela cópia de ${data.criada ? new Date(data.criada).toLocaleString('pt-PT') : '?'} (${n} clientes, ${m} marcações)?`, 'Substituir', true))) return;
+    try { await db.importData(data); toast('Cópia importada'); go('agenda/dia', true); } catch (err) { toast(err.message); }
+  }));
+}
+
 // ---------- Definições ----------
 export function renderDefinicoes(el) {
   const s = db.settings();
@@ -120,6 +192,7 @@ export function renderDefinicoes(el) {
       <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
       <div class="row-btns"><button class="btn primary" data-exp>${icon('download', 18)} Exportar cópia</button><label class="btn">${icon('upload', 18)} Importar cópia<input type="file" accept=".json,application/json" data-imp hidden></label></div>
       <p class="hint">Importar uma cópia substitui tudo o que está neste aparelho pelo que está na cópia.</p></section>
+    ${NAS ? '<section class="card" data-nas><h3>Cópia no servidor</h3><p class="muted">A verificar…</p></section>' : ''}
     <section class="card"><h3>Fichas provisórias da Zappy</h3>
       <p class="muted">Junta clientes da Zappy a partir do ficheiro que te preparei. Ficam como fichas provisórias, com os dados e o histórico da Zappy em caixas à parte. Não apaga nada do que já tens: se o nº de cliente já existir, só junta as caixas da Zappy.</p>
       <label class="btn">${icon('upload', 18)} Importar fichas da Zappy<input type="file" accept=".json,application/json" data-zimp hidden></label></section>
@@ -156,6 +229,7 @@ export function renderDefinicoes(el) {
     if (!(await confirmBox(`Substituir os dados deste aparelho pela cópia de ${data.criada ? new Date(data.criada).toLocaleString('pt-PT') : '?'} (${n} clientes, ${m} marcações)?`, 'Substituir', true))) return;
     try { await db.importData(data); toast('Cópia importada'); go('agenda/dia', true); } catch (err) { toast(err.message); }
   };
+  if (NAS) pintaNas(q('[data-nas]'));
   q('[data-zimp]').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
