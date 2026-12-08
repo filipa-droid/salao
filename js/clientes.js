@@ -210,15 +210,33 @@ export function renderFicha(el, [id]) {
 }
 
 function famForm(c, f) {
-  const m = f ? Object.assign({}, f) : { id: db.uid(), nome: '', notas: '' };
+  const m = f ? JSON.parse(JSON.stringify(f)) : { id: db.uid(), nome: '', notas: '' };
+  const servs = M.services(), pr = m.precos || {};
+  const prRow = (sid, p) => `<div class="nc-row pr" data-prrow><div class="fld"><select data-ps aria-label="Serviço">${servs.map(s => `<option value="${s.id}"${s.id === sid ? ' selected' : ''}>${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</select></div><div class="fld"><input data-pv inputmode="decimal" placeholder="Valor €" aria-label="Valor" value="${p ? money(p.preco) : ''}"></div><div class="fld"><input data-pd inputmode="numeric" placeholder="min" aria-label="Duração em minutos" value="${p && p.dur ? p.dur : ''}"></div><button class="icon-btn sm" data-rmrow aria-label="Tirar">${icon('x', 16)}</button></div>`;
+  const pk = Object.keys(pr).filter(k => M.service(k));
   const pn = sheet(sheetHead(f ? m.nome : 'Adicionar familiar') + `<div class="form">
     ${numFld('fm-k', m.num || db.nextNum())}
     <div class="fld"><label for="fm-n">Nome</label><input id="fm-n" value="${h(m.nome)}" autofocus></div>
     <div class="fld"><label for="fm-o">Notas</label><textarea id="fm-o" rows="2" placeholder="Ex.: cabelo comprido, sem franja">${h(m.notas || '')}</textarea></div>
+    <div class="fld"><label>Preços personalizados</label><p class="muted fm-pr-hint">Só deste familiar. Nas marcações para ele aparecem primeiro e entram sozinhos.</p>
+      <div class="nc-row pr nc-lbl" data-prlbl ${pk.length ? '' : 'hidden'}><small>Serviço</small><small>Valor (€)</small><small>Minutos</small><span></span></div>
+      <div data-prs>${pk.map(k => prRow(k, pr[k])).join('')}</div>
+      ${servs.length ? '<button class="link" data-addpr>+ Adicionar preço</button>' : '<p class="hint">Primeiro cria os serviços em Menu › Serviços.</p>'}</div>
     <p class="muted">Família de ${h(c.nome)}. Nas marcações escolhes para quem é.</p>
     <button class="btn primary big" data-save>Guardar</button>${f ? '<button class="btn danger-ghost" data-del>Tirar da família</button>' : ''}</div>`);
+  const q = x => pn.querySelector(x);
+  pn.addEventListener('click', e => { const r = e.target.closest('[data-rmrow]'); if (r) r.parentElement.remove(); });
+  const ligar = row => { const sel = row.querySelector('[data-ps]'); sel.onchange = () => { const s = M.service(sel.value); row.querySelector('[data-pv]').value = money(s.preco); row.querySelector('[data-pd]').value = s.dur; }; };
+  pn.querySelectorAll('[data-prrow]').forEach(ligar);
+  const ap = q('[data-addpr]');
+  if (ap) ap.onclick = () => {
+    q('[data-prs]').insertAdjacentHTML('beforeend', prRow(servs[0].id)); q('[data-prlbl]').hidden = false;
+    const r = pn.querySelectorAll('[data-prrow]'), row = r[r.length - 1]; ligar(row); row.querySelector('[data-ps]').onchange(); row.querySelector('[data-pv]').select();
+  };
   pn.querySelector('[data-save]').onclick = async () => {
     m.nome = pn.querySelector('#fm-n').value.trim(); m.notas = pn.querySelector('#fm-o').value.trim();
+    m.precos = {};
+    pn.querySelectorAll('[data-prrow]').forEach(r => { const v = r.querySelector('[data-pv]').value.trim(); if (v) m.precos[r.querySelector('[data-ps]').value] = { preco: num(v), dur: parseInt(r.querySelector('[data-pd]').value, 10) || 0 }; });
     if (!m.nome) { toast('Escreve o nome'); return; }
     const k = lerNum(pn.querySelector('#fm-k'), m.id); if (k == null) return; m.num = k;
     c.familia = (c.familia || []).filter(x => x.id !== m.id).concat(m);

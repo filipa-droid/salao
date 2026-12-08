@@ -11,13 +11,13 @@ function timeOpts(sel, incEnd) {
   return o;
 }
 // Lista de serviços: primeiro os preços personalizados da cliente (se tiver), depois a tabela normal
-function servOpts(sel, clientId) {
-  const c = clientId && M.client(clientId), pr = (c && c.precos) || {};
+function servOpts(sel, clientId, famId) {
+  const c = clientId && M.client(clientId), pr = M.precosDe(clientId, famId), quem = famId ? M.famMember(c, famId) : c;
   const meus = M.services().filter(s => pr[s.id]);
   let marcado = false;
   // na tabela normal, um serviço que ela tem com preço próprio leva «|n»: escolhido daí entra o preço normal
   const op = (s, txt, normal) => { const v = s.id + (normal && pr[s.id] ? '|n' : ''), on = !marcado && v === sel; if (on) marcado = true; return `<option value="${v}"${on ? ' selected' : ''}>${h(txt)}</option>`; };
-  const pers = meus.length ? `<optgroup label="${h('Preços de ' + c.nome.split(' ')[0])}">${meus.map(s => op(s, s.nome + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
+  const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(s => op(s, s.nome + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
   const byCat = {};
   M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
   return '<option value="">Escolher serviço…</option>' + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
@@ -81,21 +81,21 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function famBox() {
     const c = M.client(b.clientId), f = (c && c.familia) || [];
     q('[data-fam]').innerHTML = f.length ? `<div class="fld"><label>Para quem</label><div class="chips">${[{ id: '', nome: c.nome.split(' ')[0] + ' (a própria)' }, ...f].map(x => `<button class="chip${(b.famId || '') === x.id ? ' on' : ''}" data-famid="${x.id}">${h(x.nome)}</button>`).join('')}</div></div>` : '';
-    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; b.famId = x.dataset.famid || null; famBox(); };
+    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; b.famId = x.dataset.famid || null; famBox(); refreshItems(); };
   }
   // --- serviços ---
   // Ao escolher o serviço: se a cliente tem preço próprio entra esse; senão, se o serviço tem PVP,
   // o valor fica vazio com o PVP em sombreado como sugestão; senão entra o valor normal.
   const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
   function aplicar(it) {
-    const c = M.client(b.clientId), proprio = !it.normal && c && c.precos && c.precos[it.serviceId];
-    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId));
+    const proprio = !it.normal && M.precosDe(b.clientId, b.famId)[it.serviceId];
+    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId));
     it.semValor = !proprio && !!pvpOf(it);
     if (it.semValor) it.preco = 0;
   }
   function itemsBox() {
     q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
-      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId + (it.normal ? '|n' : ''), b.clientId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
+      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId + (it.normal ? '|n' : ''), b.clientId, b.famId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
       ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
       <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
     fim();
