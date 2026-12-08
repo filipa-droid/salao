@@ -389,3 +389,4 @@ select{-webkit-appearance:none;appearance:none;text-align:left;background-image:
 .ghd .gn{flex:1}
 .dragging{position:relative;z-index:5;box-shadow:0 6px 18px rgba(60,40,20,.18);border-radius:10px;transition:none}
 .group.dragging{border-radius:var(--r)}
+.row2.nome-pvp{grid-template-columns:1.6fr 1fr}
