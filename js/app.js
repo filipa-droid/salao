@@ -49,6 +49,8 @@ async function start() {
   // à meia-noite (ou ao voltar à app noutro dia) a agenda passa para o dia novo
   let day = new Date().toDateString();
   const tick = () => { const d = new Date().toDateString(); if (d !== day) { day = d; route(); } };
+  // ao rodar o ecrã ou mudar o tamanho da janela, a agenda volta a ajustar-se
+  let rz, lastW = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW) return; lastW = innerWidth; if (/^#\/?agenda|^$/.test(location.hash) && !document.querySelector('.sheet')) { cur = ''; route(); } }, 250); });
   setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

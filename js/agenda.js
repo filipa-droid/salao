@@ -6,8 +6,8 @@ import { bookingForm, blockForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go } from './app.js';
 
-const PX = 60; // píxeis por hora (diária)
-const PXW = 44; // píxeis por hora (semanal)
+// Píxeis por hora: calculados para o horário de trabalho caber inteiro no ecrã ao abrir
+function fitPx(sc, pad, abre, fecha, min, max) { const hrs = Math.max(1, fecha - abre); return Math.max(min, Math.min(max, (sc.clientHeight - pad) / hrs)); }
 
 export function render(el, [vista = 'dia', dIso]) {
   const d = dIso && /^\d{4}-\d{2}-\d{2}$/.test(dIso) ? dIso : todayIso();
@@ -55,9 +55,11 @@ function renderDay(el, d) {
     <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
     <div class="ag-bar">${topBar('dia', d)}</div>
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span></div>
-    <div class="grid-wrap" data-scroll><div class="day-grid" style="height:${(fim - ini) * PX + 20}px" data-grid></div></div>`;
+    <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const g = el.querySelector('[data-grid]');
+  const PX = fitPx(el.querySelector('[data-scroll]'), 26, abre, fecha, 26, 80);
+  g.style.height = (fim - ini) * PX + 20 + 'px';
   let html = offHtml(abre, fecha, PX, 10);
   for (let hh = ini; hh <= fim; hh++) {
     const y = (hh - ini) * PX + 10;
@@ -90,16 +92,18 @@ function renderDay(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(d, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PX, d, abre);
+  scrollToNow(el, ini, PX, d, abre, fecha);
 }
 
-function scrollToNow(el, ini, px, d, abre) {
+// Ao abrir mostra o horário de trabalho inteiro; só sobe se houver marcações mais cedo,
+// e no dia de hoje fora do horário mostra a hora atual
+function scrollToNow(el, ini, px, d, abre, fecha) {
   const sc = el.querySelector('[data-scroll]');
-  const n = new Date(), first = M.dayBookings(d)[0];
-  const list = M.dayBookings(d), nowM = n.getHours() * 60 + n.getMinutes();
-  const later = list.find(b => M.bEnd(b) > nowM - 30);
-  const m = d === todayIso() ? (later ? Math.min(nowM - 60, toMin(later.inicio) - 30) : (first ? toMin(first.inicio) - 30 : nowM - 60)) : (first ? toMin(first.inicio) - 30 : abre * 60);
-  requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px); });
+  const list = M.dayBookings(d), n = new Date(), nowM = n.getHours() * 60 + n.getMinutes();
+  let m = abre * 60;
+  if (list[0] && toMin(list[0].inicio) < m) m = toMin(list[0].inicio) - 15;
+  if (d === todayIso() && (nowM < abre * 60 - 30 || nowM > fecha * 60)) m = nowM - 60;
+  requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px - 4); });
 }
 
 // ---------- Semanal ----------
@@ -116,8 +120,10 @@ function renderWeek(el, d) {
     <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
     <div class="ag-bar">${topBar('semana', d)}</div>
     <div class="wk-head">${days.map((x, i) => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
-    <div class="grid-wrap" data-scroll><div class="wk-grid" style="height:${(fim - ini) * PXW + 12}px" data-grid></div></div>`;
+    <div class="grid-wrap" data-scroll><div class="wk-grid" data-grid></div></div>`;
   wireTop(el, 'semana', d);
+  const PXW = fitPx(el.querySelector('[data-scroll]'), 20, abre, fecha, 24, 60);
+  el.querySelector('[data-grid]').style.height = (fim - ini) * PXW + 12 + 'px';
   el.querySelectorAll('[data-day]').forEach(bt => (bt.onclick = () => go('agenda/dia/' + bt.dataset.day)));
   const g = el.querySelector('[data-grid]');
   let html = offHtml(abre, fecha, PXW, 6);
@@ -143,5 +149,5 @@ function renderWeek(el, d) {
     if (m < ini * 60 || m >= fim * 60) return;
     newMenu(col.dataset.col, toHM(Math.max(ini * 60, m)));
   });
-  scrollToNow(el, ini, PXW, d, abre);
+  scrollToNow(el, ini, PXW, d, abre, fecha);
 }

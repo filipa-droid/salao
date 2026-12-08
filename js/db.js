@@ -57,7 +57,7 @@ export async function del(s, id) {
 export function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 // Definições (um único registo)
-const DEFAULTS = { id: 'main', nome: 'O meu salão', diaInicio: 26, horaIni: 8, horaFim: 21, ultimaCopia: 0 };
+const DEFAULTS = { id: 'main', nome: 'O meu salão', diaInicio: 26, horaIni: 9, horaFim: 20, ultimaCopia: 0 };
 export function settings() {
   const s = Object.assign({}, DEFAULTS, get('settings', 'main') || {});
   return s;
