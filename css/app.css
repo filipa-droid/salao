@@ -440,3 +440,9 @@ textarea{resize:vertical;line-height:1.4}
 .ina-box small{color:var(--muted)}
 .ina-box .btn{flex:none}
 .ina-lnk{font-size:12px;color:var(--muted);margin-top:6px;padding:0;align-self:flex-start}
+.fus{display:flex;flex-direction:column;gap:8px}
+.fus-op{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1.5px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.fus-op:has(input:checked){border-color:var(--lav-b);background:#F6F3FB}
+.fus-op input{margin-top:3px;accent-color:#7B68A6}
+.fus-op span{display:flex;flex-direction:column;gap:1px}
+.fus-op small{color:var(--muted)}

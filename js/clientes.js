@@ -157,7 +157,8 @@ export function renderFicha(el, [id, fid]) {
       <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
         <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div>
         ${c.provisoria ? '' : c.inativaManual ? `<div class="ina-box"><small>Inativa desde ${h(dShort(c.inativaManual))} (posta à mão). Volta sozinha às ativas quando lhe fizeres uma marcação.</small><button class="btn sm" data-inat="0">Passar para ativas</button></div>`
-          : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar para inativas</button>'}</section>
+          : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar para inativas</button>'}
+        <button class="link ina-lnk" data-fundir>Fundir com outra ficha (duplicada)</button></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
         ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
@@ -177,6 +178,7 @@ export function renderFicha(el, [id, fid]) {
   q('[data-back]').onclick = back;
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id });
   q('[data-edit]').onclick = () => clientForm(c);
+  q('[data-fundir]').onclick = () => fundirEscolher(c);
   const ib = q('[data-inat]');
   if (ib) ib.onclick = async () => {
     if (ib.dataset.inat === '1') {
@@ -401,4 +403,63 @@ function zappyLigar(el, c, fid) {
     c.zappy.hist.splice(i, 1, ...novas);
     await db.put('clients', c); toast('Desdobrada em ' + novas.length);
   }));
+}
+
+// ---------- Fundir duas fichas duplicadas ----------
+// Escolhes a outra ficha, depois qual fica. A que fica recebe as marcações, família, preços, fórmulas,
+// observações e Zappy da outra; nos dados (nome, telemóvel, nº…) ganha a que fica e só se aproveita da outra o que lhe falta.
+const telD = t => String(t || '').replace(/\D/g, '').slice(-9);
+function fundirEscolher(c) {
+  const parecidas = M.clients().filter(x => x.id !== c.id && (norm(x.nome) === norm(c.nome) || (telD(c.tel).length === 9 && telD(x.tel) === telD(c.tel))
+    || norm(x.nome).split(' ')[0] === norm(c.nome).split(' ')[0] && norm(x.nome).split(' ').pop() === norm(c.nome).split(' ').pop()));
+  const linha = x => `<button class="row" data-fx="${x.id}"><span><b>${h(x.nome)}${x.num ? ` <i class="cnum">nº ${x.num}</i>` : ''}${x.provisoria ? ' <i class="cnum prv">provisória</i>' : ''}</b><small>${h(x.tel || 'Sem telemóvel')} · ${((n) => n + (n === 1 ? ' marcação' : ' marcações'))(M.clientBookings(x.id).length)}</small></span>${icon('right', 18)}</button>`;
+  const pn = sheet(sheetHead('Fundir ' + c.nome + ' com…') + `<div class="form">
+    <p class="muted">Escolhe a ficha duplicada. No passo seguinte escolhes qual das duas fica.</p>
+    ${parecidas.length ? `<h3 class="sub-h">Parecidas</h3><div class="list">${parecidas.map(linha).join('')}</div>` : ''}
+    <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" data-fq aria-label="Procurar a outra ficha"></label>
+    <div class="list" data-fl></div></div>`);
+  const fl = pn.querySelector('[data-fl]');
+  pn.querySelector('[data-fq]').oninput = e => { const v = e.target.value.trim(); fl.innerHTML = v ? M.searchClients(v).filter(x => x.id !== c.id).slice(0, 30).map(linha).join('') || '<p class="muted" style="padding:10px">Nenhuma ficha.</p>' : ''; };
+  pn.addEventListener('click', e => { const r = e.target.closest('[data-fx]'); if (r) { pn.close(); fundirConfirmar(c, M.client(r.dataset.fx)); } });
+}
+function fundirConfirmar(a, b) {
+  const nA = M.clientBookings(a.id).length, nB = M.clientBookings(b.id).length;
+  const cartao = (x, n, v) => `<label class="fus-op"><input type="radio" name="fica" value="${v}"${v === 'a' ? ' checked' : ''}><span><b>${h(x.nome)}</b><small>${x.num ? 'Nº ' + x.num + ' · ' : ''}${h(x.tel || 'sem telemóvel')}</small><small>${n} ${n === 1 ? 'marcação' : 'marcações'}${(x.familia || []).length ? ' · ' + x.familia.length + ' na família' : ''}${x.provisoria ? ' · provisória' : ''}</small></span></label>`;
+  const pn = sheet(sheetHead('Fundir fichas') + `<div class="form">
+    <p class="muted">Qual fica? A outra é apagada, mas tudo o que tem passa para esta: marcações, família, preços, fórmulas, observações e Zappy. Nos dados (nome, telemóvel, nº, disponibilidade) ficam os da ficha escolhida; da outra só entra o que faltar.</p>
+    <div class="fus">${cartao(a, nA, 'a')}${cartao(b, nB, 'b')}</div>
+    <button class="btn primary big" data-fok>Fundir</button></div>`);
+  pn.querySelector('[data-fok]').onclick = async () => {
+    const fica = pn.querySelector('input[name=fica]:checked').value === 'a' ? a : b, sai = fica === a ? b : a;
+    if (!(await confirmBox(`Fundir ${sai.nome}${sai.num ? ' (nº ' + sai.num + ')' : ''} em ${fica.nome}${fica.num ? ' (nº ' + fica.num + ')' : ''}? A ficha ${sai.num ? 'nº ' + sai.num : 'de ' + sai.nome} deixa de existir. Não dá para desfazer.`, 'Fundir', true))) return;
+    pn.close();
+    const n = await fundir(fica, sai);
+    toast(`Fichas fundidas: ${fica.nome}${n ? ' com mais ' + n + (n === 1 ? ' marcação' : ' marcações') : ''}`);
+    go('cliente/' + fica.id, true);
+  };
+}
+async function fundir(k, o) {
+  k = M.client(k.id); o = M.client(o.id);
+  const junta = (x, y) => { x = (x || '').trim(); y = (y || '').trim(); return !y || x.includes(y) ? x : !x || y.includes(x) ? y : x + '\n\n' + y; };
+  for (const f of ['nome', 'tel', 'disp']) if (!k[f] && o[f]) k[f] = o[f];
+  if (!k.num && o.num) k.num = o.num;
+  k.obs = junta(k.obs, o.obs);
+  k.formula = junta(k.formula, o.formula);
+  k.formulas = (k.formulas || []).concat(o.formulas || []).sort((x, y) => (y.data || '').localeCompare(x.data || ''));
+  const ids = new Set((k.familia || []).map(f => f.id));
+  k.familia = (k.familia || []).concat((o.familia || []).filter(f => !ids.has(f.id)));
+  k.precos = Object.assign({}, o.precos || {}, k.precos || {});
+  if (o.criada && (!k.criada || o.criada < k.criada)) k.criada = o.criada;
+  k.provisoria = !!(k.provisoria && o.provisoria) || undefined; if (!k.provisoria) delete k.provisoria;
+  if (k.inativaManual && !o.inativaManual) delete k.inativaManual;
+  if (o.zappy) {
+    const z = k.zappy || {}, ch = x => [x.data, x.hora, x.servico].join('|'), tem = new Set((z.hist || []).map(ch));
+    k.zappy = { obs: junta(z.obs, o.zappy.obs), hist: (z.hist || []).concat((o.zappy.hist || []).filter(x => !tem.has(ch(x)))) };
+    if (!k.zappy.obs) delete k.zappy.obs; if (!k.zappy.hist.length) delete k.zappy.hist; if (!k.zappy.obs && !k.zappy.hist) delete k.zappy;
+  }
+  const bs = M.clientBookings(o.id);
+  for (const b of bs) { b.clientId = k.id; await db.put('bookings', b); }
+  await db.del('clients', o.id);
+  await db.put('clients', k);
+  return bs.length;
 }
