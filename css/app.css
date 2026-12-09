@@ -510,3 +510,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .bk.zap{background:#DDF1FC;border-left-color:#7CC6EC}
 .lg.zap::before{background:#DDF1FC;border-color:#7CC6EC}
 @media (prefers-color-scheme:dark){.bk.zap{background:#17384a;border-left-color:#7CC6EC}.lg.zap::before{background:#17384a}}
+.cx-tips{align-items:center}
+.cx-tips label{font-weight:600}
+.cx-tips span{display:flex;align-items:center;gap:6px}
+.form .cx-rel .cx-tips input{width:96px;flex:none;text-align:right;padding:6px 10px;min-height:0}

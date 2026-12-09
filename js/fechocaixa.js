@@ -2,7 +2,7 @@
 // Os fechos ficam na tabela «caixas» (id = 'cx-AAAA-MM-DD').
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, sheet, sheetHead, toast, eur, dWeek, dShort, confirmBox, addIso } from './util.js';
+import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox, addIso } from './util.js';
 
 const cid = d => 'cx-' + d;
 export const fechada = d => db.get('caixas', cid(d));
@@ -21,11 +21,14 @@ function recebidos(d) {
 export const porFechar = d => doPeriodo(d).filter(b => !b.pago && b.estado !== 'falta' && b.estado !== 'cancelada');
 const quando = (x, d) => (x.data && x.data !== d ? dShort(x.data) + ' · ' : '') + (x.hora || x.inicio);
 
-function relatorio(L, d) {
-  const tot = L.reduce((t, x) => t + x.valor, 0), met = {};
+// tips: escritas à mão no fim do report; somam ao total do dia e ficam guardadas com o fecho
+const rascTips = {}; // ao reabrir uma caixa, as tips que lá estavam ficam no campo
+function relatorio(L, d, tips) {
+  const tot = L.reduce((t, x) => t + x.valor, 0) + (tips || 0), met = {};
   L.forEach(x => { met[x.metodo] = (met[x.metodo] || 0) + x.valor; });
   return `<div class="card cx-rel">${L.length ? L.map(x => `<div class="li"><span>${h(x.nome)}<small>${h(quando(x, d))} · ${h(x.metodo)}</small></span><span>${eur(x.valor)}</span></div>`).join('') : '<p class="muted">Nenhum pagamento recebido neste dia.</p>'}
-    <div class="li tot"><span>Total do dia</span><span>${eur(tot)}</span></div>
+    <div class="li cx-tips"><label for="cx-tips">Tips</label><span><input id="cx-tips" inputmode="decimal" placeholder="0,00" value="${tips ? money(tips) : ''}"> €</span></div>
+    <div class="li tot"><span>Total do dia</span><span data-cxtot>${eur(tot)}</span></div>
     ${Object.keys(met).length > 1 ? Object.entries(met).map(([k, v]) => `<div class="li cx-met"><span>${h(k)}</span><span>${eur(v)}</span></div>`).join('') : ''}</div>`;
 }
 
@@ -42,27 +45,30 @@ export function caixaSheet(d, onChange) {
       ${a < d ? `<p class="hint">Inclui os pagamentos desde ${h(dShort(a))}${db.all('caixas').some(c => c.data < d) ? ', o dia a seguir ao último fecho' : ''}.</p>` : ''}`;
     if (f) {
       const mud = Math.abs(f.total - tot) > 0.005 || f.linhas.length !== L.length;
-      html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(f.linhas, d)}
+      html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(f.linhas, d, f.tips)}
         ${mud ? `<p class="warn">Os pagamentos deste dia mudaram depois do fecho (agora: ${eur(tot)}).</p><button class="btn" data-cxup>Atualizar fecho</button>` : ''}
         <button class="btn danger-ghost" data-cxreab>Reabrir caixa</button>`;
     } else {
-      html += `<h3 class="cx-h">Recebido até agora</h3>${relatorio(L, d)}
+      html += `<h3 class="cx-h">Recebido até agora</h3>${relatorio(L, d, rascTips[d])}
         ${pend.length ? `<p class="hint">Por fechar: ${pend.map(b => h(M.whoName(b)) + ' (' + h(quando(b, d)) + ')').join(', ')}</p>` : ''}
         <button class="btn primary big" data-cxfe>Fechar caixa</button>`;
     }
     box.innerHTML = html;
     const q = s => box.querySelector(s);
     q('[data-cxd]').onchange = e => { if (e.target.value) { d = e.target.value; draw(); } };
-    const guardar = async () => { await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: recebidos(d), total: recebidos(d).reduce((t, x) => t + x.valor, 0) }); if (onChange) onChange(); };
+    const ti = q('#cx-tips'), lin = f ? f.linhas : L, tipsV = () => Math.max(0, Math.round(num(ti.value) * 100) / 100);
+    ti.oninput = () => { rascTips[d] = tipsV(); q('[data-cxtot]').textContent = eur(lin.reduce((t, x) => t + x.valor, 0) + tipsV()); };
+    if (f) ti.onchange = async () => { f.tips = tipsV(); await db.put('caixas', f); toast('Tips guardadas'); };
+    const guardar = async () => { const R = recebidos(d); await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: R, total: R.reduce((t, x) => t + x.valor, 0), tips: tipsV() }); delete rascTips[d]; if (onChange) onChange(); };
     const fe = q('[data-cxfe]');
     if (fe) fe.onclick = async () => {
       const p = porFechar(d);
       if (p.length && !(await confirmBox('Faltam fechar estas marcações: ' + p.map(b => M.whoName(b) + ' (' + quando(b, d) + ')').join(', ') + '. Queres fechar a caixa mesmo assim?', 'Fechar mesmo assim'))) return;
-      await guardar(); toast('Caixa fechada · ' + eur(tot)); draw();
+      await guardar(); toast('Caixa fechada · ' + eur(tot + tipsV())); draw();
     };
     const up = q('[data-cxup]'); if (up) up.onclick = async () => { await guardar(); toast('Fecho atualizado'); draw(); };
     const rb = q('[data-cxreab]');
-    if (rb) rb.onclick = async () => { if (!(await confirmBox('Reabrir a caixa de ' + dWeek(d) + '?', 'Reabrir'))) return; await db.del('caixas', cid(d)); if (onChange) onChange(); toast('Caixa reaberta'); draw(); };
+    if (rb) rb.onclick = async () => { if (!(await confirmBox('Reabrir a caixa de ' + dWeek(d) + '?', 'Reabrir'))) return; rascTips[d] = f.tips || 0; await db.del('caixas', cid(d)); if (onChange) onChange(); toast('Caixa reaberta'); draw(); };
   };
   draw();
   return pn;
