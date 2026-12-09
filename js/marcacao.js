@@ -166,6 +166,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       await db.put('bookings', b);
       toast(edit ? 'Marcação alterada' : passada ? 'Adicionada ao histórico' : 'Marcação guardada');
     }
+    // cliente posta à mão nas inativas volta às ativas quando lhe fazes uma marcação nova (não ao pôr histórico antigo)
+    const cl = !edit && !passada && b.clientId && M.client(b.clientId);
+    if (cl && cl.inativaManual) { delete cl.inativaManual; await db.put('clients', cl); toast(cl.nome + ' voltou às clientes ativas'); }
     pn.close();
     if (onSave) onSave(b);
   };

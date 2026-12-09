@@ -42,7 +42,7 @@ export function renderList(el) {
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
-    inf.textContent = vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
+    inf.textContent = vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
     if (!lastQ && vista !== 'ativas' && !list.length) html = '<div class="empty"><p>Nenhuma cliente inativa.</p></div>';
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
     list.forEach(c => {
@@ -155,7 +155,9 @@ export function renderFicha(el, [id, fid]) {
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
       ${c.provisoria ? `<section class="card prov"><div><b>Ficha provisória</b><small>Veio da Zappy só com nº, nome e telemóvel. Quando acabares de passar tudo, toca em Guardar ficha e ela passa para a lista normal de clientes.</small></div><button class="btn sm primary" data-provok>Guardar ficha</button></section>` : ''}
       <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
-        <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div></section>
+        <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div>
+        ${c.provisoria ? '' : c.inativaManual ? `<div class="ina-box"><small>Inativa desde ${h(dShort(c.inativaManual))} (posta à mão). Volta sozinha às ativas quando lhe fizeres uma marcação.</small><button class="btn sm" data-inat="0">Passar para ativas</button></div>`
+          : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar para inativas</button>'}</section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
         ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
@@ -175,6 +177,13 @@ export function renderFicha(el, [id, fid]) {
   q('[data-back]').onclick = back;
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id });
   q('[data-edit]').onclick = () => clientForm(c);
+  const ib = q('[data-inat]');
+  if (ib) ib.onclick = async () => {
+    if (ib.dataset.inat === '1') {
+      if (!(await confirmBox(`Passar ${c.nome} para as clientes inativas? Volta sozinha às ativas quando lhe fizeres uma marcação.`, 'Passar para inativas'))) return;
+      c.inativaManual = todayIso(); await db.put('clients', c); toast(c.nome + ' está nas inativas');
+    } else { delete c.inativaManual; await db.put('clients', c); toast(c.nome + ' está nas ativas'); }
+  };
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => { const f = hf[c.id]; bookingForm({ clientId: c.id, famId: f && f.quem && f.quem !== 'eu' ? f.quem : null, passada: true }); };
   if (hist.length) histLigar(el, c.id, hist, () => renderFicha(el, [c.id]), c);

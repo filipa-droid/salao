@@ -87,6 +87,7 @@ export function ultimasMarcacoes() { // clientId -> data da marcação mais rece
   return m;
 }
 export function inativa(c, ult, corte) {
+  if (c.inativaManual) return true; // posta à mão nas inativas na ficha
   ult = ult || ultimasMarcacoes(); corte = corte || corteInativa();
   let u = ult[c.id];
   // conta também a última marcação que veio da Zappy (exceto desmarcadas)
