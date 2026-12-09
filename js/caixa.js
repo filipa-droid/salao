@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, confirmBox, todayIso } from './util.js';
-import { bookingForm } from './marcacao.js';
+import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
 
 export function bookingActions(b) {
@@ -36,7 +36,13 @@ export function bookingActions(b) {
     const k = a.dataset.a;
     if (k === 'caixa') { pn.close(); caixa(b); }
     else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
-    else if (k === 'editar') { pn.close(); bookingForm({ edit: b }); }
+    else if (k === 'editar') {
+      pn.close();
+      const outras = serieAbertas(b).filter(x => x.id !== b.id);
+      if (!outras.length) return bookingForm({ edit: b });
+      const r = await escolhaSerie('Editar marcação', 'Editar esta (' + dLong(b.data) + ')', 'Editar todas desta série (' + (outras.length + 1) + ')'); if (!r) return;
+      bookingForm({ edit: b, serieTodas: r === 'todos' });
+    }
     else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }

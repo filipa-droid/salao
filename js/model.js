@@ -177,6 +177,7 @@ export function layout(items, start, end) {
 // Bloqueios da agenda num dia (com repetição semanal)
 export function dayBlocks(dIso) {
   return db.all('blocks').filter(k => {
+    if ((k.excl || []).includes(dIso)) return false; // dia tirado da série (editado ou tirado só esse)
     if (k.data === dIso) return true;
     if (!k.rep || dIso < k.data || (k.ate && dIso > k.ate)) return false;
     const diff = Math.round((new Date(dIso) - new Date(k.data)) / 864e5);

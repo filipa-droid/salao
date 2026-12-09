@@ -26,7 +26,7 @@ function servOpts(sel, clientId, famId) {
   return '<option value="">Escolher serviço…</option>' + zap + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
 }
 
-export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia } = {}) {
+export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia, serieTodas } = {}) {
   // copia: nova marcação igual a outra (pessoa, serviços, valores, duração, notas); escolhes o dia e a hora
   if (copia) { const c = JSON.parse(JSON.stringify(copia)); data = data || c.data; inicio = inicio || c.inicio; clientId = c.clientId; famId = c.famId || null; notas = c.notas || ''; copia = c.items || []; }
   // passada: adicionar à mão uma marcação que já aconteceu (fica logo concluída, faltou ou desmarcada)
@@ -194,7 +194,16 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       toast(n + ' marcações guardadas');
     } else {
       await db.put('bookings', b);
-      toast(edit ? 'Marcação alterada' : passada ? 'Adicionada ao histórico' : 'Marcação guardada');
+      if (serieTodas) { // mesma mudança nas outras da série: pessoa, serviços, hora, notas e o mesmo desvio de dias
+        const delta = Math.round((parse(b.data) - parse(edit.data)) / 864e5); let n = 0;
+        for (const x of serieAbertas(edit)) {
+          if (x.id === b.id) continue;
+          Object.assign(x, { clientId: b.clientId, famId: b.famId, items: JSON.parse(JSON.stringify(b.items)), notas: b.notas, inicio: b.inicio, data: addIso(x.data, delta) });
+          if (b.estado === 'pre' || b.estado === 'marcada') x.estado = b.estado;
+          await db.put('bookings', x); n++;
+        }
+        toast((n + 1) + ' marcações da série alteradas');
+      } else toast(edit ? 'Marcação alterada' : passada ? 'Adicionada ao histórico' : 'Marcação guardada');
     }
     // cliente posta à mão nas inativas volta às ativas quando lhe fazes uma marcação nova (não ao pôr histórico antigo)
     const cl = !edit && !passada && b.clientId && M.client(b.clientId);
@@ -207,6 +216,19 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
 }
 
 // ---------- Bloquear agenda ----------
+// Marcação ou bloqueio que se repete: perguntar se a mudança é só neste ou em todos da série
+export function escolhaSerie(titulo, txtUm, txtTodos) {
+  return new Promise(res => {
+    let done = false;
+    const pn = sheet(`<p class="confirm-msg"><b>${h(titulo)}</b><br>Faz parte de uma série que se repete.</p><div class="form"><button class="btn primary big" data-um>${h(txtUm)}</button><button class="btn big" data-todos>${h(txtTodos)}</button></div>`,
+      { onClose: () => { if (!done) res(null); } });
+    pn.querySelector('[data-um]').onclick = () => { done = true; res('um'); pn.close(); };
+    pn.querySelector('[data-todos]').onclick = () => { done = true; res('todos'); pn.close(); };
+  });
+}
+// marcações da série que ainda se podem mudar (não pagas, nem faltas, nem desmarcadas)
+export const serieAbertas = b => b.serie ? M.bookings().filter(x => x.serie === b.serie && !x.pago && x.estado !== 'falta' && x.estado !== 'cancelada') : [];
+
 // Tocar num bloqueio: como nas marcações, abre as opções (editar, copiar, tirar)
 export function blockActions(k, dia) {
   if (!k) return;
@@ -216,15 +238,28 @@ export function blockActions(k, dia) {
       <p><b>${h(dLong(dia || k.data))} · ${k.inicio}–${k.fim}</b></p>${repTxt ? `<p class="muted">${repTxt}${k.ate ? ' até ' + h(dLong(k.ate)) : ''}</p>` : ''}</div>
     <div class="acts"><div class="grid2"><button class="btn" data-a="editar">Editar</button><button class="btn" data-a="copiar">Copiar</button></div>
       <button class="link danger-link" data-a="tirar">${icon('trash', 16)} Tirar bloqueio</button></div></div>`);
-  pn.querySelector('[data-a=editar]').onclick = () => { pn.close(); blockForm({ edit: k }); };
+  const d0 = dia || k.data;
+  pn.querySelector('[data-a=editar]').onclick = async () => {
+    pn.close();
+    if (!k.rep) return blockForm({ edit: k });
+    const r = await escolhaSerie('Editar bloqueio', 'Editar este (' + dLong(d0) + ')', 'Editar todos desta série'); if (!r) return;
+    if (r === 'todos') blockForm({ edit: k }); else blockForm({ copia: Object.assign({}, k, { data: d0 }), excluir: { k, dia: d0 } });
+  };
   pn.querySelector('[data-a=copiar]').onclick = () => { M.copiar('blk', Object.assign({}, k, { data: dia || k.data })); pn.close(); toast('Copiado. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); };
-  pn.querySelector('[data-a=tirar]').onclick = async () => { if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); go(location.hash.slice(2), true); } };
+  pn.querySelector('[data-a=tirar]').onclick = async () => {
+    if (k.rep) {
+      const r = await escolhaSerie('Tirar bloqueio', 'Tirar só este (' + dLong(d0) + ')', 'Tirar todos desta série'); if (!r) return;
+      if (r === 'um') { k.excl = [...new Set([...(k.excl || []), d0])]; await db.put('blocks', k); toast('Bloqueio tirado neste dia'); pn.close(); go(location.hash.slice(2), true); return; }
+      await db.del('blocks', k.id); toast('Bloqueios tirados'); pn.close(); go(location.hash.slice(2), true); return;
+    }
+    if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); go(location.hash.slice(2), true); } };
 }
 
-export function blockForm({ data, inicio, edit, copia } = {}) {
+export function blockForm({ data, inicio, edit, copia, excluir } = {}) {
+  // excluir: editar só um dia de um bloqueio que se repete (esse dia sai da série e fica um bloqueio à parte)
   const k = edit || (copia ? { data: copia.data, inicio: copia.inicio, fim: copia.fim, motivo: copia.motivo || '', rep: '' } : { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' });
   const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, 24 * 60));
-  const pn = sheet(sheetHead(edit ? 'Bloqueio' : copia ? 'Copiar bloqueio' : 'Bloquear agenda') + `<div class="form">
+  const pn = sheet(sheetHead(edit ? 'Bloqueio' : excluir ? 'Editar este bloqueio' : copia ? 'Copiar bloqueio' : 'Bloquear agenda') + `<div class="form">
     <div class="fld"><label for="b-mot">Motivo</label><input id="b-mot" placeholder="Ex.: almoço, consulta, folga" value="${h(k.motivo || '')}"></div>
     <div class="fld"><label for="b-data">Dia</label><input type="date" id="b-data" value="${k.data}"></div>
     <div class="row2"><div class="fld"><label for="b-ini">Das</label><select id="b-ini">${timeOpts(k.inicio)}</select></div><div class="fld"><label for="b-fim">Às</label><select id="b-fim">${timeOpts(fimDef, true)}</select></div></div>
@@ -236,6 +271,7 @@ export function blockForm({ data, inicio, edit, copia } = {}) {
   q('[data-save]').onclick = async () => {
     const o = Object.assign(k, { motivo: q('#b-mot').value.trim(), data: q('#b-data').value || todayIso(), inicio: q('#b-ini').value, fim: q('#b-fim').value, rep: q('#b-rep').value, ate: q('#b-ate').value || '' });
     if (toMin(o.fim) <= toMin(o.inicio)) { toast('A hora de fim tem de ser depois do início'); return; }
+    if (excluir) { excluir.k.excl = [...new Set([...(excluir.k.excl || []), excluir.dia])]; await db.put('blocks', excluir.k); }
     await db.put('blocks', o); toast('Agenda bloqueada'); pn.close();
   };
   const cp = q('[data-copy]'); if (cp) cp.onclick = () => { M.copiar('blk', k); pn.close(); toast('Copiado. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); };
