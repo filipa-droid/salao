@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import * as M from './model.js';
 import { h, icon, iso, parse, today, todayIso, addIso, monday, dWeek, dShort, MS, WD, toMin, toHM, eur0, $, $$, toast } from './util.js';
-import { bookingForm, blockForm } from './marcacao.js';
+import { bookingForm, blockForm, blockActions } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go } from './app.js';
 import { caixaSheet, fechada } from './fechocaixa.js';
@@ -46,6 +46,8 @@ function wireTop(el, vista, d) {
 // dia da caixa: na semana, hoje se estiver nessa semana, senão o dia escolhido
 const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
 // barra de colar: aparece depois de tocares em Copiar numa marcação ou bloqueio
+// cor por cima do estado: amarelo = 1ª vez da cliente, azul bebé = ainda com serviço da Zappy (faltas ficam a vermelho)
+const corExtra = (b, st) => st === 'falta' ? '' : M.primeiras().has(b.id) ? ' nova' : M.bZappy(b) ? ' zap' : '';
 function clipBar(vista) {
   const c = M.clip.v; if (!c) return '';
   const o = c.o, txt = c.tipo === 'bk' ? M.whoName(o) + ' · ' + M.bServ(o) + ' · ' + o.inicio : 'Bloqueio' + (o.motivo ? ' · ' + o.motivo : '') + ' · ' + o.inicio + '–' + o.fim;
@@ -69,7 +71,7 @@ function renderDay(el, d) {
     <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
-    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
+    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const bo = el.querySelector('[data-ocultas]'); if (bo) bo.onclick = () => { verOcultas = !verOcultas; renderDay(el, d); };
@@ -93,7 +95,7 @@ function renderDay(el, d) {
     // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
     // sobrepostas: ligeiramente umas por cima das outras, em degrau (como na Zappy)
     const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
-    html += `<button class="bk ${st}${st !== 'falta' && M.bZappy(b) ? ' zap' : ''}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
+    html += `<button class="bk ${st}${corExtra(b, st)}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
       <b>${M.blDot(c)}${h(M.whoName(b))}</b><span>${b.inicio} · ${h(M.bServ(b))}</span>${ht > 50 && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
   });
   if (d === todayIso()) {
@@ -105,7 +107,7 @@ function renderDay(el, d) {
     const bk = e.target.closest('[data-bk]');
     if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
     const bl = e.target.closest('[data-blk]');
-    if (bl) return blockForm({ edit: db.get('blocks', bl.dataset.blk) });
+    if (bl) return blockActions(db.get('blocks', bl.dataset.blk), d);
     const r = g.getBoundingClientRect(), y = e.clientY - r.top - 10;
     const m = Math.floor((ini * 60 + (y / PX) * 60) / 15) * 15;
     if (m < ini * 60 || m >= fim * 60) return;
@@ -163,7 +165,7 @@ function renderWeek(el, d) {
   const top = hm => (toMin(hm) / 60 - ini) * PXW + 6;
   days.forEach((x, i) => {
     html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:${i * colW}px;width:${colW}px" data-col="${x}">`;
-    M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
+    M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" data-blk="${k.id}" data-blkd="${x}" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
       const st = b.pago ? 'paga' : b.estado;
       const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
@@ -171,7 +173,7 @@ function renderWeek(el, d) {
       // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;
       // se não cabem duas linhas fica só o nome. Sobrepostas: em degrau (a de cima a começar mais à direita), não divididas ao meio,
       // para cada uma ter mais largura e a primeira ficar com o nome inteiro à vista
-      html += `<button class="bk sm ${st}${st !== 'falta' && M.bZappy(b) ? ' zap' : ''}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
+      html += `<button class="bk sm ${st}${corExtra(b, st)}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });
@@ -179,6 +181,8 @@ function renderWeek(el, d) {
   g.addEventListener('click', e => {
     const bk = e.target.closest('[data-bk]');
     if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
+    const bl = e.target.closest('[data-blk]');
+    if (bl) return blockActions(db.get('blocks', bl.dataset.blk), bl.dataset.blkd);
     const col = e.target.closest('[data-col]');
     if (!col) return;
     if (M.clip.v) return colarEm(col.dataset.col);

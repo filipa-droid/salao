@@ -207,6 +207,20 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
 }
 
 // ---------- Bloquear agenda ----------
+// Tocar num bloqueio: como nas marcações, abre as opções (editar, copiar, tirar)
+export function blockActions(k, dia) {
+  if (!k) return;
+  const repTxt = { semanal: 'Repete todas as semanas', quinzenal: 'Repete de 2 em 2 semanas' }[k.rep] || '';
+  const pn = sheet(sheetHead(k.motivo || 'Bloqueio') + `<div class="form">
+    <div class="bk-sum"><span class="pill blq">Agenda bloqueada</span>
+      <p><b>${h(dLong(dia || k.data))} · ${k.inicio}–${k.fim}</b></p>${repTxt ? `<p class="muted">${repTxt}${k.ate ? ' até ' + h(dLong(k.ate)) : ''}</p>` : ''}</div>
+    <div class="acts"><div class="grid2"><button class="btn" data-a="editar">Editar</button><button class="btn" data-a="copiar">Copiar</button></div>
+      <button class="link danger-link" data-a="tirar">${icon('trash', 16)} Tirar bloqueio</button></div></div>`);
+  pn.querySelector('[data-a=editar]').onclick = () => { pn.close(); blockForm({ edit: k }); };
+  pn.querySelector('[data-a=copiar]').onclick = () => { M.copiar('blk', Object.assign({}, k, { data: dia || k.data })); pn.close(); toast('Copiado. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); };
+  pn.querySelector('[data-a=tirar]').onclick = async () => { if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); go(location.hash.slice(2), true); } };
+}
+
 export function blockForm({ data, inicio, edit, copia } = {}) {
   const k = edit || (copia ? { data: copia.data, inicio: copia.inicio, fim: copia.fim, motivo: copia.motivo || '', rep: '' } : { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' });
   const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, 24 * 60));

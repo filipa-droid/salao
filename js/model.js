@@ -75,6 +75,20 @@ export function precosDe(clientId, famId) {
 }
 // Preço e duração (personalizados na ficha da cliente ou do familiar, ou os do serviço)
 // Um serviço pode ter vários preços personalizados: o 1º fica com a chave = id do serviço, os outros «id~xxxx».
+// Marcações de 1ª vez: a primeira de cada pessoa (cliente ou familiar), sem contar faltas e desmarcadas
+let _prim = { n: -1, t: 0, s: null };
+export function primeiras() {
+  const L = db.all('bookings'), t = Math.max(0, ...L.map(b => b.updatedAt || 0));
+  if (_prim.s && _prim.n === L.length && _prim.t === t) return _prim.s;
+  const first = {};
+  for (const b of L) {
+    if (!b.clientId || b.estado === 'falta' || b.estado === 'cancelada') continue;
+    const k = b.clientId + '|' + (b.famId || ''), o = first[k];
+    if (!o || (b.data + b.inicio) < (o.data + o.inicio)) first[k] = b;
+  }
+  _prim = { n: L.length, t, s: new Set(Object.values(first).map(b => b.id)) };
+  return _prim.s;
+}
 // Copiar / colar na agenda: guarda uma marcação ou um bloqueio; ao colar fica tudo igual, só muda o dia
 export const clip = { v: null };
 export function copiar(tipo, o) { clip.v = { tipo, o: JSON.parse(JSON.stringify(o)) }; }

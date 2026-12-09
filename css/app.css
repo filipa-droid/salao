@@ -518,3 +518,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .clipbar span{flex:1;min-width:0}
 .clipbar small{display:block;color:var(--muted);font-size:11.5px}
 .clipbar .btn{flex:none}
+.bk.nova{background:#FFF4BF;border-left-color:#E8C21C}
+.lg.nova::before{background:#FFF4BF;border-color:#E8C21C}
+@media (prefers-color-scheme:dark){.bk.nova{background:#4a3f12}.lg.nova::before{background:#4a3f12}}
+.pill.blq{background:#EFE8DE;color:var(--ink)}
