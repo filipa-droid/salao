@@ -25,7 +25,21 @@ export function renderList(el) {
     <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" value="${h(lastQ)}" data-q aria-label="Procurar cliente"></label>
     <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
+    <button class="btn sm cl-zobs" data-zobs hidden></button>
     <div class="list" data-list></div>`;
+  // Provisórias: passar de uma vez as observações da Zappy para as observações da app
+  el.querySelector('[data-zobs]').onclick = async () => {
+    const L = M.clients().filter(c => c.provisoria && c.zappy && (c.zappy.obs || '').trim());
+    if (!L.length || !(await confirmBox(`Passar as observações da Zappy para as observações da app em ${L.length} ${L.length === 1 ? 'ficha provisória' : 'fichas provisórias'}? O texto da Zappy junta-se ao que já lá estiver e a caixa «Dados da Zappy» dessas fichas desaparece.`, 'Passar'))) return;
+    for (const c of L) {
+      const z = c.zappy.obs.trim(), o = (c.obs || '').trim();
+      if (!o.includes(z)) c.obs = o ? o + '\n\n' + z : z;
+      delete c.zappy.obs; c.zappyApagado = Object.assign(c.zappyApagado || {}, { obs: true });
+      if (!(c.zappy.hist || []).length) delete c.zappy;
+      await db.put('clients', c);
+    }
+    toast('Observações passadas em ' + L.length + (L.length === 1 ? ' ficha' : ' fichas'));
+  };
   const draw = () => {
     const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
     // as fichas provisórias (vindas da Zappy) ficam à parte até carregares em «Guardar ficha»
@@ -46,6 +60,8 @@ export function renderList(el) {
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
+    const nZ = M.clients().filter(c => prov.has(c.id) && c.zappy && (c.zappy.obs || '').trim()).length, bz = el.querySelector('[data-zobs]');
+    bz.hidden = lastQ || vista !== 'prov' || !nZ; bz.textContent = `Passar observações da Zappy para a app (${nZ} ${nZ === 1 ? 'ficha' : 'fichas'})`;
     inf.textContent = vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
     if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${vista === 'bl' ? 'Ninguém na blacklist.' : 'Nenhuma cliente inativa.'}</p></div>`;
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
