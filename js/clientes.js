@@ -81,6 +81,39 @@ export function renderList(el) {
   draw();
 }
 
+// Repetidas: procura o mesmo nome (sem acentos/maiúsculas) ou o mesmo telemóvel (últimos 9 dígitos) noutras fichas e familiares
+function repetidas(nome, tel, skip) {
+  const n = norm(nome), t = telD(tel), r = { nome: null, tel: null };
+  for (const x of M.clients()) {
+    if (x.id === skip) continue;
+    if (!r.nome && n) { if (norm(x.nome) === n) r.nome = x.nome + (x.num ? ' (nº ' + x.num + ')' : ''); else { const f = (x.familia || []).find(m => norm(m.nome) === n); if (f) r.nome = f.nome + ' (família de ' + x.nome + ')'; } }
+    if (!r.tel && t.length === 9 && telD(x.tel) === t) r.tel = x.nome + (x.num ? ' (nº ' + x.num + ')' : '');
+  }
+  return r;
+}
+// Avisos ao escrever, por baixo do nome e do telemóvel
+function avisosVivos(pn, idN, idT, skip) {
+  const fN = pn.querySelector(idN), fT = pn.querySelector(idT);
+  for (const f of [fN, fT]) f.insertAdjacentHTML('afterend', '<p class="dup-av" hidden></p>');
+  const upd = () => {
+    const r = repetidas(fN.value, fT.value, skip), aN = fN.nextElementSibling, aT = fT.nextElementSibling;
+    aN.hidden = !r.nome; aN.textContent = r.nome ? '⚠ Este nome já existe: ' + r.nome : '';
+    aT.hidden = !r.tel; aT.textContent = r.tel ? '⚠ Este contacto já existe: ' + r.tel : '';
+  };
+  fN.addEventListener('input', upd); fT.addEventListener('input', upd); upd();
+}
+// Ao guardar: se houver repetição, deixa editar ou guardar mesmo assim
+function avisoRepetida(r, fN, fT) {
+  return new Promise(res => {
+    let done = false;
+    const l = [r.nome && '<p class="confirm-msg"><b>Este nome já existe.</b><br>' + h(r.nome) + '</p>', r.tel && '<p class="confirm-msg"><b>Este contacto já existe.</b><br>' + h(r.tel) + '</p>'].filter(Boolean).join('');
+    const pn = sheet(l + '<p class="muted">Se for outra cliente, edita o nome para as distinguires (ex.: acrescenta o apelido).</p><div class="row-btns"><button class="btn primary" data-ed>Editar</button><button class="btn" data-ok>Guardar mesmo assim</button></div>',
+      { onClose: () => { if (!done) { res(false); const f = r.nome ? fN : fT; setTimeout(() => { f.focus(); f.select(); }, 50); } } });
+    pn.querySelector('[data-ed]').onclick = () => pn.close();
+    pn.querySelector('[data-ok]').onclick = () => { done = true; res(true); pn.close(); };
+  });
+}
+
 // Nova cliente: ficha completa em branco (dados, fórmula, família e preços), tudo guardado de uma vez
 export function newClientForm({ nome = '', tel = '', onSave } = {}) {
   const servs = M.services();
@@ -100,6 +133,7 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
       ${servs.length ? '<button class="link" data-addpr>+ Adicionar preço</button>' : '<p class="hint">Primeiro cria os serviços em Menu › Serviços.</p>'}</section>
     <button class="btn primary big" data-save>Guardar cliente</button></div>`);
   const q = s => pn.querySelector(s);
+  avisosVivos(pn, '#n-nome', '#n-tel');
   pn.addEventListener('click', e => { const r = e.target.closest('[data-rmrow]'); if (r) r.parentElement.remove(); });
   const usados = () => [q('#n-num').value].concat([...pn.querySelectorAll('[data-fk]')].map(x => x.value)).filter(x => /^\d+$/.test(String(x).trim()));
   q('[data-addfam]').onclick = () => { q('[data-fams]').insertAdjacentHTML('beforeend', famRow(db.nextNum(usados()))); q('[data-famlbl]').hidden = false; const l = pn.querySelectorAll('[data-fn]'); l[l.length - 1].focus(); };
@@ -120,8 +154,8 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
       const fk = lerNum(r.querySelector('[data-fk]'), null, outros); if (fk == null) return;
       outros[fk] = fn; fam.push({ id: db.uid(), num: fk, nome: fn, notas: r.querySelector('[data-fo]').value.trim() });
     }
-    const dup = M.clients().find(x => norm(x.nome) === norm(n));
-    if (dup && !(await confirmBox('Já existe uma cliente chamada ' + dup.nome + '. Guardar mesmo assim?', 'Guardar'))) return;
+    const rep = repetidas(n, q('#n-tel').value);
+    if ((rep.nome || rep.tel) && !(await avisoRepetida(rep, q('#n-nome'), q('#n-tel')))) return;
     const f = q('#n-for').value.trim();
     const c = { num: cn, nome: n, tel: q('#n-tel').value.trim(), disp: q('#n-disp').value.trim(), obs: q('#n-obs').value.trim(), formula: f, formulas: f ? [{ data: todayIso(), txt: f }] : [], familia: fam, precos: {}, criada: todayIso() };
     pn.querySelectorAll('[data-prrow]').forEach(r => { c.precos[r.querySelector('[data-ps]').value] = { preco: num(r.querySelector('[data-pv]').value), dur: parseInt(r.querySelector('[data-pd]').value, 10) || 0 }; });
@@ -140,12 +174,13 @@ export function clientForm(edit) {
     <div class="fld"><label for="c-disp">Disponibilidade</label><input id="c-disp" placeholder="Ex.: sábados de manhã" value="${h(c.disp || '')}"></div>
     <button class="btn primary big" data-save>Guardar cliente</button>${edit ? '<button class="btn danger-ghost" data-del>Apagar cliente</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
+  avisosVivos(pn, '#c-nome', '#c-tel', c.id);
   q('[data-save]').onclick = async () => {
     c.nome = q('#c-nome').value.trim().replace(/\s+/g, ' ');
     if (!c.nome) { toast('Escreve o nome'); q('#c-nome').focus(); return; }
     const cn = lerNum(q('#c-num'), c.id); if (cn == null) return; c.num = cn;
-    const dup = M.clients().find(x => x.id !== c.id && norm(x.nome) === norm(c.nome));
-    if (dup && !(await confirmBox('Já existe uma cliente chamada ' + dup.nome + '. Guardar mesmo assim?', 'Guardar'))) return;
+    const rep = repetidas(c.nome, q('#c-tel').value, c.id);
+    if ((rep.nome || rep.tel) && !(await avisoRepetida(rep, q('#c-nome'), q('#c-tel')))) return;
     Object.assign(c, { tel: q('#c-tel').value.trim(), disp: q('#c-disp').value.trim() });
     if (!c.criada) c.criada = todayIso();
     const saved = await db.put('clients', c);
