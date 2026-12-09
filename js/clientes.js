@@ -137,6 +137,7 @@ export function clientForm(edit) {
     const n = M.clientBookings(c.id).length;
     if (!(await confirmBox(`Apagar ${c.nome}?` + (n ? ` As ${n} marcações dela também são apagadas, e o que recebeste delas sai dos relatórios.` : ''), 'Apagar', true))) return;
     for (const b of M.clientBookings(c.id)) await db.del('bookings', b.id);
+    for (const x of M.completas(c.id)) { delete x.agregado; await db.put('clients', x); }
     await db.del('clients', c.id); toast('Cliente apagada'); pn.close(); go('clientes', true);
   };
 }
@@ -145,8 +146,11 @@ export function renderFicha(el, [id, fid]) {
   const c = M.client(id);
   if (c && fid) return renderFam(el, c, fid);
   if (!c) { el.innerHTML = `<button class="back" data-back>‹ Voltar</button><div class="empty"><p>Esta cliente já não existe.</p></div>`; el.querySelector('[data-back]').onclick = back; return; }
-  const hist = M.clientBookings(c.id), nx = M.nextBooking(c.id);
-  const gasto = hist.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
+  const membros = c.agregado ? [] : M.completas(c.id);
+  const proprias = M.clientBookings(c.id), nx = M.nextBooking(c.id);
+  // no histórico da cliente principal entram também as marcações das fichas completas do agregado
+  const hist = membros.length ? proprias.concat(...membros.map(x => M.clientBookings(x.id))).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio)) : proprias;
+  const gasto = proprias.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
   const precos = Object.keys(c.precos || {}).filter(k => M.service(k));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
     <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
@@ -166,13 +170,12 @@ export function renderFicha(el, [id, fid]) {
         <textarea data-obs rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
-      <section class="card"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
-        ${(c.familia || []).length ? `<div class="chips">${c.familia.map(f => `<button class="chip" data-fam="${f.id}">${h(f.nome)}${f.num ? ` <i class="cnum">nº ${f.num}</i>` : ''}</button>`).join('')}</div>` : '<p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p>'}</section>
+      ${familiaCard(c)}
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precosLista(c.precos) : '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
       ${zappyCard(c)}
       <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
-        ${hist.length ? histFiltros(c.id, hist, c) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
+        ${hist.length ? histFiltros(c.id, hist, c, membros) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
     </div>`;
   const q = s => el.querySelector(s);
   q('[data-back]').onclick = back;
@@ -187,8 +190,8 @@ export function renderFicha(el, [id, fid]) {
     } else { delete c.inativaManual; await db.put('clients', c); toast(c.nome + ' está nas ativas'); }
   };
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
-  q('[data-hadd]').onclick = () => { const f = hf[c.id]; bookingForm({ clientId: c.id, famId: f && f.quem && f.quem !== 'eu' ? f.quem : null, passada: true }); };
-  if (hist.length) histLigar(el, c.id, hist, () => renderFicha(el, [c.id]), c);
+  q('[data-hadd]').onclick = () => { const f = hf[c.id], qm = f && f.quem; bookingForm(qm && qm.startsWith('c:') ? { clientId: qm.slice(2), passada: true } : { clientId: c.id, famId: qm && qm !== 'eu' ? qm : null, passada: true }); };
+  if (hist.length) histLigar(el, c.id, hist, () => renderFicha(el, [c.id]), c, membros);
   zappyLigar(el, c);
   const pk = q('[data-provok]'); if (pk) pk.onclick = async () => { if (!(await confirmBox('Guardar a ficha de ' + c.nome + '? Passa para a lista normal de clientes.', 'Guardar ficha'))) return; c.provisoria = false; await db.put('clients', c); toast('Ficha guardada: ' + c.nome + ' está na lista de clientes'); };
   el.querySelectorAll('[data-zdel]').forEach(b => (b.onclick = async () => {
@@ -207,8 +210,7 @@ export function renderFicha(el, [id, fid]) {
     if (t) { c.formulas = c.formulas || []; if (!c.formulas.length || c.formulas[0].txt !== t || c.formulas[0].data !== todayIso()) c.formulas.unshift({ data: todayIso(), txt: t }); }
     await db.put('clients', c); toast('Fórmula guardada');
   };
-  q('[data-addfam]').onclick = () => famForm(c);
-  el.querySelectorAll('[data-fam]').forEach(x => (x.onclick = () => go('cliente/' + c.id + '/' + x.dataset.fam)));
+  familiaLigar(el, c);
   q('[data-addpr]').onclick = () => priceForm(c);
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr)));
 }
@@ -284,7 +286,8 @@ function renderFam(el, c, fid) {
       <button class="card fam-de" data-mae><small>Família de</small><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}</b><span>Ver ficha ›</span></button>
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
       <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
-        <div class="kv"><span>Notas</span><p>${h(f.notas || '—')}</p></div></section>
+        <div class="kv"><span>Notas</span><p>${h(f.notas || '—')}</p></div>
+        <div class="ina-box"><small>Precisas de fórmula, observações, telemóvel e o resto? Passa a ficha completa: continua no agregado de ${h(c.nome.split(' ')[0])}.</small><button class="btn sm" data-completa>Passar a ficha completa</button></div></section>
       <section class="card"><div class="card-hd"><h3>Preços de ${h(f.nome.split(' ')[0])}</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${temPr ? precosLista(f.precos) : `<p class="muted">Preços e nomes de serviço só para ${h(f.nome.split(' ')[0])}. Nas marcações para ele aparecem primeiro e entram sozinhos.</p>`}</section>
       ${zappyCard(c, fid)}
@@ -296,6 +299,7 @@ function renderFam(el, c, fid) {
   q('[data-mae]').onclick = () => go('cliente/' + c.id);
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id, famId: fid });
   q('[data-edit]').onclick = () => famForm(c, f);
+  q('[data-completa]').onclick = () => passarCompleta(c, f);
   q('[data-addpr]').onclick = () => priceForm(c, null, fid);
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr, fid)));
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
@@ -314,32 +318,34 @@ export function estadoDe(b) {
 }
 const hf = {}; // filtros lembrados por ficha enquanto a app está aberta
 // key: id da ficha (cliente, ou «cliente/familiar»); c só na ficha da cliente com família → botões com o nome de cada um
-function histFiltros(key, hist, c) {
+function histFiltros(key, hist, c, membros = []) {
   const f = hf[key] || (hf[key] = { de: '', ate: '', est: '', serv: '', quem: '' });
   const servs = [...new Set(hist.flatMap(b => (b.items || []).map(i => i.nome)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
-  const fam = (c && c.familia) || [], n = q => hist.filter(b => (q === 'eu' ? !b.famId : b.famId === q)).length;
+  const fam = (c && c.familia) || [], n = q => hist.filter(b => quemOk(b, q, c)).length;
   const chip = (v, t, k) => `<button class="chip${f.quem === v ? ' on' : ''}" data-quem="${v}">${h(t)} <small>${k}</small></button>`;
   return `<div class="hfil">
-    ${fam.length ? `<div class="chips quem" role="group" aria-label="Ver por pessoa">${chip('', 'Todos', hist.length)}${chip('eu', c.nome.split(' ')[0], n('eu'))}${fam.map(x => chip(x.id, x.nome.split(' ')[0], n(x.id))).join('')}</div>` : ''}
+    ${fam.length || membros.length ? `<div class="chips quem" role="group" aria-label="Ver por pessoa">${chip('', 'Todos', hist.length)}${chip('eu', c.nome.split(' ')[0], n('eu'))}${fam.map(x => chip(x.id, x.nome.split(' ')[0], n(x.id))).join('')}${membros.map(x => chip('c:' + x.id, x.nome.split(' ')[0], n('c:' + x.id))).join('')}</div>` : ''}
     <div class="row2"><div class="fld"><label for="h-de">Desde</label><input type="date" id="h-de" class="compact" data-ph="Início" value="${f.de}"></div>
       <div class="fld"><label for="h-ate">Até</label><input type="date" id="h-ate" class="compact" data-ph="Hoje e depois" value="${f.ate}"></div></div>
     <div class="row2"><div class="fld"><label for="h-est">Estado</label><select id="h-est"><option value="">Todos</option>${Object.entries(EST).map(([k, l]) => `<option value="${k}"${f.est === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="fld"><label for="h-serv">Serviço</label><select id="h-serv"><option value="">Todos</option>${servs.map(x => `<option${f.serv === x ? ' selected' : ''}>${h(x)}</option>`).join('')}</select></div></div>
   </div>`;
 }
-function histLigar(el, key, hist, redraw, c) {
-  const f = hf[key], q = s => el.querySelector(s), comFam = c && (c.familia || []).length;
-  const quem = b => { if (!b.famId) return c.nome.split(' ')[0]; const m = M.famMember(c, b.famId); return m ? m.nome.split(' ')[0] : M.whoName(b); };
+// filtro «para quem»: 'eu' = a própria, id de familiar simples, ou 'c:<id>' = ficha completa do agregado
+const quemOk = (b, q, c) => !q || (q === 'eu' ? b.clientId === c.id && !b.famId : q.startsWith('c:') ? b.clientId === q.slice(2) : b.famId === q);
+function histLigar(el, key, hist, redraw, c, membros = []) {
+  const f = hf[key], q = s => el.querySelector(s), comFam = c && ((c.familia || []).length || membros.length);
+  const quem = b => { if (b.clientId !== c.id) { const x = M.client(b.clientId); return x ? x.nome.split(' ')[0] : '?'; } if (!b.famId) return c.nome.split(' ')[0]; const m = M.famMember(c, b.famId); return m ? m.nome.split(' ')[0] : M.whoName(b); };
   const draw = () => {
     const L = hist.filter(b => (!f.de || b.data >= f.de) && (!f.ate || b.data <= f.ate) && (!f.est || estadoDe(b) === f.est)
-      && (!f.serv || (b.items || []).some(i => i.nome === f.serv)) && (!f.quem || (f.quem === 'eu' ? !b.famId : b.famId === f.quem)));
+      && (!f.serv || (b.items || []).some(i => i.nome === f.serv)) && quemOk(b, f.quem, c || {}));
     const pago = L.reduce((t, b) => t + M.paidValue(b), 0);
     const on = f.de || f.ate || f.est || f.serv || f.quem;
     q('[data-hclr]').hidden = !on;
     el.querySelectorAll('[data-quem]').forEach(x => x.classList.toggle('on', x.dataset.quem === f.quem));
     q('[data-hlist]').innerHTML = (L.length ? L.slice(0, 300).map(b => { const e = estadoDe(b); return `<button class="hrow" data-bk="${b.id}">
         <span class="hd"><b>${h(dShort(b.data))}</b><small>${b.inicio}</small></span>
-        <span class="hs">${comFam ? `<i class="quem${b.famId ? ' f' : ''}">${h(quem(b))}</i>` : ''}${h(M.bServ(b) || '—')}${b.pago && b.pago.em ? `<small>Pago ${h(dShort(iso(new Date(b.pago.em))))} · ${h(b.pago.metodo || '')}</small>` : ''}</span>
+        <span class="hs">${comFam ? `<i class="quem${b.famId || b.clientId !== c.id ? ' f' : ''}">${h(quem(b))}</i>` : ''}${h(M.bServ(b) || '—')}${b.pago && b.pago.em ? `<small>Pago ${h(dShort(iso(new Date(b.pago.em))))} · ${h(b.pago.metodo || '')}</small>` : ''}</span>
         <span class="hv"><b>${b.pago ? eur(b.pago.total) : eur(M.bTotal(b))}</b><small class="est e-${e}">${EST[e]}</small></span></button>`; }).join('')
       : `<p class="muted">Nenhuma marcação${on ? ' com estes filtros' : ''}.</p>`)
       + (L.length ? `<div class="li tot"><span>${L.length} ${L.length === 1 ? 'marcação' : 'marcações'}</span><span>${pago ? eur(pago) + ' pagos' : ''}</span></div>` : '');
@@ -457,9 +463,86 @@ async function fundir(k, o) {
     k.zappy = { obs: junta(z.obs, o.zappy.obs), hist: (z.hist || []).concat((o.zappy.hist || []).filter(x => !tem.has(ch(x)))) };
     if (!k.zappy.obs) delete k.zappy.obs; if (!k.zappy.hist.length) delete k.zappy.hist; if (!k.zappy.obs && !k.zappy.hist) delete k.zappy;
   }
+  if (!k.agregado && o.agregado && o.agregado !== k.id) k.agregado = o.agregado;
+  if (k.agregado === o.id) delete k.agregado;
+  for (const x of M.completas(o.id)) if (x.id !== k.id) { x.agregado = k.id; await db.put('clients', x); }
   const bs = M.clientBookings(o.id);
   for (const b of bs) { b.clientId = k.id; await db.put('bookings', b); }
   await db.del('clients', o.id);
   await db.put('clients', k);
   return bs.length;
+}
+
+// ---------- Família / agregado na ficha ----------
+// Cliente principal: familiares simples (só nome, nº, notas e preços) e fichas completas juntas a ela.
+// Ficha completa do agregado: é uma cliente normal; aqui mostra de que agregado é e quem mais está nele.
+function familiaCard(c) {
+  const chipF = (hd, f) => `<button class="chip" data-famgo="cliente/${hd.id}/${f.id}">${h(f.nome)}${f.num ? ` <i class="cnum">nº ${f.num}</i>` : ''}</button>`;
+  const chipC = x => `<button class="chip completa" data-famgo="cliente/${x.id}">${h(x.nome)}${x.num ? ` <i class="cnum">nº ${x.num}</i>` : ''}</button>`;
+  if (c.agregado && M.cabeca(c) !== c) {
+    const hd = M.cabeca(c), outros = M.completas(hd.id).filter(x => x.id !== c.id);
+    return `<section class="card"><div class="card-hd"><h3>Agregado</h3><button class="link" data-sair>Sair do agregado</button></div>
+      <p class="muted">Ficha completa no agregado de <b>${h(hd.nome)}</b>. Funciona como as outras fichas; no histórico de ${h(hd.nome.split(' ')[0])} aparecem também as marcações desta.</p>
+      <div class="chips">${chipC(hd)}${(hd.familia || []).map(f => chipF(hd, f)).join('')}${outros.map(chipC).join('')}</div></section>`;
+  }
+  const mem = M.completas(c.id), fam = c.familia || [];
+  return `<section class="card"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
+    ${fam.length || mem.length ? `<div class="chips">${fam.map(f => chipF(c, f)).join('')}${mem.map(chipC).join('')}</div>${mem.length ? '<p class="hint">Com contorno: ficha completa.</p>' : ''}` : '<p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p>'}
+    <button class="link ina-lnk" data-juntar>Juntar uma ficha que já existe a este agregado</button>
+    <button class="link ina-lnk" data-juntarme>Juntar esta ficha ao agregado de outra pessoa</button></section>`;
+}
+function familiaLigar(el, c) {
+  el.querySelectorAll('[data-famgo]').forEach(x => (x.onclick = () => go(x.dataset.famgo)));
+  const q = s => el.querySelector(s);
+  if (q('[data-addfam]')) q('[data-addfam]').onclick = () => famForm(c);
+  if (q('[data-juntar]')) q('[data-juntar]').onclick = () => escolherFicha('Juntar ao agregado de ' + c.nome.split(' ')[0], 'Escolhe a ficha que entra no agregado de ' + c.nome + '.', c, x => juntarAgregado(x, c));
+  if (q('[data-juntarme]')) q('[data-juntarme]').onclick = () => escolherFicha('Juntar ' + c.nome.split(' ')[0] + ' a…', 'Escolhe uma pessoa do agregado a que ' + c.nome + ' vai pertencer.', c, x => juntarAgregado(c, x));
+  if (q('[data-sair]')) q('[data-sair]').onclick = async () => {
+    const hd = M.cabeca(c);
+    if (!(await confirmBox(`Tirar ${c.nome} do agregado de ${hd.nome}? A ficha e as marcações dela ficam iguais.`, 'Sair do agregado'))) return;
+    delete c.agregado; await db.put('clients', c); toast(c.nome + ' saiu do agregado');
+  };
+}
+function escolherFicha(titulo, texto, c, feito) {
+  const linha = x => `<button class="row" data-fx="${x.id}"><span><b>${h(x.nome)}${x.num ? ` <i class="cnum">nº ${x.num}</i>` : ''}</b><small>${h(x.tel || 'Sem telemóvel')}${x.agregado && M.cabeca(x) !== x ? ' · agregado de ' + h(M.cabeca(x).nome) : ''}</small></span>${icon('right', 18)}</button>`;
+  const pn = sheet(sheetHead(titulo) + `<div class="form"><p class="muted">${h(texto)}</p>
+    <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" data-fq aria-label="Procurar ficha" autofocus></label><div class="list" data-fl></div></div>`);
+  const fl = pn.querySelector('[data-fl]');
+  pn.querySelector('[data-fq]').oninput = e => { const v = e.target.value.trim(); fl.innerHTML = v ? M.searchClients(v).filter(x => x.id !== c.id).slice(0, 30).map(linha).join('') || '<p class="muted" style="padding:10px">Nenhuma ficha.</p>' : ''; };
+  pn.addEventListener('click', e => { const r = e.target.closest('[data-fx]'); if (r) { pn.close(); feito(M.client(r.dataset.fx)); } });
+}
+// Junta a ficha x ao agregado de quem (se quem já está num agregado, vai para esse). Os familiares simples de x
+// passam para a cliente principal, com as marcações; as fichas completas que estavam com x vêm também.
+async function juntarAgregado(x, quem) {
+  const hd = M.cabeca(quem);
+  if (hd.id === x.id || M.cabeca(x).id === hd.id) { toast(x.nome + ' já está neste agregado'); return; }
+  const fs = x.familia || [], ms = M.completas(x.id);
+  if (!(await confirmBox(`Juntar ${x.nome} ao agregado de ${hd.nome}?` + (fs.length ? ` Os familiares de ${x.nome.split(' ')[0]} (${fs.map(f => f.nome).join(', ')}) passam também para lá.` : '') + ` A ficha de ${x.nome.split(' ')[0]} continua completa e igual.`, 'Juntar'))) return;
+  if (fs.length) {
+    const ids = new Set(fs.map(f => f.id));
+    for (const b of M.clientBookings(x.id).filter(b => ids.has(b.famId))) { b.clientId = hd.id; await db.put('bookings', b); }
+    const zm = ((x.zappy && x.zappy.hist) || []).filter(z => ids.has(z.famId));
+    if (zm.length) { x.zappy.hist = x.zappy.hist.filter(z => !ids.has(z.famId)); hd.zappy = hd.zappy || {}; hd.zappy.hist = (hd.zappy.hist || []).concat(zm); }
+    hd.familia = (hd.familia || []).concat(fs); x.familia = [];
+    await db.put('clients', hd);
+  }
+  for (const m of ms) { m.agregado = hd.id; await db.put('clients', m); }
+  x.agregado = hd.id; await db.put('clients', x);
+  toast(x.nome + ' juntou-se ao agregado de ' + hd.nome);
+}
+// Familiar simples → ficha completa: passa a cliente normal (mesmo nº, notas vão para observações, preços, marcações
+// e linhas da Zappy dele), e fica no agregado da cliente principal.
+async function passarCompleta(c, f) {
+  if (!(await confirmBox(`Passar ${f.nome} a ficha completa? Fica com fórmula, observações, telemóvel e tudo o resto, aparece na lista de clientes e continua no agregado de ${c.nome}.`, 'Passar a ficha completa'))) return;
+  const bs = M.clientBookings(c.id).filter(b => b.famId === f.id);
+  const zm = ((c.zappy && c.zappy.hist) || []).filter(z => z.famId === f.id).map(z => { const r = Object.assign({}, z); delete r.famId; return r; });
+  const datas = bs.map(b => b.data).sort();
+  c.familia = (c.familia || []).filter(x => x.id !== f.id);
+  if (zm.length) c.zappy.hist = c.zappy.hist.filter(z => z.famId !== f.id);
+  await db.put('clients', c);
+  const n = await db.put('clients', { num: f.num, nome: f.nome, tel: '', disp: '', obs: f.notas || '', formula: '', formulas: [], familia: [], precos: f.precos || {},
+    criada: datas[0] || todayIso(), agregado: c.id, ...(zm.length ? { zappy: { hist: zm } } : {}) });
+  for (const b of bs) { b.clientId = n.id; b.famId = null; await db.put('bookings', b); }
+  toast(f.nome + ' tem agora ficha completa');
+  go('cliente/' + n.id, true);
 }

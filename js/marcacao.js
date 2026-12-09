@@ -79,9 +79,12 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     }
   }
   function famBox() {
-    const c = M.client(b.clientId), f = (c && c.familia) || [];
-    q('[data-fam]').innerHTML = f.length ? `<div class="fld"><label>Para quem</label><div class="chips">${[{ id: '', nome: c.nome.split(' ')[0] + ' (a própria)' }, ...f].map(x => `<button class="chip${(b.famId || '') === x.id ? ' on' : ''}" data-famid="${x.id}">${h(x.nome)}</button>`).join('')}</div></div>` : '';
-    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; b.famId = x.dataset.famid || null; famBox(); refreshItems(); };
+    // «Para quem»: todo o agregado — a cliente principal, os familiares dela e as fichas completas juntas a ela
+    const c = M.client(b.clientId), hd = c && M.cabeca(c);
+    const ops = hd ? [{ cid: hd.id, fid: '', nome: hd.nome.split(' ')[0] + (hd.id === c.id && !c.agregado ? ' (a própria)' : '') },
+      ...(hd.familia || []).map(f => ({ cid: hd.id, fid: f.id, nome: f.nome })), ...M.completas(hd.id).map(x => ({ cid: x.id, fid: '', nome: x.nome.split(' ')[0] }))] : [];
+    q('[data-fam]').innerHTML = ops.length > 1 ? `<div class="fld"><label>Para quem</label><div class="chips">${ops.map(x => `<button class="chip${b.clientId === x.cid && (b.famId || '') === x.fid ? ' on' : ''}" data-famcid="${x.cid}" data-famid="${x.fid}">${h(x.nome)}</button>`).join('')}</div></div>` : '';
+    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; const mudou = b.clientId !== x.dataset.famcid; b.clientId = x.dataset.famcid; b.famId = x.dataset.famid || null; if (mudou) cliBox(); famBox(); refreshItems(); };
   }
   // --- serviços ---
   // Ao escolher o serviço: se a cliente tem preço próprio entra esse; senão, se o serviço tem PVP,

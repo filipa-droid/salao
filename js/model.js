@@ -9,6 +9,10 @@ export const METODOS = ['Dinheiro', 'MB Way', 'Cartão', 'Transferência'];
 export const clients = () => db.all('clients').slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
 export const client = id => db.get('clients', id);
 export function famMember(c, famId) { return c && famId ? (c.familia || []).find(f => f.id === famId) || null : null; }
+// Agregado: a cliente principal (cabeça), os familiares simples (c.familia, sem ficha própria) e as fichas completas
+// que lhe juntaste (clientes normais com x.agregado = id da cabeça)
+export function cabeca(c) { const h = c && c.agregado && client(c.agregado); return h && h.id !== c.id ? h : c; }
+export function completas(headId) { return headId ? clients().filter(x => x.agregado === headId && x.id !== headId) : []; }
 export function whoName(b) {
   const c = client(b.clientId);
   if (!c) return b.nomeLivre || 'Cliente';
