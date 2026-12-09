@@ -204,7 +204,7 @@ export function renderFicha(el, [id, fid]) {
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => { const f = hf[c.id], qm = f && f.quem; bookingForm(qm && qm.startsWith('c:') ? { clientId: qm.slice(2), passada: true } : { clientId: c.id, famId: qm && qm !== 'eu' ? qm : null, passada: true }); };
   if (hist.length) histLigar(el, c.id, hist, () => renderFicha(el, [c.id]), c, membros);
-  zappyLigar(el, c);
+  try { zappyLigar(el, c); } catch (e) { console.error(e); } // um erro aqui não pode deixar o resto da ficha sem botões
   const pk = q('[data-provok]'); if (pk) pk.onclick = async () => { if (!(await confirmBox('Guardar a ficha de ' + c.nome + '? Passa para a lista normal de clientes.', 'Guardar ficha'))) return; c.provisoria = false; await db.put('clients', c); toast('Ficha guardada: ' + c.nome + ' está na lista de clientes'); };
   el.querySelectorAll('[data-zdel]').forEach(b => (b.onclick = async () => {
     const k = b.dataset.zdel;
@@ -320,7 +320,7 @@ function renderFam(el, c, fid) {
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr, fid)));
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => bookingForm({ clientId: c.id, famId: fid, passada: true });
-  zappyLigar(el, c, fid);
+  try { zappyLigar(el, c, fid); } catch (e) { console.error(e); }
   if (hist.length) histLigar(el, key, hist, () => renderFam(el, c, fid));
 }
 
@@ -451,7 +451,7 @@ function zappyLote(c, idx) {
 }
 function zappyLigar(el, c, fid) {
   // Selecionar várias: escolhes as linhas, dizes o serviço e o valor uma vez, e passam todas para a app
-  const card = el.querySelector('.card.zappy'), bs = el.querySelector('[data-zsel]');
+  const bs = el.querySelector('[data-zsel]'), card = bs && bs.closest('.card'); // a ficha pode ter duas caixas da Zappy (dados e histórico)
   if (card && bs) {
     const chks = () => [...card.querySelectorAll('[data-zchk]')], marc = () => chks().filter(x => x.checked);
     const conta = () => { const n = marc().length; card.querySelector('[data-zn]').textContent = n + (n === 1 ? ' selecionada' : ' selecionadas'); card.querySelector('[data-zgo]').disabled = !n; card.querySelector('[data-zall]').textContent = n === chks().length ? 'Nenhuma' : 'Todas'; };
