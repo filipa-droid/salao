@@ -23,6 +23,7 @@ export function bookingActions(b) {
       ${b.estado === 'pre' ? '<button class="btn big" data-a="confirmar">Confirmar marcação</button>' : ''}
       <div class="grid2">
         <button class="btn" data-a="editar">Editar</button>
+        <button class="btn" data-a="copiar">Copiar</button>
         <button class="btn" data-a="cliente">Ver cliente</button>
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
         ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
@@ -36,6 +37,7 @@ export function bookingActions(b) {
     if (k === 'caixa') { pn.close(); caixa(b); }
     else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
     else if (k === 'editar') { pn.close(); bookingForm({ edit: b }); }
+    else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios

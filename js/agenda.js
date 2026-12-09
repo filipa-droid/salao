@@ -36,6 +36,8 @@ function wireTop(el, vista, d) {
   el.querySelector('[data-next]').onclick = () => go(`agenda/${vista}/${addIso(d, step)}`, true);
   const tb = el.querySelector('[data-today]'); if (tb) tb.onclick = () => go(`agenda/${vista}/${todayIso()}`, true);
   el.querySelector('[data-new]').onclick = () => newMenu(d);
+  const cl = el.querySelector('[data-colar]'); if (cl) cl.onclick = () => colarEm(d);
+  const cx = el.querySelector('[data-clipx]'); if (cx) cx.onclick = () => { M.clip.v = null; go(location.hash.slice(2), true); };
   el.querySelector('[data-caixa]').onclick = () => caixaSheet(cxDia(d), () => go(location.hash.slice(2), true));
   const pick = el.querySelector('[data-pick]');
   if (pick) pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true);
@@ -43,6 +45,13 @@ function wireTop(el, vista, d) {
 
 // dia da caixa: na semana, hoje se estiver nessa semana, senão o dia escolhido
 const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
+// barra de colar: aparece depois de tocares em Copiar numa marcação ou bloqueio
+function clipBar(vista) {
+  const c = M.clip.v; if (!c) return '';
+  const o = c.o, txt = c.tipo === 'bk' ? M.whoName(o) + ' · ' + M.bServ(o) + ' · ' + o.inicio : 'Bloqueio' + (o.motivo ? ' · ' + o.motivo : '') + ' · ' + o.inicio + '–' + o.fim;
+  return `<div class="clipbar"><span><b>Copiado:</b> ${h(txt)}${vista === 'semana' ? '<small>Toca num dia da semana para colar</small>' : ''}</span>${vista === 'dia' ? '<button class="btn sm primary" data-colar>Colar neste dia</button>' : ''}<button class="icon-btn sm" data-clipx aria-label="Deixar de copiar">${icon('x', 16)}</button></div>`;
+}
+async function colarEm(dia) { const n = await M.colar(dia); if (n) { toast('Colado em ' + dWeek(dia)); go(location.hash.slice(2), true); } }
 function newMenu(d, hm) {
   bookingForm({ data: d, inicio: hm });
 }
@@ -59,7 +68,7 @@ function renderDay(el, d) {
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
     <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
-    <div class="ag-bar">${topBar('dia', d)}</div>
+    <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
@@ -100,6 +109,7 @@ function renderDay(el, d) {
     const r = g.getBoundingClientRect(), y = e.clientY - r.top - 10;
     const m = Math.floor((ini * 60 + (y / PX) * 60) / 15) * 15;
     if (m < ini * 60 || m >= fim * 60) return;
+    if (M.clip.v) return colarEm(d);
     newMenu(d, toHM(Math.max(ini * 60, m)));
   });
   scrollToNow(el, ini, PX, vIni);
@@ -127,7 +137,7 @@ function renderWeek(el, d) {
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${tit}</h1><input type="date" data-pick value="${d}" aria-label="Escolher semana"></label><p class="sub">${n} ${n === 1 ? 'marcação' : 'marcações'}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
-    <div class="ag-bar">${topBar('semana', d)}</div>
+    <div class="ag-bar">${topBar('semana', d)}</div>${clipBar('semana')}
     <div class="grid-wrap wk" data-scroll><div class="wk-in">
       <div class="wk-head"><div class="wk-corner"></div>${days.map(x => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
       <div class="wk-body"><div class="wk-hrs" data-hrs></div><div class="wk-grid" data-grid></div></div>
@@ -171,6 +181,7 @@ function renderWeek(el, d) {
     if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
     const col = e.target.closest('[data-col]');
     if (!col) return;
+    if (M.clip.v) return colarEm(col.dataset.col);
     const y = e.clientY - col.getBoundingClientRect().top - 6;
     const m = Math.floor((ini * 60 + (y / PXW) * 60) / 30) * 30;
     if (m < ini * 60 || m >= fim * 60) return;

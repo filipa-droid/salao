@@ -75,6 +75,17 @@ export function precosDe(clientId, famId) {
 }
 // Preço e duração (personalizados na ficha da cliente ou do familiar, ou os do serviço)
 // Um serviço pode ter vários preços personalizados: o 1º fica com a chave = id do serviço, os outros «id~xxxx».
+// Copiar / colar na agenda: guarda uma marcação ou um bloqueio; ao colar fica tudo igual, só muda o dia
+export const clip = { v: null };
+export function copiar(tipo, o) { clip.v = { tipo, o: JSON.parse(JSON.stringify(o)) }; }
+export async function colar(dia) {
+  const c = clip.v; if (!c) return null;
+  const n = JSON.parse(JSON.stringify(c.o));
+  for (const k of ['id', 'updatedAt', 'serie', 'oculta', 'rep', 'ate']) delete n[k];
+  n.data = dia;
+  if (c.tipo === 'bk') { delete n.pago; delete n.manual; if (n.estado !== 'pre') n.estado = 'marcada'; return db.put('bookings', n); }
+  n.rep = ''; return db.put('blocks', n);
+}
 export const pkSid = k => String(k || '').split('~')[0];
 // lista dos preços personalizados [{k, s, p}], pela ordem dos serviços
 export function precosItens(pr) {

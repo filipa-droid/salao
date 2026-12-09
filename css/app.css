@@ -514,3 +514,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .cx-tips label{font-weight:600}
 .cx-tips span{display:flex;align-items:center;gap:6px}
 .form .cx-rel .cx-tips input{width:96px;flex:none;text-align:right;padding:6px 10px;min-height:0}
+.clipbar{display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px dashed var(--ag-m);border-radius:12px;padding:8px 8px 8px 12px;margin:0 0 8px;font-size:13px}
+.clipbar span{flex:1;min-width:0}
+.clipbar small{display:block;color:var(--muted);font-size:11.5px}
+.clipbar .btn{flex:none}

@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import * as M from './model.js';
 import { newClientForm } from './clientes.js';
+import { go } from './app.js';
 import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
 
 function timeOpts(sel, incEnd) {
@@ -25,15 +26,18 @@ function servOpts(sel, clientId, famId) {
   return '<option value="">Escolher serviço…</option>' + zap + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
 }
 
-export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave } = {}) {
+export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia } = {}) {
+  // copia: nova marcação igual a outra (pessoa, serviços, valores, duração, notas); escolhes o dia e a hora
+  if (copia) { const c = JSON.parse(JSON.stringify(copia)); data = data || c.data; inicio = inicio || c.inicio; clientId = c.clientId; famId = c.famId || null; notas = c.notas || ''; copia = c.items || []; }
   // passada: adicionar à mão uma marcação que já aconteceu (fica logo concluída, faltou ou desmarcada)
   const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: notas || '' };
+  if (copia) b.items = copia.map(i => ({ serviceId: i.serviceId || '', pk: i.pk, nome: i.nome, dur: i.dur, preco: i.preco })).map(i => { if (!i.pk) delete i.pk; return i; });
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
   const st = { rep: '', ate: addIso(b.data, 91) };
   // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); o pagamento continua fechado no dia da marcação
   const pg = edit && edit.pago, somaIt = () => b.items.reduce((t, i) => t + (+i.preco || 0), 0);
   const mets = pg ? [...new Set([...M.METODOS, pg.metodo].filter(Boolean))] : [];
-  const pn = sheet(sheetHead(edit ? 'Editar marcação' : passada ? 'Adicionar marcação anterior' : 'Nova marcação') + `<div class="form">
+  const pn = sheet(sheetHead(edit ? 'Editar marcação' : passada ? 'Adicionar marcação anterior' : copia ? 'Copiar marcação' : 'Nova marcação') + `<div class="form">
     ${edit || passada ? '' : '<button class="btn sm ghost" data-goblock>Bloquear agenda</button>'}
     <div class="fld"><label for="f-cli">Cliente</label><div data-clibox></div></div>
     <div data-fam></div>
@@ -203,16 +207,16 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
 }
 
 // ---------- Bloquear agenda ----------
-export function blockForm({ data, inicio, edit } = {}) {
-  const k = edit || { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' };
+export function blockForm({ data, inicio, edit, copia } = {}) {
+  const k = edit || (copia ? { data: copia.data, inicio: copia.inicio, fim: copia.fim, motivo: copia.motivo || '', rep: '' } : { data: data || todayIso(), inicio: inicio || '13:00', fim: '', motivo: '', rep: '' });
   const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, 24 * 60));
-  const pn = sheet(sheetHead(edit ? 'Bloqueio' : 'Bloquear agenda') + `<div class="form">
+  const pn = sheet(sheetHead(edit ? 'Bloqueio' : copia ? 'Copiar bloqueio' : 'Bloquear agenda') + `<div class="form">
     <div class="fld"><label for="b-mot">Motivo</label><input id="b-mot" placeholder="Ex.: almoço, consulta, folga" value="${h(k.motivo || '')}"></div>
     <div class="fld"><label for="b-data">Dia</label><input type="date" id="b-data" value="${k.data}"></div>
     <div class="row2"><div class="fld"><label for="b-ini">Das</label><select id="b-ini">${timeOpts(k.inicio)}</select></div><div class="fld"><label for="b-fim">Às</label><select id="b-fim">${timeOpts(fimDef, true)}</select></div></div>
     <div class="fld"><label for="b-rep">Repetir</label><select id="b-rep"><option value="">Só neste dia</option><option value="semanal"${k.rep === 'semanal' ? ' selected' : ''}>Todas as semanas</option><option value="quinzenal"${k.rep === 'quinzenal' ? ' selected' : ''}>De 2 em 2 semanas</option></select></div>
     <div class="fld" data-ate ${k.rep ? '' : 'hidden'}><label for="b-ate">Até <small>(vazio = sempre)</small></label><input type="date" id="b-ate" value="${k.ate || ''}"></div>
-    <button class="btn primary big" data-save>Guardar bloqueio</button>${edit ? '<button class="btn danger-ghost" data-del>Tirar bloqueio</button>' : ''}</div>`);
+    <button class="btn primary big" data-save>Guardar bloqueio</button>${edit ? '<button class="btn" data-copy>Copiar</button><button class="btn danger-ghost" data-del>Tirar bloqueio</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
   q('#b-rep').onchange = () => { q('[data-ate]').hidden = !q('#b-rep').value; };
   q('[data-save]').onclick = async () => {
@@ -220,6 +224,7 @@ export function blockForm({ data, inicio, edit } = {}) {
     if (toMin(o.fim) <= toMin(o.inicio)) { toast('A hora de fim tem de ser depois do início'); return; }
     await db.put('blocks', o); toast('Agenda bloqueada'); pn.close();
   };
+  const cp = q('[data-copy]'); if (cp) cp.onclick = () => { M.copiar('blk', k); pn.close(); toast('Copiado. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); };
   const dl = q('[data-del]');
   if (dl) dl.onclick = async () => { if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); } };
 }
