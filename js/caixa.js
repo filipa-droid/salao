@@ -28,6 +28,7 @@ export function bookingActions(b) {
         ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
         ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar</button>'}
       </div>
+      ${b.estado === 'falta' ? `<button class="btn" data-a="ocultar">${b.oculta ? 'Mostrar na agenda' : 'Esconder da agenda'}</button>` : ''}
       <button class="link danger-link" data-a="apagar">${icon('trash', 16)} Apagar marcação</button></div></div>`);
   pn.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]'); if (!a) return;
@@ -36,7 +37,9 @@ export function bookingActions(b) {
     else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
     else if (k === 'editar') { pn.close(); bookingForm({ edit: b }); }
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
-    else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
+    else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
+    // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
+    else if (k === 'ocultar') { if (b.oculta) delete b.oculta; else b.oculta = true; await db.put('bookings', b); toast(b.oculta ? 'Escondida da agenda (continua no histórico da cliente)' : 'Volta a aparecer na agenda'); pn.close(); }
     else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
     else if (k === 'repor') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }
     else if (k === 'apagar') {

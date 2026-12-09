@@ -127,7 +127,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function fim() {
     const ini = q('#f-hora').value, d = q('#f-data').value, dur = b.items.reduce((t, i) => t + (+i.dur || 0), 0) || 30, end = toMin(ini) + dur;
     q('[data-fim]').textContent = `${dLong(d)} · ${ini} às ${toHM(end)} (${durTxt(dur)})`;
-    const clash = M.dayBookings(d).filter(x => x.id !== b.id && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
+    const clash = M.dayBookings(d).filter(x => x.id !== b.id && !x.oculta && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
     const blk = M.dayBlocks(d).filter(k => toMin(k.inicio) < end && toMin(k.fim) > toMin(ini));
     const w = q('[data-warn]');
     const msgs = [];

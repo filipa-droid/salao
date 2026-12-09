@@ -44,20 +44,22 @@ function newMenu(d, hm) {
 }
 
 // ---------- Diária ----------
+let verOcultas = false; // «N faltas escondidas»: tocar mostra-as por momentos
 function renderDay(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours();
-  const list = M.dayBookings(d);
+  const todas = M.dayBookings(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
   const blocks = M.dayBlocks(d);
   const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
-    <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}</p></div>
+    <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
     <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
     <div class="ag-bar">${topBar('dia', d)}</div>
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span></div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
+  const bo = el.querySelector('[data-ocultas]'); if (bo) bo.onclick = () => { verOcultas = !verOcultas; renderDay(el, d); };
   const g = el.querySelector('[data-grid]');
   const PX = fitPx(el.querySelector('[data-scroll]'), 26, vIni, vFim, 22, 80);
   g.style.height = (fim - ini) * PX + 20 + 'px';
@@ -114,7 +116,7 @@ function renderWeek(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
   const t = todayIso();
-  const all = days.map(x => M.dayBookings(x));
+  const all = days.map(x => M.dayBookings(x).filter(b => !b.oculta)); // faltas escondidas não aparecem
   const n = all.reduce((s, a) => s + a.length, 0);
   const a = parse(days[0]), b = parse(days[6]);
   const tit = a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} ${MS[b.getMonth()]}` : `${dShort(days[0])} a ${dShort(days[6])}`;
