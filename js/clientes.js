@@ -392,16 +392,70 @@ function zappyCard(c, fid) {
   const fam = c.familia || [], nf = zh.filter(x => x.z.feito).length;
   const quem = z => { const f = z.famId && M.famMember(c, z.famId); return f ? f.nome.split(' ')[0] : c.nome.split(' ')[0]; };
   const sel = (z, i) => `<select class="zquem" data-zquem="${i}" aria-label="Para quem"><option value="">${h(c.nome.split(' ')[0])}</option>${fam.map(f => `<option value="${f.id}"${z.famId === f.id ? ' selected' : ''}>${h(f.nome.split(' ')[0])}</option>`).join('')}</select>`;
-  return `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3>${fid ? '' : `<button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button>`}</div>
+  const porPassar = zh.filter(x => !x.z.feito).length;
+  return `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3><span class="row-btns">${porPassar > 1 ? '<button class="btn sm" data-zsel>Selecionar</button>' : ''}${fid ? '' : `<button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button>`}</span></div>
     <p class="muted">${fid ? `Marcações da Zappy que passaste para ${h(quem({ famId: fid }))} na ficha de ${h(c.nome)}` : 'Marcações passadas e futuras da Zappy'}${nf ? ` · ${nf} de ${zh.length} já na app` : ''}. Toca em <b>+</b> para a passares para a app: as futuras vão para a agenda, as passadas para o histórico.${!fid && fam.length ? ' Se uma visita tem serviços de várias pessoas, toca em <b>Desdobrar</b> e escolhe para quem é cada um.' : ''}</p>
     <div class="zhist">${zh.map(({ z, i, fut }) => { const n = (z.itens || []).length;
-      return `<div class="zrow${z.feito ? ' done' : ''}${fut ? ' fut' : ''}"><span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span>
+      return `<div class="zrow${z.feito ? ' done' : ''}${fut ? ' fut' : ''}">${z.feito ? '' : `<label class="zchk"><input type="checkbox" data-zchk="${i}" aria-label="Selecionar ${h(z.data ? dShort(z.data) : '')}"></label>`}<span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span>
       <span class="hs">${h(z.servico || '—')}${z.notas ? `<small class="znota">${h(z.notas)}</small>` : ''}${fut ? '<small class="zfut">Futura</small>' : ''}
         ${!fid && fam.length && !z.feito ? `<span class="zpara">Para ${sel(z, i)}</span>` : z.famId && !fid ? `<small class="zpara-t">Para ${h(quem(z))}</small>` : ''}
         ${!z.feito && n > 1 ? `<button class="link zsplit" data-zsplit="${i}">Desdobrar em ${n}</button>` : ''}</span>
-      <span class="hv"><b>${zvalor(z)}</b><small>${h(z.estado || '')}</small></span>${z.feito ? `<span class="zok" title="Já está na app">${icon('check', 16)}</span>` : `<button class="icon-btn sm zadd" data-zadd="${i}" aria-label="Passar para a app">+</button>`}</div>`; }).join('')}</div></section>`;
+      <span class="hv"><b>${zvalor(z)}</b><small>${h(z.estado || '')}</small></span>${z.feito ? `<span class="zok" title="Já está na app">${icon('check', 16)}</span>` : `<button class="icon-btn sm zadd" data-zadd="${i}" aria-label="Passar para a app">+</button>`}</div>`; }).join('')}</div>
+    <div class="zbar" data-zbar hidden><button class="link" data-zall>Todas</button><span data-zn>0 selecionadas</span><button class="btn sm primary" data-zgo disabled>Passar para a app</button></div></section>`;
+}
+function zappyLote(c, idx) {
+  const hist = c.zappy.hist, rows = idx.map(i => ({ i, z: hist[i], fut: zFutura(hist[i]) })), nP = rows.filter(r => !r.fut).length, nF = rows.length - nP;
+  const fams = [...new Set(rows.map(r => r.z.famId && M.famMember(c, r.z.famId) ? r.z.famId : ''))], famId = fams.length === 1 ? fams[0] || null : null;
+  const pr = M.precosDe(c.id, famId), meus = M.services().filter(s => pr[s.id]);
+  const byCat = {}; M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
+  const opts = '<option value="">Escolher serviço…</option>' + (meus.length ? `<optgroup label="Preços personalizados">${meus.map(s => `<option value="${s.id}">${h((pr[s.id].nome || s.nome) + ' · ' + eur(pr[s.id].preco))}</option>`).join('')}</optgroup>` : '')
+    + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => `<option value="${s.id}|n">${h(s.nome)}</option>`).join('')}</optgroup>`).join('') + '<option value="_outro">Outro (escrever)…</option>';
+  const pn = sheet(sheetHead('Passar ' + rows.length + ' para a app') + `<div class="form">
+    <p class="muted">${[nP ? nP + (nP === 1 ? ' marcação passada vai' : ' marcações passadas vão') + ' para o histórico' : '', nF ? nF + (nF === 1 ? ' futura vai' : ' futuras vão') + ' para a agenda' : ''].filter(Boolean).join(' e ')}, cada uma no seu dia e hora, todas com este serviço e valor. A nota da Zappy de cada uma fica nas notas.</p>
+    <div class="fld"><label for="zl-s">Serviço</label><select id="zl-s">${opts}</select></div>
+    <div class="fld" data-zlnome hidden><label for="zl-n">Nome do serviço</label><input id="zl-n" placeholder="Nome do serviço"></div>
+    <div class="row2"><div class="fld"><label for="zl-v">Valor (€) de cada</label><input id="zl-v" inputmode="decimal" placeholder="0,00"></div>
+      <div class="fld"><label for="zl-d">Duração (min)</label><input id="zl-d" inputmode="numeric" value="30"></div></div>
+    ${nP ? `<div class="fld"><label for="zl-e">Estado das passadas</label><select id="zl-e"><option value="concluida">Concluída (pagou)</option><option value="receber">Concluída, por receber</option><option value="falta">Faltou</option><option value="cancelada">Desmarcada</option></select></div>
+    <div class="fld" data-zlpag><label for="zl-m">Pagamento</label><select id="zl-m">${M.METODOS.map(m => `<option>${m}</option>`).join('')}</select></div>` : ''}
+    <button class="btn primary big" data-zlok>Passar ${rows.length} para a app</button></div>`);
+  const q = x => pn.querySelector(x);
+  q('#zl-s').onchange = () => {
+    const v = q('#zl-s').value, [id, n] = v.split('|'), s = M.service(id);
+    q('[data-zlnome]').hidden = v !== '_outro';
+    if (s) { const p = n === 'n' ? M.priceFor(null, id) : M.priceFor(c.id, id, famId); q('#zl-v').value = money(p.preco); q('#zl-d').value = p.dur || s.dur || 30; }
+  };
+  const e = q('#zl-e'); if (e) e.onchange = () => { q('[data-zlpag]').hidden = e.value !== 'concluida'; };
+  q('[data-zlok]').onclick = async () => {
+    const v = q('#zl-s').value, [id, n] = v.split('|'), s = M.service(id);
+    const nome = v === '_outro' ? q('#zl-n').value.trim() : s ? ((n !== 'n' && pr[id] && pr[id].nome) || s.nome) : '';
+    if (!nome) { toast('Escolhe o serviço'); return; }
+    const preco = num(q('#zl-v').value), dur = Math.max(5, parseInt(q('#zl-d').value, 10) || 30), est = e ? e.value : 'concluida', met = q('#zl-m') ? q('#zl-m').value : '';
+    for (const r of rows) {
+      const z = r.z, nota = 'Zappy: ' + [z.servico, zvalor(z), z.estado].filter(x => x && !/por indicar/.test(x)).join(' · ') + (z.notas ? '\n' + z.notas : '');
+      const b = { data: z.data, inicio: z.hora || '10:00', clientId: c.id, famId: z.famId && M.famMember(c, z.famId) ? z.famId : null, items: [{ serviceId: s ? id : '', nome, dur, preco }], notas: nota };
+      if (r.fut) b.estado = 'marcada';
+      else {
+        b.estado = est === 'falta' || est === 'cancelada' ? est : 'marcada'; b.manual = true;
+        if (est === 'concluida') b.pago = { metodo: met, itens: [{ nome, preco }], desconto: 0, total: preco, em: b.data + 'T' + b.inicio + ':00', manual: true };
+      }
+      await db.put('bookings', b);
+    }
+    const cc = M.client(c.id); rows.forEach(r => { if (cc.zappy.hist[r.i]) cc.zappy.hist[r.i].feito = true; }); await db.put('clients', cc);
+    pn.close(); toast(rows.length + (rows.length === 1 ? ' marcação passada' : ' marcações passadas') + ' para a app');
+  };
 }
 function zappyLigar(el, c, fid) {
+  // Selecionar várias: escolhes as linhas, dizes o serviço e o valor uma vez, e passam todas para a app
+  const card = el.querySelector('.card.zappy'), bs = el.querySelector('[data-zsel]');
+  if (card && bs) {
+    const chks = () => [...card.querySelectorAll('[data-zchk]')], marc = () => chks().filter(x => x.checked);
+    const conta = () => { const n = marc().length; card.querySelector('[data-zn]').textContent = n + (n === 1 ? ' selecionada' : ' selecionadas'); card.querySelector('[data-zgo]').disabled = !n; card.querySelector('[data-zall]').textContent = n === chks().length ? 'Nenhuma' : 'Todas'; };
+    bs.onclick = () => { const on = card.classList.toggle('sel'); bs.textContent = on ? 'Cancelar' : 'Selecionar'; card.querySelector('[data-zbar]').hidden = !on; if (!on) chks().forEach(x => (x.checked = false)); conta(); };
+    card.addEventListener('change', e => { if (e.target.matches('[data-zchk]')) conta(); });
+    card.querySelector('[data-zall]').onclick = () => { const all = marc().length !== chks().length; chks().forEach(x => (x.checked = all)); conta(); };
+    card.querySelector('[data-zgo]').onclick = () => zappyLote(c, marc().map(x => +x.dataset.zchk));
+  }
   el.querySelectorAll('[data-zadd]').forEach(x => (x.onclick = () => {
     const i = +x.dataset.zadd, z = c.zappy.hist[i], fut = zFutura(z);
     const nota = 'Zappy: ' + [z.servico, zvalor(z), z.estado].filter(v => v && !/por indicar/.test(v)).join(' · ') + (z.notas ? '\n' + z.notas : '');
