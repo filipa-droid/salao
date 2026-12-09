@@ -76,7 +76,9 @@ function renderDay(el, d) {
     const st = b.pago ? 'paga' : b.estado;
     const c = M.client(b.clientId);
     // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
-    html += `<button class="bk ${st}${ht < 40 ? ' curta' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + ${col} * (100% - 56px) / ${cols});width:calc((100% - 56px) / ${cols} - 3px)">
+    // sobrepostas: ligeiramente umas por cima das outras, em degrau (como na Zappy)
+    const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
+    html += `<button class="bk ${st}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
       <b>${M.blDot(c)}${h(M.whoName(b))}</b><span>${b.inicio} · ${h(M.bServ(b))}</span>${ht > 50 && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
   });
   if (d === todayIso()) {
@@ -148,9 +150,12 @@ function renderWeek(el, d) {
     M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
       const st = b.pago ? 'paga' : b.estado;
+      const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
       const hw = Math.max(14, M.bDur(b) / 60 * PXW - 1);
-      // na semana, se não cabem duas linhas fica só o nome
-      html += `<button class="bk sm ${st}${hw < 26 ? ' curta' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ')[0])}</b><span>${b.inicio} · ${h(M.bServ(b))}</span></button>`;
+      // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;
+      // se não cabem duas linhas fica só o nome. Sobrepostas: em degrau (a de cima a começar mais à direita), não divididas ao meio,
+      // para cada uma ter mais largura e a primeira ficar com o nome inteiro à vista
+      html += `<button class="bk sm ${st}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });

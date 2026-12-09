@@ -42,6 +42,7 @@ function route() {
   const keep = cur === location.hash ? el.scrollTop : 0;
   const sc = el.querySelector('[data-scroll]'), keepIn = cur === location.hash && sc ? sc.scrollTop : null;
   cur = location.hash;
+  menu.aplicarCores();
   ROUTES[name](el, parts.slice(1));
   enhanceDates(el); autoGrow(el);
   el.scrollTop = keep;

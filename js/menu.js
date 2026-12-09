@@ -175,6 +175,40 @@ async function restaurarNas() {
 }
 
 // ---------- Definições ----------
+// ---------- Cores da agenda ----------
+// Cada estado tem a cor da risca (à esquerda do bloco) e a cor de fundo. Guardadas em settings.cores; vazio = originais.
+export const CORES = [
+  { k: 'm', nome: 'Marcação', cls: '', risca: '#A596C9', fundo: '#F8EDE7' },
+  { k: 'p', nome: 'Paga', cls: 'paga', risca: '#DE8AA5', fundo: '#FCE8EF' },
+  { k: 'pre', nome: 'Pré-marcação', cls: 'pre', risca: '#6F86A6', fundo: '#E6ECF3' },
+  { k: 'f', nome: 'Falta', cls: 'falta', risca: '#BE3A32', fundo: '#F7E3E1' },
+];
+export function aplicarCores(cores) {
+  const st = document.documentElement.style, cs = cores || db.settings().cores || {};
+  CORES.forEach(x => { const v = cs[x.k] || {}; st.setProperty('--ag-' + x.k, v.risca || x.risca); st.setProperty('--ag-' + x.k + '-bg', v.fundo || x.fundo); });
+}
+function coresCard() {
+  const cs = db.settings().cores || {};
+  return `<section class="card form" data-cores><h3>Cores da agenda</h3>
+    <p class="muted">Toca no quadrado para escolher a cor. A risca é a barra à esquerda de cada marcação.</p>
+    ${CORES.map(x => { const v = cs[x.k] || {}; return `<div class="cor-row" data-k="${x.k}">
+      <div class="cor-amostra ${x.cls}" style="background:var(--ag-${x.k}-bg);border-left-color:var(--ag-${x.k})"><b>${x.nome}</b><small>10:00 · corte</small></div>
+      <label class="cor-pk"><span class="cor-sw" style="background:${v.risca || x.risca}"></span><input type="color" data-t="risca" value="${v.risca || x.risca}" aria-label="Risca de ${x.nome}">Risca</label>
+      <label class="cor-pk"><span class="cor-sw" style="background:${v.fundo || x.fundo}"></span><input type="color" data-t="fundo" value="${v.fundo || x.fundo}" aria-label="Fundo de ${x.nome}">Fundo</label></div>`; }).join('')}
+    <div class="row-btns"><button class="btn primary" data-csave>Guardar cores</button><button class="btn ghost" data-creset>Repor cores originais</button></div></section>`;
+}
+function coresLigar(el) {
+  const box = el.querySelector('[data-cores]');
+  const ler = () => { const o = {}; box.querySelectorAll('[data-k]').forEach(r => { o[r.dataset.k] = { risca: r.querySelector('[data-t=risca]').value.toUpperCase(), fundo: r.querySelector('[data-t=fundo]').value.toUpperCase() }; }); return o; };
+  const pintar = () => box.querySelectorAll('input[type=color]').forEach(i => { i.previousElementSibling.style.background = i.value; });
+  box.addEventListener('input', () => { pintar(); aplicarCores(ler()); }); // vês logo como fica
+  box.querySelector('[data-csave]').onclick = async () => { await db.saveSettings({ cores: ler() }); toast('Cores guardadas'); };
+  box.querySelector('[data-creset]').onclick = async () => {
+    CORES.forEach(x => { const r = box.querySelector(`[data-k="${x.k}"]`); r.querySelector('[data-t=risca]').value = x.risca; r.querySelector('[data-t=fundo]').value = x.fundo; });
+    pintar(); await db.saveSettings({ cores: null }); aplicarCores({}); toast('Cores originais repostas');
+  };
+}
+
 export function renderDefinicoes(el) {
   const s = db.settings();
   const hopts = (sel, a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(x => `<option value="${x}"${x === sel ? ' selected' : ''}>${String(x % 24).padStart(2, '0')}:00</option>`).join('');
@@ -188,6 +222,7 @@ export function renderDefinicoes(el) {
       <div class="fld" data-difld><label for="d-di">O mês começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
       <p class="hint" data-mex></p>
       <button class="btn primary" data-save>Guardar</button></section>
+    ${coresCard()}
     <section class="card"><h3>Cópia de segurança</h3>
       <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
       <div class="row-btns"><button class="btn primary" data-exp>${icon('download', 18)} Exportar cópia</button><label class="btn">${icon('upload', 18)} Importar cópia<input type="file" accept=".json,application/json" data-imp hidden></label></div>
@@ -199,6 +234,7 @@ export function renderDefinicoes(el) {
     <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
   const q = x => el.querySelector(x);
   q('[data-back]').onclick = back;
+  coresLigar(el);
   const mex = () => {
     const dom = q('#d-rm').value === 'domingo', d = +q('#d-di').value;
     q('[data-difld]').hidden = dom;
