@@ -58,7 +58,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       q('[data-clibox]').innerHTML = `<input id="f-cli" autocomplete="off" placeholder="Nome, telemóvel ou nº" ${edit ? '' : 'autofocus'}><div class="sugs" data-sugs></div>`;
       const inp = q('#f-cli');
       const show = () => {
-        const v = inp.value.trim(), list = v ? M.searchClients(v).slice(0, 6) : [];
+        const v = inp.value.trim(), list = v ? M.searchClients(v).slice(0, 40) : [];
         const hit = v ? M.byNum(v) : null;
         q('[data-sugs]').innerHTML = (hit && hit.f ? `<button data-cid="${hit.c.id}" data-fid="${hit.f.id}"><b>${h(hit.f.nome)} <i class="cnum">nº ${hit.f.num}</i></b><small>família de ${h(hit.c.nome)}</small></button>` : '')
           + list.map(c => `<button data-cid="${c.id}"><b>${M.blDot(c)}${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}</b><small>${h(c.tel || '')}</small></button>`).join('')

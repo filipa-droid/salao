@@ -190,7 +190,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--lav-b);background:#ff
 .chosen{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--lav-b);border-radius:12px;padding:8px 12px}
 .chosen span{display:flex;flex-direction:column}
 .chosen small{color:var(--muted);font-size:11px}
-.sugs{display:flex;flex-direction:column;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.sugs{display:flex;flex-direction:column;background:var(--card);border-radius:12px;overflow-y:auto;max-height:min(320px,45vh);border:1px solid var(--line)}
+.sugs button{flex-shrink:0}
 .sugs:empty{display:none}
 .sugs button{border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:9px 12px;display:flex;flex-direction:column}
 .sugs button:first-child{border-top:0}

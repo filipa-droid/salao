@@ -29,12 +29,30 @@ export function byNum(q) {
   for (const c of clients()) { if (+c.num === k) return { c, f: null }; const f = (c.familia || []).find(x => +x.num === k); if (f) return { c, f }; }
   return null;
 }
+// Procura por nome sem ligar a acentos, maiúsculas ou ordem das palavras: «ines» acha «Inês», «silva ana» acha «Ana Maria Silva».
+// Aparece quem tem esse nome em qualquer posição (1.º, 2.º, apelido…), também nos familiares.
+// Ordem: primeiro quem tem o nome em 1.º lugar, depois noutra posição, depois quem só o tem a meio de uma palavra (ana → Mariana).
+const palavras = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+function nivel(nome, qs) {
+  const ws = palavras(nome); if (!ws.length) return -1;
+  const j = ws.join(' ');
+  if (!qs.every(t => j.includes(t))) return -1;
+  if (!qs.every(t => ws.some(w => w.startsWith(t)))) return 2;
+  return ws[0].startsWith(qs[0]) ? 0 : 1;
+}
 export function searchClients(q) {
-  const n = norm(q).trim(), d = n.replace(/\D/g, '');
-  if (!n) return clients();
+  const qs = palavras(q), d = String(q || '').replace(/\D/g, '');
+  if (!qs.length) return clients();
   const hit = byNum(q);
-  const list = clients().filter(c => (!hit || c !== hit.c) && (norm(c.nome).includes(n) || (d.length >= 3 && String(c.tel || '').replace(/\D/g, '').includes(d))
-    || (c.familia || []).some(f => norm(f.nome).includes(n))));
+  const res = [];
+  clients().forEach(c => {
+    if (hit && c === hit.c) return;
+    let n = nivel(c.nome, qs);
+    (c.familia || []).forEach(f => { const k = nivel(f.nome, qs); if (k >= 0 && (n < 0 || k + 1 < n)) n = k + 1; });
+    if (n < 0 && d.length >= 3 && String(c.tel || '').replace(/\D/g, '').includes(d)) n = 0;
+    if (n >= 0) res.push([n, c]);
+  });
+  const list = res.sort((a, b) => a[0] - b[0]).map(x => x[1]); // sort estável: dentro do mesmo nível fica a ordem alfabética
   return hit ? [hit.c].concat(list) : list;
 }
 export const numTxt = x => (x && x.num ? 'nº ' + x.num : '');
