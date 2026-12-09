@@ -37,7 +37,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       <div class="fld"><label for="f-hora">Hora</label><select id="f-hora">${timeOpts(b.inicio || '10:00')}</select></div></div>
     <p class="hint" data-fim></p>
     ${passada ? `<div class="fld"><label for="f-est">Estado</label><select id="f-est"><option value="concluida">Concluída (pagou)</option><option value="receber">Concluída, por receber</option><option value="falta">Faltou</option><option value="cancelada">Desmarcada</option></select></div>
-    <div data-pagbox><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" placeholder="Total dos serviços"></div>
+    <div data-pagbox><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" placeholder="0,00"></div>
       <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${M.METODOS.map(m => `<option>${m}</option>`).join('')}</select></div></div>
       <div class="fld"><label for="f-pdat">Data de pagamento</label><input type="date" id="f-pdat" data-ph="No dia da marcação"></div></div>`
     : `<label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>`}
@@ -87,15 +87,15 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; const mudou = b.clientId !== x.dataset.famcid; b.clientId = x.dataset.famcid; b.famId = x.dataset.famid || null; if (mudou) cliBox(); famBox(); refreshItems(); };
   }
   // --- serviços ---
-  // Ao escolher o serviço: se a cliente tem preço próprio entra esse; senão, se o serviço tem PVP,
-  // o valor fica vazio com o PVP em sombreado como sugestão; senão entra o valor normal.
+  // Ao escolher o serviço entra logo o valor: o preço próprio da cliente, senão o valor standard do serviço.
+  // Só fica vazio (com o PVP em sombreado) se o serviço não tem valor standard mas tem PVP.
   const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
   function aplicar(it) {
     const proprio = !it.normal && M.precosDe(b.clientId, b.famId)[it.serviceId];
     Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId));
     // nome: o que lhe deste no preço personalizado, senão o do serviço
     const sv = M.service(it.serviceId); if (sv && !it.outro) it.nome = (proprio && proprio.nome) || sv.nome;
-    it.semValor = !proprio && !!pvpOf(it);
+    it.semValor = !proprio && !(+it.preco) && !!pvpOf(it);
     if (it.semValor) it.preco = 0;
   }
   function itemsBox() {
@@ -134,10 +134,16 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     if (clash.length) msgs.push('Já tens a esta hora: ' + clash.map(x => M.whoName(x) + ' (' + x.inicio + ')').join(', ') + '.');
     if (blk.length) msgs.push('Esta hora está bloqueada: ' + blk.map(k => k.motivo || 'bloqueio').join(', ') + '.');
     w.hidden = passada || !msgs.length; w.textContent = msgs.join(' ');
-    const pv = q('#f-pval'); if (pv) pv.placeholder = money(b.items.reduce((t, i) => t + (+i.preco || 0), 0));
+    // «Valor pago» acompanha a soma dos valores dos serviços, até o mudares à mão
+    const pv = q('#f-pval'); if (pv && !pv.dataset.mao) pv.value = money(b.items.reduce((t, i) => t + (+i.preco || 0), 0));
   }
   q('#f-hora').onchange = fim; q('#f-data').onchange = fim;
-  q('[data-items]').addEventListener('input', () => setTimeout(fim, 0));
+  q('[data-items]').addEventListener('input', e => {
+    const row = e.target.closest('[data-i]');
+    if (row && e.target.dataset.k === 'preco') { const it = b.items[+row.dataset.i]; it.preco = num(e.target.value); it.semValor = !e.target.value.trim(); }
+    setTimeout(fim, 0);
+  });
+  const pvi = q('#f-pval'); if (pvi) pvi.oninput = () => { if (pvi.value.trim()) pvi.dataset.mao = 1; else delete pvi.dataset.mao; };
   const est = q('#f-est'); if (est) est.onchange = () => { q('[data-pagbox]').hidden = est.value !== 'concluida'; };
   // «Até»: 3 meses para repetições curtas, 1 ano a partir das 5 semanas (se ainda não mudaste a data à mão)
   const ateDef = v => addIso(q('#f-data').value || b.data, +v >= 35 ? 365 : 91);
