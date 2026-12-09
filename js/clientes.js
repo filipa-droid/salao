@@ -28,6 +28,7 @@ export function renderList(el) {
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <button class="btn sm cl-zobs" data-zobs hidden></button>
     <button class="btn sm cl-zobs" data-zhall hidden></button>
+    <button class="btn sm cl-zobs" data-provall hidden></button>
     <div class="list" data-list></div>`;
   // Provisórias: passar de uma vez as observações da Zappy para as observações da app
   el.querySelector('[data-zobs]').onclick = async () => {
@@ -50,6 +51,13 @@ export function renderList(el) {
     try { const r = await ZH.passarTudo(); toast(r.marcacoes + ' marcações passadas para a app, em ' + r.fichas + ' fichas'); }
     catch (err) { console.error(err); toast('Erro a passar: ' + err.message); bt.disabled = false; }
   };
+  // Provisórias: passar todas para definitivas de uma vez
+  el.querySelector('[data-provall]').onclick = async () => {
+    const L = M.clients().filter(c => c.provisoria);
+    if (!L.length || !(await confirmBox(`Passar ${L.length} ${L.length === 1 ? 'ficha provisória' : 'fichas provisórias'} para a lista normal de clientes?`, 'Passar todas'))) return;
+    for (const c of L) { c.provisoria = false; await db.put('clients', c); }
+    toast(L.length + (L.length === 1 ? ' ficha passou' : ' fichas passaram') + ' para a lista de clientes'); vista = 'ativas'; go('clientes', true);
+  };
   const draw = () => {
     const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
     // as fichas provisórias (vindas da Zappy) ficam à parte até carregares em «Guardar ficha»
@@ -71,6 +79,7 @@ export function renderList(el) {
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
     const nZ = M.clients().filter(c => prov.has(c.id) && c.zappy && (c.zappy.obs || '').trim()).length, bz = el.querySelector('[data-zobs]');
+    const bpa = el.querySelector('[data-provall]'); bpa.hidden = lastQ || vista !== 'prov' || !prov.size; bpa.textContent = `Passar todas para definitivas (${prov.size} fichas)`;
     const nH = ZH.pendentes().length, bh = el.querySelector('[data-zhall]');
     bh.hidden = lastQ || vista !== 'prov' || !nH; if (!bh.disabled) bh.textContent = `Passar todo o histórico da Zappy para a app (${nH} marcações)`;
     bz.hidden = lastQ || vista !== 'prov' || !nZ; bz.textContent = `Passar observações da Zappy para a app (${nZ} ${nZ === 1 ? 'ficha' : 'fichas'})`;

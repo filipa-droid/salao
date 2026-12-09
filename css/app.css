@@ -507,3 +507,6 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .cx-rel .li small{display:block;color:var(--muted);font-size:12px;font-weight:400}
 .cx-rel .cx-met{font-size:12.5px;color:var(--muted);padding-top:2px;padding-bottom:2px}
 @media (prefers-color-scheme:dark){.btn.cx-btn.on{background:#1f3a27;border-color:#3d7a4f;color:#9fd8ad}.cx-ok{color:#9fd8ad}}
+.bk.zap{background:#DDF1FC;border-left-color:#7CC6EC}
+.lg.zap::before{background:#DDF1FC;border-color:#7CC6EC}
+@media (prefers-color-scheme:dark){.bk.zap{background:#17384a;border-left-color:#7CC6EC}.lg.zap::before{background:#17384a}}

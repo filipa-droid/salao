@@ -65,6 +65,8 @@ export function services() {
     || (a.ordem ?? 1e6) - (b.ordem ?? 1e6) || a.nome.localeCompare(b.nome, 'pt'));
 }
 export const service = id => db.get('services', id);
+// marcação com algum serviço da lista escondida «Serviços Zappy» (fica azul bebé na agenda até a mudares)
+export const bZappy = b => (b.items || []).some(i => { const s = i.serviceId && service(i.serviceId); return !!(s && s.zappy); });
 // Preços personalizados de quem vem: do familiar (se a marcação é para ele) ou da própria cliente
 export function precosDe(clientId, famId) {
   const c = client(clientId); if (!c) return {};

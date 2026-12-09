@@ -60,7 +60,7 @@ function renderDay(el, d) {
     <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>
-    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span></div>
+    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const bo = el.querySelector('[data-ocultas]'); if (bo) bo.onclick = () => { verOcultas = !verOcultas; renderDay(el, d); };
@@ -84,7 +84,7 @@ function renderDay(el, d) {
     // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
     // sobrepostas: ligeiramente umas por cima das outras, em degrau (como na Zappy)
     const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
-    html += `<button class="bk ${st}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
+    html += `<button class="bk ${st}${st !== 'falta' && M.bZappy(b) ? ' zap' : ''}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
       <b>${M.blDot(c)}${h(M.whoName(b))}</b><span>${b.inicio} · ${h(M.bServ(b))}</span>${ht > 50 && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
   });
   if (d === todayIso()) {
@@ -161,7 +161,7 @@ function renderWeek(el, d) {
       // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;
       // se não cabem duas linhas fica só o nome. Sobrepostas: em degrau (a de cima a começar mais à direita), não divididas ao meio,
       // para cada uma ter mais largura e a primeira ficar com o nome inteiro à vista
-      html += `<button class="bk sm ${st}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
+      html += `<button class="bk sm ${st}${st !== 'falta' && M.bZappy(b) ? ' zap' : ''}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });
