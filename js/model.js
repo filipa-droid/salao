@@ -74,8 +74,18 @@ export function precosDe(clientId, famId) {
   return c.precos || {};
 }
 // Preço e duração (personalizados na ficha da cliente ou do familiar, ou os do serviço)
-export function priceFor(clientId, serviceId, famId) {
-  const s = service(serviceId), p = precosDe(clientId, famId)[serviceId];
+// Um serviço pode ter vários preços personalizados: o 1º fica com a chave = id do serviço, os outros «id~xxxx».
+export const pkSid = k => String(k || '').split('~')[0];
+// lista dos preços personalizados [{k, s, p}], pela ordem dos serviços
+export function precosItens(pr) {
+  const ord = {}; services().forEach((s, i) => (ord[s.id] = i));
+  return Object.keys(pr || {}).map(k => ({ k, s: service(pkSid(k)), p: pr[k] })).filter(x => x.s && !x.s.zappy)
+    .sort((a, b) => (ord[a.s.id] ?? 1e6) - (ord[b.s.id] ?? 1e6) || (a.k.length - b.k.length) || String(a.p.nome || '').localeCompare(String(b.p.nome || ''), 'pt'));
+}
+// chave nova para mais um preço do mesmo serviço (não apaga o anterior)
+export const novaPk = (pr, sid) => !(pr || {})[sid] ? sid : sid + '~' + Math.random().toString(36).slice(2, 8);
+export function priceFor(clientId, serviceId, famId, pk) {
+  const s = service(serviceId), p = precosDe(clientId, famId)[pk || serviceId];
   return { preco: p && p.preco != null ? p.preco : (s ? s.preco : 0), dur: p && p.dur ? p.dur : (s ? s.dur : 30) };
 }
 

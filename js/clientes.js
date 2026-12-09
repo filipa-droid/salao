@@ -179,7 +179,7 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
     if ((rep.nome || rep.tel) && !(await avisoRepetida(rep, q('#n-nome'), q('#n-tel')))) return;
     const f = q('#n-for').value.trim();
     const c = { num: cn, nome: n, tel: q('#n-tel').value.trim(), disp: q('#n-disp').value.trim(), obs: q('#n-obs').value.trim(), formula: f, formulas: f ? [{ data: todayIso(), txt: f }] : [], familia: fam, precos: {}, criada: todayIso() };
-    pn.querySelectorAll('[data-prrow]').forEach(r => { c.precos[r.querySelector('[data-ps]').value] = { preco: num(r.querySelector('[data-pv]').value), dur: parseInt(r.querySelector('[data-pd]').value, 10) || 0 }; });
+    pn.querySelectorAll('[data-prrow]').forEach(r => { c.precos[M.novaPk(c.precos, r.querySelector('[data-ps]').value)] = { preco: num(r.querySelector('[data-pv]').value), dur: parseInt(r.querySelector('[data-pd]').value, 10) || 0 }; });
     const saved = await db.put('clients', c);
     toast('Cliente criada: ' + saved.nome); pn.close();
     if (onSave) onSave(saved); else go('cliente/' + saved.id);
@@ -227,7 +227,7 @@ export function renderFicha(el, [id, fid]) {
   // no histórico da cliente principal entram também as marcações das fichas completas do agregado
   const hist = membros.length ? proprias.concat(...membros.map(x => M.clientBookings(x.id))).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio)) : proprias;
   const gasto = proprias.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
-  const precos = Object.keys(c.precos || {}).filter(k => M.service(k));
+  const precos = M.precosItens(c.precos);
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
     <header class="scr-hd"><div class="ttl"><h1>${M.blDot(c)}${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
@@ -331,7 +331,7 @@ function famForm(c, f) {
 
 // Lista de preços personalizados (cliente ou familiar): nome próprio se lhe deste um
 function precosLista(pr) {
-  return Object.keys(pr || {}).filter(k => M.service(k)).map(k => { const s = M.service(k), p = pr[k], nm = p.nome && p.nome !== s.nome;
+  return M.precosItens(pr).map(({ k, s, p }) => { const nm = p.nome && p.nome !== s.nome;
     return `<button class="li btnli" data-pr="${k}"><span>${h(nm ? p.nome : s.nome)}<small>${nm ? h(s.nome) + ' · ' : ''}${durTxt(p.dur || s.dur)} · normal ${eur(s.preco)}</small></span><span><b>${eur(p.preco)}</b> ›</span></button>`; }).join('');
 }
 
@@ -340,12 +340,13 @@ function priceForm(c, sid, fid) {
   const opts = M.services();
   if (!opts.length) { toast('Primeiro cria os serviços no Menu › Serviços'); return; }
   const dono = fid ? M.famMember(c, fid) : c; if (!dono) return;
-  const cur = sid ? (dono.precos || {})[sid] : null, s0 = M.service(sid || opts[0].id);
+  const pk = sid; sid = M.pkSid(pk); // pk: qual dos preços deste serviço se está a editar
+  const cur = pk ? (dono.precos || {})[pk] : null, s0 = M.service(sid || opts[0].id);
   const pn = sheet(sheetHead('Preço de ' + dono.nome.split(' ')[0]) + `<div class="form">
     <div class="fld"><label for="p-s">Serviço</label><select id="p-s" ${sid ? 'disabled' : ''}>${opts.map(s => `<option value="${s.id}"${s.id === s0.id ? ' selected' : ''}>${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</select></div>
     <div class="fld"><label for="p-n">Nome nas marcações</label><input id="p-n" value="${h(cur && cur.nome ? cur.nome : s0.nome)}" placeholder="${h(s0.nome)}" autocomplete="off"><p class="hint">Podes mudar o nome só para ${h(dono.nome.split(' ')[0])}. Ex.: «Madeixas cabelo comprido».</p></div>
     <div class="row2"><div class="fld"><label for="p-v">Valor (€)</label><input id="p-v" inputmode="decimal" value="${money(cur ? cur.preco : s0.preco)}"></div><div class="fld"><label for="p-d">Duração (min)</label><input id="p-d" inputmode="numeric" value="${cur && cur.dur ? cur.dur : s0.dur}"></div></div>
-    <button class="btn primary big" data-save>Guardar</button>${sid ? '<button class="btn danger-ghost" data-del>Voltar ao preço normal</button>' : ''}</div>`);
+    <button class="btn primary big" data-save>Guardar</button>${sid ? '<button class="btn danger-ghost" data-del>Apagar este preço</button>' : ''}</div>`);
   const q = x => pn.querySelector(x);
   let antes = s0.nome;
   q('#p-s').onchange = () => { const s = M.service(q('#p-s').value), n = q('#p-n'); q('#p-v').value = money(s.preco); q('#p-d').value = s.dur; if (!n.value.trim() || n.value.trim() === antes) n.value = s.nome; n.placeholder = s.nome; antes = s.nome; };
@@ -353,11 +354,11 @@ function priceForm(c, sid, fid) {
     const sv = M.service(q('#p-s').value), nm = q('#p-n').value.trim().replace(/\s+/g, ' ');
     const p = { preco: num(q('#p-v').value), dur: parseInt(q('#p-d').value, 10) || 0 };
     if (nm && nm !== sv.nome) p.nome = nm;
-    dono.precos = dono.precos || {}; dono.precos[sv.id] = p;
+    dono.precos = dono.precos || {}; dono.precos[pk || M.novaPk(dono.precos, sv.id)] = p;
     await db.put('clients', c); toast('Preço guardado'); pn.close();
   };
   const d = q('[data-del]');
-  if (d) d.onclick = async () => { delete dono.precos[sid]; await db.put('clients', c); toast('Preço normal'); pn.close(); };
+  if (d) d.onclick = async () => { delete dono.precos[pk]; await db.put('clients', c); toast('Preço normal'); pn.close(); };
 }
 
 // ---------- Ficha de um familiar: dados, preços dele e só as marcações dele ----------
@@ -366,7 +367,7 @@ function renderFam(el, c, fid) {
   if (!f) { go('cliente/' + c.id, true); return; }
   const hist = M.clientBookings(c.id).filter(b => b.famId === fid), nx = hist.filter(b => b.estado !== 'cancelada' && b.estado !== 'falta' && !b.pago && b.data >= todayIso()).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio))[0];
   const gasto = hist.reduce((t, b) => t + M.paidValue(b), 0), vis = hist.filter(b => b.pago).length;
-  const key = c.id + '/' + fid, temPr = Object.keys(f.precos || {}).some(k => M.service(k));
+  const key = c.id + '/' + fid, temPr = M.precosItens(f.precos).length > 0;
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
     <header class="scr-hd"><div class="ttl"><h1>${h(f.nome)}</h1><p class="sub">${f.num ? 'Nº ' + f.num + ' · ' : ''}${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar a ${h(c.nome)}">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
@@ -482,9 +483,9 @@ function zappyCard(c, fid) {
 function zappyLote(c, idx) {
   const hist = c.zappy.hist, rows = idx.map(i => ({ i, z: hist[i], fut: zFutura(hist[i]) })), nP = rows.filter(r => !r.fut).length, nF = rows.length - nP;
   const fams = [...new Set(rows.map(r => r.z.famId && M.famMember(c, r.z.famId) ? r.z.famId : ''))], famId = fams.length === 1 ? fams[0] || null : null;
-  const pr = M.precosDe(c.id, famId), meus = M.services().filter(s => pr[s.id]);
+  const pr = M.precosDe(c.id, famId), meus = M.precosItens(pr);
   const byCat = {}; M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  const opts = '<option value="">Escolher serviço…</option>' + (meus.length ? `<optgroup label="Preços personalizados">${meus.map(s => `<option value="${s.id}">${h((pr[s.id].nome || s.nome) + ' · ' + eur(pr[s.id].preco))}</option>`).join('')}</optgroup>` : '')
+  const opts = '<option value="">Escolher serviço…</option>' + (meus.length ? `<optgroup label="Preços personalizados">${meus.map(({ k, s, p }) => `<option value="${k}">${h((p.nome || s.nome) + ' · ' + eur(p.preco))}</option>`).join('')}</optgroup>` : '')
     + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => `<option value="${s.id}|n">${h(s.nome)}</option>`).join('')}</optgroup>`).join('') + '<option value="_outro">Outro (escrever)…</option>';
   const pn = sheet(sheetHead('Passar ' + rows.length + ' para a app') + `<div class="form">
     <p class="muted">${[nP ? nP + (nP === 1 ? ' marcação passada vai' : ' marcações passadas vão') + ' para o histórico' : '', nF ? nF + (nF === 1 ? ' futura vai' : ' futuras vão') + ' para a agenda' : ''].filter(Boolean).join(' e ')}, cada uma no seu dia e hora, todas com este serviço e valor. A nota da Zappy de cada uma fica nas notas.</p>
@@ -497,14 +498,14 @@ function zappyLote(c, idx) {
     <button class="btn primary big" data-zlok>Passar ${rows.length} para a app</button></div>`);
   const q = x => pn.querySelector(x);
   q('#zl-s').onchange = () => {
-    const v = q('#zl-s').value, [id, n] = v.split('|'), s = M.service(id);
+    const v = q('#zl-s').value, [k, n] = v.split('|'), id = M.pkSid(k), s = M.service(id);
     q('[data-zlnome]').hidden = v !== '_outro';
-    if (s) { const p = n === 'n' ? M.priceFor(null, id) : M.priceFor(c.id, id, famId); q('#zl-v').value = money(p.preco); q('#zl-d').value = p.dur || s.dur || 30; }
+    if (s) { const p = n === 'n' ? M.priceFor(null, id) : M.priceFor(c.id, id, famId, k); q('#zl-v').value = money(p.preco); q('#zl-d').value = p.dur || s.dur || 30; }
   };
   const e = q('#zl-e'); if (e) e.onchange = () => { q('[data-zlpag]').hidden = e.value !== 'concluida'; };
   q('[data-zlok]').onclick = async () => {
-    const v = q('#zl-s').value, [id, n] = v.split('|'), s = M.service(id);
-    const nome = v === '_outro' ? q('#zl-n').value.trim() : s ? ((n !== 'n' && pr[id] && pr[id].nome) || s.nome) : '';
+    const v = q('#zl-s').value, [k, n] = v.split('|'), id = M.pkSid(k), s = M.service(id);
+    const nome = v === '_outro' ? q('#zl-n').value.trim() : s ? ((n !== 'n' && pr[k] && pr[k].nome) || s.nome) : '';
     if (!nome) { toast('Escolhe o serviço'); return; }
     const preco = num(q('#zl-v').value), dur = Math.max(5, parseInt(q('#zl-d').value, 10) || 30), est = e ? e.value : 'concluida', met = q('#zl-m') ? q('#zl-m').value : '';
     for (const r of rows) {

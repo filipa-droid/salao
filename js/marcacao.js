@@ -13,11 +13,11 @@ function timeOpts(sel, incEnd) {
 // Lista de serviços: primeiro os preços personalizados da cliente (se tiver), depois a tabela normal
 function servOpts(sel, clientId, famId) {
   const c = clientId && M.client(clientId), pr = M.precosDe(clientId, famId), quem = famId ? M.famMember(c, famId) : c;
-  const meus = M.services().filter(s => pr[s.id]);
+  const meus = M.precosItens(pr);
   let marcado = false;
   // na tabela normal, um serviço que ela tem com preço próprio leva «|n»: escolhido daí entra o preço normal
   const op = (s, txt, normal) => { const v = s.id + (normal && pr[s.id] ? '|n' : ''), on = !marcado && v === sel; if (on) marcado = true; return `<option value="${v}"${on ? ' selected' : ''}>${h(txt)}</option>`; };
-  const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(s => op(s, (pr[s.id].nome || s.nome) + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
+  const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(({ k, s, p }) => { const on = !marcado && k === sel; if (on) marcado = true; return `<option value="${k}"${on ? ' selected' : ''}>${h((p.nome || s.nome) + ' · ' + eur(p.preco))}</option>`; }).join('')}</optgroup>` : '';
   const byCat = {};
   M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
   const zs = sel && !marcado && M.service(sel); // serviço da Zappy (escondido) de uma marcação importada
@@ -99,8 +99,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   // Só fica vazio (com o PVP em sombreado) se o serviço não tem valor standard mas tem PVP.
   const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
   function aplicar(it) {
-    const proprio = !it.normal && M.precosDe(b.clientId, b.famId)[it.serviceId];
-    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId));
+    const pr = M.precosDe(b.clientId, b.famId); if (it.pk && !pr[it.pk]) delete it.pk; // outra pessoa: o preço extra dela não existe
+    const proprio = !it.normal && pr[it.pk || it.serviceId];
+    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId, it.pk));
     // nome: o que lhe deste no preço personalizado, senão o do serviço
     const sv = M.service(it.serviceId); if (sv && !it.outro) it.nome = (proprio && proprio.nome) || sv.nome;
     it.semValor = !proprio && !(+it.preco) && !!pvpOf(it);
@@ -108,7 +109,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   }
   function itemsBox() {
     q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
-      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.serviceId + (it.normal ? '|n' : ''), b.clientId, b.famId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
+      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.pk || (it.serviceId + (it.normal ? '|n' : '')), b.clientId, b.famId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
       ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
       <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
     fim();
@@ -122,7 +123,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     const it = b.items[+row.dataset.i], k = e.target.dataset.k;
     if (k === 'serviceId') {
       if (e.target.value === '_outro') { it.serviceId = ''; it.outro = true; it.nome = ''; }
-      else { const [id, n] = e.target.value.split('|'), s = M.service(id); it.serviceId = id; it.normal = n === 'n'; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
+      else { const [k, n] = e.target.value.split('|'), id = M.pkSid(k), s = M.service(id); it.serviceId = id; it.normal = n === 'n'; if (k !== id) it.pk = k; else delete it.pk; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
       itemsBox();
       if (it.outro) { const f = q(`[data-i="${row.dataset.i}"] [data-k=nome]`); if (f) f.focus(); }
     } else if (k === 'nome') it.nome = e.target.value.trim();
