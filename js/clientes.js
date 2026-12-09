@@ -213,15 +213,19 @@ export function renderFicha(el, [id, fid]) {
     await db.put('clients', c); toast(k === 'obs' ? 'Dados da Zappy apagados' : 'Histórico da Zappy apagado');
   }));
   const fo = q('[data-for]'), fs = q('[data-savefor]');
-  fo.oninput = () => { fs.hidden = fo.value.trim() === (c.formula || ''); };
+  // Os botões Guardar estão sempre à vista (no iPhone o texto colado ou ditado às vezes não avisava e o botão não aparecia).
+  // E ao sair da caixa, o que escreveste fica guardado sozinho.
   const ob = q('[data-obs]'), os = q('[data-saveobs]');
-  ob.oninput = () => { os.hidden = ob.value.trim() === (c.obs || ''); };
-  os.onclick = async () => { c.obs = ob.value.trim(); await db.put('clients', c); toast('Observações guardadas'); };
-  fs.onclick = async () => {
-    const t = fo.value.trim(); c.formula = t;
+  fs.hidden = false; os.hidden = false;
+  const gObs = async () => { const t = ob.value.trim(); if (t === (c.obs || '')) return false; c.obs = t; await db.put('clients', c); toast('Observações guardadas'); return true; };
+  const gFor = async () => {
+    const t = fo.value.trim(); if (t === (c.formula || '')) return false; c.formula = t;
     if (t) { c.formulas = c.formulas || []; if (!c.formulas.length || c.formulas[0].txt !== t || c.formulas[0].data !== todayIso()) c.formulas.unshift({ data: todayIso(), txt: t }); }
-    await db.put('clients', c); toast('Fórmula guardada');
+    await db.put('clients', c); toast('Fórmula guardada'); return true;
   };
+  os.onclick = async () => { if (!(await gObs())) toast('Observações guardadas'); };
+  fs.onclick = async () => { if (!(await gFor())) toast('Fórmula guardada'); };
+  ob.addEventListener('change', gObs); fo.addEventListener('change', gFor);
   familiaLigar(el, c);
   q('[data-addpr]').onclick = () => priceForm(c);
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr)));
