@@ -5,6 +5,7 @@ import { h, icon, iso, parse, today, todayIso, addIso, monday, dWeek, dShort, MS
 import { bookingForm, blockForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go } from './app.js';
+import { caixaSheet, fechada } from './fechocaixa.js';
 
 // Píxeis por hora: calculados para o horário de trabalho caber inteiro no ecrã ao abrir
 function fitPx(sc, pad, abre, fecha, min, max) { const hrs = Math.max(1, fecha - abre); return Math.max(min, Math.min(max, (sc.clientHeight - pad) / hrs)); }
@@ -35,10 +36,13 @@ function wireTop(el, vista, d) {
   el.querySelector('[data-next]').onclick = () => go(`agenda/${vista}/${addIso(d, step)}`, true);
   const tb = el.querySelector('[data-today]'); if (tb) tb.onclick = () => go(`agenda/${vista}/${todayIso()}`, true);
   el.querySelector('[data-new]').onclick = () => newMenu(d);
+  el.querySelector('[data-caixa]').onclick = () => caixaSheet(cxDia(d), () => go(location.hash.slice(2), true));
   const pick = el.querySelector('[data-pick]');
   if (pick) pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true);
 }
 
+// dia da caixa: na semana, hoje se estiver nessa semana, senão o dia escolhido
+const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
 function newMenu(d, hm) {
   bookingForm({ data: d, inicio: hm });
 }
@@ -54,7 +58,7 @@ function renderDay(el, d) {
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
     <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
-    <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
+    <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span></div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
@@ -122,7 +126,7 @@ function renderWeek(el, d) {
   const tit = a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} ${MS[b.getMonth()]}` : `${dShort(days[0])} a ${dShort(days[6])}`;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${tit}</h1><input type="date" data-pick value="${d}" aria-label="Escolher semana"></label><p class="sub">${n} ${n === 1 ? 'marcação' : 'marcações'}</p></div>
-    <button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></header>
+    <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('semana', d)}</div>
     <div class="grid-wrap wk" data-scroll><div class="wk-in">
       <div class="wk-head"><div class="wk-corner"></div>${days.map(x => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>

@@ -498,3 +498,12 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .cl-zobs{align-self:flex-start;white-space:normal;text-align:left;height:auto;padding:8px 14px}
 .dup-av{font-size:12.5px;color:#b45309;background:#fef3c7;border-radius:8px;padding:6px 9px;margin:6px 0 0;font-weight:600}
 @media (prefers-color-scheme:dark){.dup-av{color:#fcd34d;background:#422006}}
+.hd-btns{display:flex;gap:8px;flex:none}
+.btn.cx-btn{color:var(--ink)}
+.btn.cx-btn.on{background:#e3f1e6;border-color:#9cc9a8;color:#2f6b3f}
+.cx-dia{font-size:17px;margin:0 0 4px}
+.cx-ok{color:#2f6b3f;font-weight:700;margin:0}
+.cx-h{margin:4px 0 0;font-size:14px}
+.cx-rel .li small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.cx-rel .cx-met{font-size:12.5px;color:var(--muted);padding-top:2px;padding-bottom:2px}
+@media (prefers-color-scheme:dark){.btn.cx-btn.on{background:#1f3a27;border-color:#3d7a4f;color:#9fd8ad}.cx-ok{color:#9fd8ad}}

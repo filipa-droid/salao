@@ -1,7 +1,7 @@
 // Base de dados local (IndexedDB). Tudo fica guardado neste aparelho.
 const DB_NAME = 'salao';
-const DB_VERSION = 1;
-export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings'];
+const DB_VERSION = 2;
+export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings', 'caixas'];
 
 let dbp = null;
 function open() {

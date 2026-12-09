@@ -119,7 +119,7 @@ export function icon(name, size = 22) {
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>', wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
     agenda: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     clientes: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M16 14c2.3 0 4 1.5 4.5 4"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', caixa: '<rect x="2" y="4.5" width="14" height="8.5" rx="1.5"/><circle cx="9" cy="8.75" r="1.8"/><ellipse cx="17" cy="15.2" rx="4.3" ry="1.9"/><path d="M12.7 15.2v2.6c0 1 1.9 1.9 4.3 1.9s4.3-.9 4.3-1.9v-2.6"/><ellipse cx="9.5" cy="18.3" rx="3.6" ry="1.6"/><path d="M5.9 18.3v1.5c0 .9 1.6 1.6 3.6 1.6s3.6-.7 3.6-1.6v-1.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
     phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
