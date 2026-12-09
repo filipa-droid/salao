@@ -52,7 +52,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function cliBox() {
     const c = M.client(b.clientId);
     if (c) {
-      q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${h(c.nome)}</b>${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div>`;
+      q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${M.blDot(c)}${h(c.nome)}</b>${M.bl(c) ? `<small class="bl-aviso">Está na blacklist${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small>` : ''}${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div>`;
       q('[data-chg]').onclick = () => { b.clientId = null; b.famId = null; cliBox(); famBox(); setTimeout(() => q('#f-cli') && q('#f-cli').focus(), 0); };
     } else {
       q('[data-clibox]').innerHTML = `<input id="f-cli" autocomplete="off" placeholder="Nome, telemóvel ou nº" ${edit ? '' : 'autofocus'}><div class="sugs" data-sugs></div>`;
@@ -61,7 +61,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
         const v = inp.value.trim(), list = v ? M.searchClients(v).slice(0, 6) : [];
         const hit = v ? M.byNum(v) : null;
         q('[data-sugs]').innerHTML = (hit && hit.f ? `<button data-cid="${hit.c.id}" data-fid="${hit.f.id}"><b>${h(hit.f.nome)} <i class="cnum">nº ${hit.f.num}</i></b><small>família de ${h(hit.c.nome)}</small></button>` : '')
-          + list.map(c => `<button data-cid="${c.id}"><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}</b><small>${h(c.tel || '')}</small></button>`).join('')
+          + list.map(c => `<button data-cid="${c.id}"><b>${M.blDot(c)}${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}</b><small>${h(c.tel || '')}</small></button>`).join('')
           + (v && !list.some(c => norm(c.nome) === norm(v)) ? `<button data-newcli><b>+ Nova cliente: ${h(v)}</b><small>abre a ficha para preencheres os dados</small></button>` : '');
       };
       inp.oninput = show;
@@ -144,6 +144,8 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
 
   q('[data-save]').onclick = async () => {
     if (!b.clientId) { toast('Escolhe ou cria a cliente'); q('#f-cli') && q('#f-cli').focus(); return; }
+    const cb = M.client(b.clientId);
+    if (!edit && !passada && M.bl(cb) && !(await confirmBox(`${cb.nome} está na blacklist${cb.blacklist.motivo ? ' (' + cb.blacklist.motivo + ')' : ''}. Marcar mesmo assim?`, 'Marcar mesmo assim', true))) return;
     b.items = b.items.filter(i => i.serviceId || i.nome);
     if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
     b.items.forEach(i => { delete i.outro; delete i.semValor; delete i.normal; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });

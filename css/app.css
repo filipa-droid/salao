@@ -447,3 +447,13 @@ textarea{resize:vertical;line-height:1.4}
 .fus-op span{display:flex;flex-direction:column;gap:1px}
 .fus-op small{color:var(--muted)}
 .chip.completa{border-color:var(--lav-b);border-width:2px}
+/* Blacklist */
+.bl-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#D93A3A;margin-right:6px;vertical-align:middle;flex:none}
+h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
+.bk .bl-dot{width:7px;height:7px;margin-right:4px}
+.seg button .bl-dot{width:7px;height:7px;margin-right:3px;vertical-align:.1em}
+.bl-box{background:#FCEBEB}
+.bl-aviso{color:#C0392B!important;font-weight:700}
+.cl-seg{display:grid;grid-template-columns:1fr 1fr}
+.cl-seg button{white-space:nowrap;padding:0 8px}
+.cl-seg button[hidden]{display:none}

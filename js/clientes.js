@@ -23,33 +23,37 @@ const numFld = (id, v) => `<div class="fld num-fld"><label for="${id}">Nº de cl
 export function renderList(el) {
   el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Clientes</h1><p class="sub" data-n></p></div><button class="btn primary" data-new>Nova cliente</button></header>
     <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" value="${h(lastQ)}" data-q aria-label="Procurar cliente"></label>
-    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="prov" hidden>Provisórias</button></div>
+    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <div class="list" data-list></div>`;
   const draw = () => {
     const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
     // as fichas provisórias (vindas da Zappy) ficam à parte até carregares em «Guardar ficha»
-    const prov = new Set(M.clients().filter(c => c.provisoria).map(c => c.id));
-    const ina = new Set(M.clients().filter(c => !c.provisoria && M.inativa(c, ult, corte)).map(c => c.id));
-    const nI = ina.size, nP = prov.size, nA = M.clients().length - nI - nP;
+    // blacklist primeiro: não entra nas outras vistas
+    const blk = new Set(M.clients().filter(M.bl).map(c => c.id));
+    const prov = new Set(M.clients().filter(c => c.provisoria && !blk.has(c.id)).map(c => c.id));
+    const ina = new Set(M.clients().filter(c => !c.provisoria && !blk.has(c.id) && M.inativa(c, ult, corte)).map(c => c.id));
+    const nI = ina.size, nP = prov.size, nB = blk.size, nA = M.clients().length - nI - nP - nB;
     if (!nP && vista === 'prov') vista = 'ativas';
+    if (!nB && vista === 'bl') vista = 'ativas';
+    const bb = el.querySelector('[data-v=bl]'); bb.hidden = !nB; bb.innerHTML = '<i class="bl-dot"></i> Blacklist · ' + nB;
     el.querySelector('[data-v=ativas]').textContent = 'Ativas · ' + nA; el.querySelector('[data-v=inativas]').textContent = 'Inativas · ' + nI;
     const bp = el.querySelector('[data-v=prov]'); bp.hidden = !nP; bp.textContent = 'Provisórias · ' + nP;
-    const grupo = c => (prov.has(c.id) ? 'prov' : ina.has(c.id) ? 'inativas' : 'ativas');
+    const grupo = c => (blk.has(c.id) ? 'bl' : prov.has(c.id) ? 'prov' : ina.has(c.id) ? 'inativas' : 'ativas');
     el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === vista && !lastQ));
     // a procurar, aparecem todas (as inativas com etiqueta); sem procura, só as da vista escolhida
     const list = M.searchClients(lastQ).filter(c => lastQ || grupo(c) === vista);
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
-    inf.textContent = vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
-    if (!lastQ && vista !== 'ativas' && !list.length) html = '<div class="empty"><p>Nenhuma cliente inativa.</p></div>';
+    inf.textContent = vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
+    if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${vista === 'bl' ? 'Ninguém na blacklist.' : 'Nenhuma cliente inativa.'}</p></div>`;
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
     list.forEach(c => {
       const l = norm(c.nome).charAt(0).toUpperCase();
       if (l !== L && !lastQ) { L = l; html += `<div class="lhd">${h(l)}</div>`; }
       const nx = M.nextBooking(c.id), v = M.visits(c.id), off = ina.has(c.id) && !prov.has(c.id);
-      html += `<button class="row" data-id="${c.id}"><span><b>${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}${off && lastQ ? ' <i class="cnum ina">inativa</i>' : ''}${c.provisoria ? ' <i class="cnum prv">provisória</i>' : ''}</b><small>${off ? (ult[c.id] ? 'Última marcação: ' + h(dShort(ult[c.id])) : 'Nunca marcou') + (v ? ' · ' + v + (v === 1 ? ' visita' : ' visitas') : '') : (v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita') + ' · ' + (nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura')}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
+      html += `<button class="row" data-id="${c.id}"><span><b>${M.blDot(c)}${h(c.nome)}${c.num ? ` <i class="cnum">nº ${c.num}</i>` : ''}${off && lastQ ? ' <i class="cnum ina">inativa</i>' : ''}${c.provisoria ? ' <i class="cnum prv">provisória</i>' : ''}</b><small>${off ? (ult[c.id] ? 'Última marcação: ' + h(dShort(ult[c.id])) : 'Nunca marcou') + (v ? ' · ' + v + (v === 1 ? ' visita' : ' visitas') : '') : (v ? v + (v === 1 ? ' visita' : ' visitas') : 'Primeira visita') + ' · ' + (nx ? 'Próxima: ' + dRel(nx.data) + ' às ' + nx.inicio : 'Sem marcação futura')}</small>${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span>${icon('right', 18)}</button>`;
     });
     if (lastQ && !list.length) html = `<div class="empty"><p>Nenhuma cliente com «${h(lastQ)}».</p></div>`;
     el.querySelector('[data-list]').innerHTML = html;
@@ -153,7 +157,7 @@ export function renderFicha(el, [id, fid]) {
   const gasto = proprias.reduce((t, b) => t + M.paidValue(b), 0), vis = M.visits(c.id);
   const precos = Object.keys(c.precos || {}).filter(k => M.service(k));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
+    <header class="scr-hd"><div class="ttl"><h1>${M.blDot(c)}${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
     <div class="cards">
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
@@ -162,6 +166,7 @@ export function renderFicha(el, [id, fid]) {
         <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div>
         ${c.provisoria ? '' : c.inativaManual ? `<div class="ina-box"><small>Inativa desde ${h(dShort(c.inativaManual))} (posta à mão). Volta sozinha às ativas quando lhe fizeres uma marcação.</small><button class="btn sm" data-inat="0">Passar para ativas</button></div>`
           : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar para inativas</button>'}
+        ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Pôr na blacklist (não voltar a atender)</button>'}
         <button class="link ina-lnk" data-fundir>Fundir com outra ficha (duplicada)</button></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
@@ -182,6 +187,13 @@ export function renderFicha(el, [id, fid]) {
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id });
   q('[data-edit]').onclick = () => clientForm(c);
   q('[data-fundir]').onclick = () => fundirEscolher(c);
+  q('[data-blk]').onclick = async () => {
+    if (q('[data-blk]').dataset.blk === '0') { delete c.blacklist; await db.put('clients', c); toast(c.nome + ' saiu da blacklist'); return; }
+    const pn = sheet(sheetHead('Pôr na blacklist') + `<div class="form"><p class="muted">${h(c.nome)} fica com uma bolinha vermelha ao lado do nome e passa para o separador Blacklist. Ao marcar, a app avisa.</p>
+      <div class="fld"><label for="bl-m">Motivo (opcional, só tu vês)</label><textarea id="bl-m" rows="2" placeholder="Ex.: faltou 3 vezes sem avisar"></textarea></div>
+      <button class="btn primary big" data-blok>Pôr na blacklist</button></div>`);
+    pn.querySelector('[data-blok]').onclick = async () => { c.blacklist = { em: todayIso(), motivo: pn.querySelector('#bl-m').value.trim() }; await db.put('clients', c); pn.close(); toast(c.nome + ' está na blacklist'); };
+  };
   const ib = q('[data-inat]');
   if (ib) ib.onclick = async () => {
     if (ib.dataset.inat === '1') {

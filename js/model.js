@@ -11,6 +11,9 @@ export const client = id => db.get('clients', id);
 export function famMember(c, famId) { return c && famId ? (c.familia || []).find(f => f.id === famId) || null : null; }
 // Agregado: a cliente principal (cabeça), os familiares simples (c.familia, sem ficha própria) e as fichas completas
 // que lhe juntaste (clientes normais com x.agregado = id da cabeça)
+// Blacklist: clientes que não queres voltar a atender. Bolinha vermelha ao lado do nome em todo o lado.
+export const bl = c => !!(c && c.blacklist);
+export const blDot = c => (bl(c) ? '<i class="bl-dot" title="Blacklist" aria-label="Blacklist"></i>' : '');
 export function cabeca(c) { const h = c && c.agregado && client(c.agregado); return h && h.id !== c.id ? h : c; }
 export function completas(headId) { return headId ? clients().filter(x => x.agregado === headId && x.id !== headId) : []; }
 export function whoName(b) {
