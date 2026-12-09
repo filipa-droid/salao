@@ -433,3 +433,6 @@ textarea{resize:vertical;line-height:1.4}
 .zpara select.zquem{height:28px;min-height:0;padding:0 24px 0 8px;font-size:12px;width:auto;border-radius:8px}
 .zpara-t{color:#9A5B76!important;font-weight:700}
 .zsplit{font-size:12px;margin-top:3px;display:block;padding:0}
+/* Nada dentro do ecrã encolhe para caber: listas longas (ex.: muitas clientes) fazem o ecrã rodar em vez de ficarem cortadas */
+#screen>*{flex-shrink:0}
+#screen>.grid-wrap{flex-shrink:1}
