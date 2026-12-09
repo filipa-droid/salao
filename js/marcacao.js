@@ -41,7 +41,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${M.METODOS.map(m => `<option>${m}</option>`).join('')}</select></div></div>
       <div class="fld"><label for="f-pdat">Data de pagamento</label><input type="date" id="f-pdat" data-ph="No dia da marcação"></div></div>`
     : `<label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>`}
-    ${edit || passada ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option><option value="35">De 5 em 5 semanas</option><option value="42">De 6 em 6 semanas</option><option value="49">De 7 em 7 semanas</option><option value="56">De 8 em 8 semanas</option><option value="m3">De 3 em 3 meses</option></select></div>
+    ${edit || passada ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option><option value="35">De 5 em 5 semanas</option><option value="42">De 6 em 6 semanas</option><option value="49">De 7 em 7 semanas</option><option value="56">De 8 em 8 semanas</option><option value="63">De 9 em 9 semanas</option><option value="70">De 10 em 10 semanas</option><option value="77">De 11 em 11 semanas</option><option value="84">De 12 em 12 semanas (3 meses)</option></select></div>
     <div class="fld" data-atebox hidden><label for="f-ate">Até</label><input type="date" id="f-ate" value="${st.ate}"></div>`}
     <div class="fld"><label for="f-notas">Notas</label><textarea id="f-notas" rows="2" placeholder="Ex.: trazer foto da cor">${h(b.notas || '')}</textarea></div>
     <p class="warn" data-warn hidden></p>
@@ -140,7 +140,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   q('[data-items]').addEventListener('input', () => setTimeout(fim, 0));
   const est = q('#f-est'); if (est) est.onchange = () => { q('[data-pagbox]').hidden = est.value !== 'concluida'; };
   // «Até»: 3 meses para repetições curtas, 1 ano a partir das 5 semanas (se ainda não mudaste a data à mão)
-  const ateDef = v => addIso(q('#f-data').value || b.data, v === 'm3' || +v >= 35 ? 365 : 91);
+  const ateDef = v => addIso(q('#f-data').value || b.data, +v >= 35 ? 365 : 91);
   const rep = q('#f-rep'); if (rep) { let auto = q('#f-ate').value; rep.onchange = () => { q('[data-atebox]').hidden = !rep.value; const a = q('#f-ate'); if (a.value === auto) { a.value = auto = ateDef(rep.value); a.dispatchEvent(new Event('change')); } }; }
   const gb = q('[data-goblock]'); if (gb) gb.onclick = () => { pn.close(); blockForm({ data: q('#f-data').value, inicio: q('#f-hora').value }); };
 
@@ -166,10 +166,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     const every = rep ? rep.value : '';
     if (every) {
       const ate = q('#f-ate').value || ateDef(every), serie = db.uid();
-      // de 3 em 3 meses: mesmo dia do mês (ou o último dia, se o mês for mais curto)
-      const prox = (d0, k) => { if (every !== 'm3') return addIso(d0, +every); const [y, m, dd] = b.data.split('-').map(Number), t = new Date(y, m - 1 + 3 * k, 1), ult = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return iso(new Date(t.getFullYear(), t.getMonth(), Math.min(dd, ult))); };
+      const prox = d0 => addIso(d0, +every);
       let d = b.data, n = 0;
-      while (d <= ate && n < 60) { await db.put('bookings', Object.assign(JSON.parse(JSON.stringify(b)), { id: null, data: d, serie })); n++; d = prox(d, n); }
+      while (d <= ate && n < 60) { await db.put('bookings', Object.assign(JSON.parse(JSON.stringify(b)), { id: null, data: d, serie })); n++; d = prox(d); }
       toast(n + ' marcações guardadas');
     } else {
       await db.put('bookings', b);
