@@ -20,7 +20,9 @@ function servOpts(sel, clientId, famId) {
   const pers = meus.length ? `<optgroup label="${h('Preços de ' + quem.nome.split(' ')[0])}">${meus.map(s => op(s, (pr[s.id].nome || s.nome) + ' · ' + eur(pr[s.id].preco))).join('')}</optgroup>` : '';
   const byCat = {};
   M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  return '<option value="">Escolher serviço…</option>' + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
+  const zs = sel && !marcado && M.service(sel); // serviço da Zappy (escondido) de uma marcação importada
+  const zap = zs && zs.zappy ? `<optgroup label="Serviço da Zappy"><option value="${zs.id}" selected>${h(zs.nome)}</option></optgroup>` : '';
+  return '<option value="">Escolher serviço…</option>' + zap + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
 }
 
 export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave } = {}) {
@@ -28,6 +30,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: notas || '' };
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
   const st = { rep: '', ate: addIso(b.data, 91) };
+  // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); o pagamento continua fechado no dia da marcação
+  const pg = edit && edit.pago, somaIt = () => b.items.reduce((t, i) => t + (+i.preco || 0), 0);
+  const mets = pg ? [...new Set([...M.METODOS, pg.metodo].filter(Boolean))] : [];
   const pn = sheet(sheetHead(edit ? 'Editar marcação' : passada ? 'Adicionar marcação anterior' : 'Nova marcação') + `<div class="form">
     ${edit || passada ? '' : '<button class="btn sm ghost" data-goblock>Bloquear agenda</button>'}
     <div class="fld"><label for="f-cli">Cliente</label><div data-clibox></div></div>
@@ -40,6 +45,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     <div data-pagbox><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" placeholder="0,00"></div>
       <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${M.METODOS.map(m => `<option>${m}</option>`).join('')}</select></div></div>
       <div class="fld"><label for="f-pdat">Data de pagamento</label><input type="date" id="f-pdat" data-ph="No dia da marcação"></div></div>`
+    : pg ? `<div class="paged"><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" value="${money(pg.total)}"${Math.abs(pg.total - somaIt()) > 0.005 ? ' data-mao="1"' : ''}></div>
+      <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${mets.map(m => `<option${m === pg.metodo ? ' selected' : ''}>${h(m)}</option>`).join('')}</select></div></div>
+      <p class="hint">Já está paga. O pagamento fica fechado no dia da marcação e acompanha as alterações que fizeres.</p></div>`
     : `<label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>`}
     ${edit || passada ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option><option value="35">De 5 em 5 semanas</option><option value="42">De 6 em 6 semanas</option><option value="49">De 7 em 7 semanas</option><option value="56">De 8 em 8 semanas</option><option value="63">De 9 em 9 semanas</option><option value="70">De 10 em 10 semanas</option><option value="77">De 11 em 11 semanas</option><option value="84">De 12 em 12 semanas (3 meses)</option></select></div>
     <div class="fld" data-atebox hidden><label for="f-ate">Até</label><input type="date" id="f-ate" value="${st.ate}"></div>`}
@@ -167,6 +175,9 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
         b.pago = { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100, em: (q('#f-pdat').value || b.data) + 'T' + b.inicio + ':00', manual: true };
       }
       b.manual = true;
+    } else if (pg) {
+      const tot = somaIt(), v = q('#f-pval').value.trim() ? num(q('#f-pval').value) : tot;
+      b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100, em: b.data + 'T' + b.inicio + ':00' });
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
     const every = rep ? rep.value : '';

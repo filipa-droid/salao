@@ -22,7 +22,7 @@ export function bookingActions(b) {
       ${!b.pago && !canc && b.estado !== 'falta' ? `<button class="btn primary big" data-a="caixa">Receber ${eur(M.bTotal(b))}</button>` : ''}
       ${b.estado === 'pre' ? '<button class="btn big" data-a="confirmar">Confirmar marcação</button>' : ''}
       <div class="grid2">
-        ${b.pago ? '' : '<button class="btn" data-a="editar">Editar</button>'}
+        <button class="btn" data-a="editar">Editar</button>
         <button class="btn" data-a="cliente">Ver cliente</button>
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
         ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}

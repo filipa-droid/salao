@@ -75,7 +75,7 @@ export function monthTotals(p) {
   return { comp, cons, tComp: r2(comp.reduce((t, c) => t + pTotal(c), 0)), tCons: r2(cons.reduce((t, c) => t + consValue(c).total, 0)) };
 }
 function servCats() {
-  const c = [...new Set(db.all('services').map(s => s.cat).filter(Boolean))];
+  const c = [...new Set(db.all('services').filter(s => !s.zappy).map(s => s.cat).filter(Boolean))];
   return c.length ? c.concat(c.includes('Outros') ? [] : ['Outros']) : SERV_DEF;
 }
 

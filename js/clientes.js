@@ -5,6 +5,7 @@ import { h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek,
 import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
+import * as ZH from './zappyhist.js';
 
 let lastQ = '', vista = 'ativas';
 // Nº de cliente: tem de ser um número inteiro e não pode estar a ser usado por outra pessoa (cliente ou familiar)
@@ -26,6 +27,7 @@ export function renderList(el) {
     <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <button class="btn sm cl-zobs" data-zobs hidden></button>
+    <button class="btn sm cl-zobs" data-zhall hidden></button>
     <div class="list" data-list></div>`;
   // Provisórias: passar de uma vez as observações da Zappy para as observações da app
   el.querySelector('[data-zobs]').onclick = async () => {
@@ -39,6 +41,14 @@ export function renderList(el) {
       await db.put('clients', c);
     }
     toast('Observações passadas em ' + L.length + (L.length === 1 ? ' ficha' : ' fichas'));
+  };
+  // Provisórias: passar todo o histórico da Zappy para marcações (serviços Zappy escondidos)
+  el.querySelector('[data-zhall]').onclick = async e => {
+    const bt = e.currentTarget, L = ZH.pendentes(), nc = new Set(L.map(x => x.c.id)).size;
+    if (!L.length || !(await confirmBox(`Passar ${L.length} marcações da Zappy de ${nc} ${nc === 1 ? 'ficha provisória' : 'fichas provisórias'} para a app? As passadas vão para o histórico (as pagas ficam pagas, com pagamento «Zappy»), as futuras vão para a agenda. Os serviços ficam numa lista «Serviços Zappy» escondida, que não aparece nos teus serviços. Faz antes uma cópia de segurança: isto não se desfaz de uma vez.`, 'Passar tudo'))) return;
+    bt.disabled = true; bt.textContent = 'A passar… não feches a app';
+    try { const r = await ZH.passarTudo(); toast(r.marcacoes + ' marcações passadas para a app, em ' + r.fichas + ' fichas'); }
+    catch (err) { console.error(err); toast('Erro a passar: ' + err.message); bt.disabled = false; }
   };
   const draw = () => {
     const ult = M.ultimasMarcacoes(), corte = M.corteInativa();
@@ -61,6 +71,8 @@ export function renderList(el) {
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
     const nZ = M.clients().filter(c => prov.has(c.id) && c.zappy && (c.zappy.obs || '').trim()).length, bz = el.querySelector('[data-zobs]');
+    const nH = ZH.pendentes().length, bh = el.querySelector('[data-zhall]');
+    bh.hidden = lastQ || vista !== 'prov' || !nH; if (!bh.disabled) bh.textContent = `Passar todo o histórico da Zappy para a app (${nH} marcações)`;
     bz.hidden = lastQ || vista !== 'prov' || !nZ; bz.textContent = `Passar observações da Zappy para a app (${nZ} ${nZ === 1 ? 'ficha' : 'fichas'})`;
     inf.textContent = vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
     if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${vista === 'bl' ? 'Ninguém na blacklist.' : 'Nenhuma cliente inativa.'}</p></div>`;
