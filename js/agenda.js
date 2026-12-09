@@ -75,7 +75,8 @@ function renderDay(el, d) {
     const ht = Math.max(22, M.bDur(b) / 60 * PX - 2);
     const st = b.pago ? 'paga' : b.estado;
     const c = M.client(b.clientId);
-    html += `<button class="bk ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + ${col} * (100% - 56px) / ${cols});width:calc((100% - 56px) / ${cols} - 3px)">
+    // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
+    html += `<button class="bk ${st}${ht < 40 ? ' curta' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${ht}px;left:calc(52px + ${col} * (100% - 56px) / ${cols});width:calc((100% - 56px) / ${cols} - 3px)">
       <b>${M.blDot(c)}${h(M.whoName(b))}</b><span>${b.inicio} · ${h(M.bServ(b))}</span>${ht > 50 && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
   });
   if (d === todayIso()) {
@@ -147,7 +148,9 @@ function renderWeek(el, d) {
     M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
       const st = b.pago ? 'paga' : b.estado;
-      html += `<button class="bk sm ${st}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${Math.max(14, M.bDur(b) / 60 * PXW - 1)}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ')[0])}</b><span>${b.inicio} · ${h(M.bServ(b))}</span></button>`;
+      const hw = Math.max(14, M.bDur(b) / 60 * PXW - 1);
+      // na semana, se não cabem duas linhas fica só o nome
+      html += `<button class="bk sm ${st}${hw < 26 ? ' curta' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${col} * 100% / ${cols} + 1px);width:calc(100% / ${cols} - 2px)"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ')[0])}</b><span>${b.inicio} · ${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });
