@@ -21,11 +21,25 @@ export function durZappy(nome) {
   if (/franja/.test(n)) return 15;
   if (/madeixa teste|maquilhagem/.test(n)) return 30;
   if (/corre..o/.test(n)) return 45;
-  if (/matiza/.test(n)) return 60;
+  if (/matiza/.test(n)) return 90;
   if (/brushing/.test(n)) return 45;
   if (/^tratamento$/.test(n)) return 30; // o «+ Tratamento» que se junta a outro serviço
   if (/tratamento/.test(n)) return 90;
   return 60;
+}
+
+// Correção (uma vez): a matização entrou com 60 min por defeito; passa a 90 no serviço escondido e nas marcações vindas da Zappy
+// (só quando a duração era a de defeito, ou seja, o último serviço da marcação com 60 min)
+export async function corrigeMatiza() {
+  const st = db.settings(); if ((st.mig || {}).matiza90) return 0;
+  let n = 0;
+  for (const s of db.all('services')) if (s.zappy && /matiza/i.test(s.nome) && s.dur === 60) { s.dur = 90; await db.put('services', s); }
+  for (const b of db.all('bookings')) {
+    const it = b.zappy && b.items && b.items[b.items.length - 1];
+    if (it && /matiza/i.test(it.nome || '') && it.dur === 60) { it.dur = 90; await db.put('bookings', b); n++; }
+  }
+  await db.saveSettings({ mig: { ...(db.settings().mig || {}), matiza90: true } });
+  return n;
 }
 
 const futura = z => { const t = todayIso(); if (z.data !== t) return z.data > t; const d = new Date(); return (z.hora || '00:00') >= String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
