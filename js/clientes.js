@@ -1,7 +1,7 @@
 // Clientes: lista e ficha
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek, todayIso, norm, confirmBox, durTxt, enhanceDates, iso } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek, todayIso, norm, confirmBox, durTxt, enhanceDates, iso, addIso } from './util.js';
 import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
@@ -24,7 +24,7 @@ const numFld = (id, v) => `<div class="fld num-fld"><label for="${id}">Nº de cl
 export function renderList(el) {
   el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Clientes</h1><p class="sub" data-n></p></div><button class="btn primary" data-new>Nova cliente</button></header>
     <label class="search">${icon('search', 18)}<input type="search" placeholder="Procurar por nome, telemóvel ou nº" value="${h(lastQ)}" data-q aria-label="Procurar cliente"></label>
-    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button></div>
+    <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button><button data-v="freq">Frequentes</button><button data-v="com">Com marcação</button><button data-v="sem">Sem marcação</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <button class="btn sm cl-zobs" data-zobs hidden></button>
     <button class="btn sm cl-zobs" data-zhall hidden></button>
@@ -66,6 +66,20 @@ export function renderList(el) {
     const prov = new Set(M.clients().filter(c => c.provisoria && !blk.has(c.id)).map(c => c.id));
     const ina = new Set(M.clients().filter(c => !c.provisoria && !blk.has(c.id) && M.inativa(c, ult, corte)).map(c => c.id));
     const nI = ina.size, nP = prov.size, nB = blk.size, nA = M.clients().length - nI - nP - nB;
+    // Frequentes: mais de 3 marcações (dela, sem contar familiares) nos últimos 12 meses, sem faltas nem desmarcadas.
+    // Com / sem marcação: tem ou não uma marcação futura (dela ou de um familiar). Fora a blacklist e as provisórias.
+    const t = todayIso(), ano = addIso(t, -365), agora = new Date(), hm = String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+    const cnt = {}, futS = new Set();
+    for (const b of M.bookings()) {
+      if (!b.clientId || b.estado === 'cancelada' || b.estado === 'falta') continue;
+      if (!b.famId && b.data >= ano && (b.data < t || (b.data === t && b.inicio < hm))) cnt[b.clientId] = (cnt[b.clientId] || 0) + 1;
+      if (!b.pago && (b.data > t || (b.data === t && b.inicio >= hm))) futS.add(b.clientId);
+    }
+    const norm_ = M.clients().filter(c => !blk.has(c.id) && !prov.has(c.id));
+    const extra = { freq: new Set(norm_.filter(c => (cnt[c.id] || 0) > 3).map(c => c.id)), com: new Set(norm_.filter(c => futS.has(c.id)).map(c => c.id)), sem: new Set(norm_.filter(c => !futS.has(c.id)).map(c => c.id)) };
+    el.querySelector('[data-v=freq]').textContent = 'Frequentes · ' + extra.freq.size;
+    el.querySelector('[data-v=com]').textContent = 'Com marcação · ' + extra.com.size;
+    el.querySelector('[data-v=sem]').textContent = 'Sem marcação · ' + extra.sem.size;
     if (!nP && vista === 'prov') vista = 'ativas';
     if (!nB && vista === 'bl') vista = 'ativas';
     const bb = el.querySelector('[data-v=bl]'); bb.hidden = !nB; bb.innerHTML = '<i class="bl-dot"></i> Blacklist · ' + nB;
@@ -74,7 +88,7 @@ export function renderList(el) {
     const grupo = c => (blk.has(c.id) ? 'bl' : prov.has(c.id) ? 'prov' : ina.has(c.id) ? 'inativas' : 'ativas');
     el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === vista && !lastQ));
     // a procurar, aparecem todas (as inativas com etiqueta); sem procura, só as da vista escolhida
-    const list = M.searchClients(lastQ).filter(c => lastQ || grupo(c) === vista);
+    const list = M.searchClients(lastQ).filter(c => lastQ || (extra[vista] ? extra[vista].has(c.id) : grupo(c) === vista));
     el.querySelector('[data-n]').textContent = M.clients().length + ' clientes';
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
@@ -83,8 +97,8 @@ export function renderList(el) {
     const nH = ZH.pendentes().length, bh = el.querySelector('[data-zhall]');
     bh.hidden = lastQ || vista !== 'prov' || !nH; if (!bh.disabled) bh.textContent = `Passar todo o histórico da Zappy para a app (${nH} marcações)`;
     bz.hidden = lastQ || vista !== 'prov' || !nZ; bz.textContent = `Passar observações da Zappy para a app (${nZ} ${nZ === 1 ? 'ficha' : 'fichas'})`;
-    inf.textContent = vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
-    if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${vista === 'bl' ? 'Ninguém na blacklist.' : 'Nenhuma cliente inativa.'}</p></div>`;
+    inf.textContent = vista === 'freq' ? 'Clientes com mais de 3 marcações nos últimos 12 meses (sem contar faltas, desmarcadas e marcações de familiares).' : vista === 'com' ? 'Clientes que já têm uma marcação marcada para a frente.' : vista === 'sem' ? 'Clientes sem nenhuma marcação para a frente.' : vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
+    if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${{ bl: 'Ninguém na blacklist.', freq: 'Nenhuma cliente frequente.', com: 'Nenhuma cliente com marcação.', sem: 'Todas as clientes têm marcação.' }[vista] || 'Nenhuma cliente inativa.'}</p></div>`;
     if (!M.clients().length) html = `<div class="empty"><p>Ainda não tens clientes.</p><p>Toca em <b>Nova cliente</b> ou cria-as ao fazer uma marcação.</p></div>`;
     list.forEach(c => {
       const l = norm(c.nome).charAt(0).toUpperCase();
