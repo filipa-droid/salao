@@ -560,5 +560,5 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .cal-bt input{position:absolute;top:0;left:0;opacity:0;width:100%!important;max-width:100%;min-width:0!important;height:100%;cursor:pointer;padding:0;margin:0;border:0;min-height:0;-webkit-appearance:none;appearance:none;font-size:16px}
 .nav-arrows > *{position:relative;z-index:1}
 .btn.hoje-on{background:var(--lav);border-color:var(--lav-b);color:var(--ink)}
-.cx-desde{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
-.form .cx-desde input{width:auto!important;min-height:0;padding:5px 10px;font-size:13px}
+.cx-dh{margin:0 0 -6px}
+.form .cx-desde input{width:100%!important;min-width:0;font-size:15px}
