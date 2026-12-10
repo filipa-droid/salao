@@ -6,6 +6,7 @@ import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
 import * as ZH from './zappyhist.js';
+import * as SR from './series.js';
 
 let lastQ = '', vista = 'ativas';
 // Nº de cliente: tem de ser um número inteiro e não pode estar a ser usado por outra pessoa (cliente ou familiar)
@@ -29,6 +30,7 @@ export function renderList(el) {
     <button class="btn sm cl-zobs" data-zobs hidden></button>
     <button class="btn sm cl-zobs" data-zhall hidden></button>
     <button class="btn sm cl-zobs" data-provall hidden></button>
+    <button class="btn sm cl-zobs" data-series hidden>Procurar marcações que se repetem</button>
     <div class="list" data-list></div>`;
   // Provisórias: passar de uma vez as observações da Zappy para as observações da app
   el.querySelector('[data-zobs]').onclick = async () => {
@@ -50,6 +52,22 @@ export function renderList(el) {
     bt.disabled = true; bt.textContent = 'A passar… não feches a app';
     try { const r = await ZH.passarTudo(); toast(r.marcacoes + ' marcações passadas para a app, em ' + r.fichas + ' fichas'); }
     catch (err) { console.error(err); toast('Erro a passar: ' + err.message); bt.disabled = false; }
+  };
+  // Com marcação: encontrar marcações que se repetem sempre com o mesmo intervalo e pô-las em série «para sempre»
+  el.querySelector('[data-series]').onclick = () => {
+    const C = SR.detetar(), DS = ['domingos', 'segundas', 'terças', 'quartas', 'quintas', 'sextas', 'sábados'];
+    if (!C.length) { toast('Não encontrei marcações que se repitam sempre com o mesmo intervalo'); return; }
+    const pn = sheet(sheetHead('Marcações que se repetem') + `<div class="form">
+      <p class="muted">Clientes cujas marcações futuras são todas no mesmo dia da semana, sempre com o mesmo intervalo. Escolhe as que queres pôr em série: ficam a repetir para sempre (a app vai criando sempre 12 meses à frente).</p>
+      <div class="card">${C.map((c, i) => { const w = c.dias / 7, a = c.list[0], z = c.list[c.list.length - 1];
+        return `<label class="li sr-row"><input type="checkbox" data-sr="${i}" checked><span><b>${h(c.nome)}</b><small>${w === 1 ? 'Todas as semanas' : 'De ' + w + ' em ' + w + ' semanas'} · ${DS[new Date(a.data + 'T12:00').getDay()]} às ${a.inicio} · ${c.list.length} marcações (${h(dShort(a.data))} a ${h(dShort(z.data))})</small><small>${h(M.bServ(z))}</small></span></label>`; }).join('')}</div>
+      <button class="btn primary big" data-srok>Pôr em série, a repetir para sempre</button></div>`);
+    pn.querySelector('[data-srok]').onclick = async () => {
+      const esc = [...pn.querySelectorAll('[data-sr]:checked')].map(x => C[+x.dataset.sr]);
+      if (!esc.length) { toast('Escolhe pelo menos uma'); return; }
+      const n = await SR.criar(esc); pn.close();
+      toast(esc.length + (esc.length === 1 ? ' série criada' : ' séries criadas') + (n ? ' · ' + n + ' marcações novas à frente' : ''));
+    };
   };
   // Provisórias: passar todas para definitivas de uma vez
   el.querySelector('[data-provall]').onclick = async () => {
@@ -93,6 +111,7 @@ export function renderList(el) {
     let L = '', html = '';
     const inf = el.querySelector('[data-info]'); inf.hidden = lastQ || vista === 'ativas';
     const nZ = M.clients().filter(c => prov.has(c.id) && c.zappy && (c.zappy.obs || '').trim()).length, bz = el.querySelector('[data-zobs]');
+    el.querySelector('[data-series]').hidden = lastQ || vista !== 'com';
     const bpa = el.querySelector('[data-provall]'); bpa.hidden = lastQ || vista !== 'prov' || !prov.size; bpa.textContent = `Passar todas para definitivas (${prov.size} fichas)`;
     const nH = ZH.pendentes().length, bh = el.querySelector('[data-zhall]');
     bh.hidden = lastQ || vista !== 'prov' || !nH; if (!bh.disabled) bh.textContent = `Passar todo o histórico da Zappy para a app (${nH} marcações)`;

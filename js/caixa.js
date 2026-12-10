@@ -4,6 +4,7 @@ import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, confirmBox, todayIso } from './util.js';
 import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
+import * as SR from './series.js';
 
 export function bookingActions(b) {
   if (!b) return;
@@ -61,6 +62,7 @@ export function bookingActions(b) {
       b.estado = 'cancelada'; await db.put('bookings', b);
       if (serie && serie.length && await confirmBox('Esta marcação repete-se. Desmarcar também as ' + serie.length + ' seguintes?', 'Desmarcar todas', true)) {
         for (const x of serie) { x.estado = 'cancelada'; await db.put('bookings', x); }
+        await SR.parar(b.serie);
       }
       toast('Marcação desmarcada'); pn.close();
     }

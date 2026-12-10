@@ -7,6 +7,7 @@ import * as menu from './menu.js';
 import * as rel from './relatorios.js';
 import * as stock from './stock.js';
 import * as contab from './contab.js';
+import * as series from './series.js';
 
 const ROUTES = {
   agenda: (el, p) => agenda.render(el, p),
@@ -55,6 +56,7 @@ async function start() {
     .map(([k, l, to]) => `<button data-tab="${k}" data-to="${to}">${icon(k)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = e => { const b = e.target.closest('[data-to]'); if (!b) return; if (b.dataset.tab === 'menu') menu.openDrawer(); else go(b.dataset.to); };
   try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
+  try { await series.prolongar(); } catch (e) { console.error(e); } // séries «para sempre» sempre com 12 meses à frente
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
   db.onChange(route);
   // à meia-noite (ou ao voltar à app noutro dia) a agenda passa para o dia novo
