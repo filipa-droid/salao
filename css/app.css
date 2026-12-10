@@ -30,7 +30,7 @@ h3{font-size:12.5px;font-weight:700;margin:0 0 6px}
 .sub{margin:3px 0 0;font-size:11.5px;color:var(--muted)}
 .back{align-self:flex-start;border:0;background:none;padding:6px 0;font-weight:600;color:var(--lav-t);font-size:13.5px;min-height:34px}
 .hd-btns{display:flex;gap:8px;align-items:center}
-.date-pick{position:relative;display:block;cursor:pointer}
+.date-pick{position:relative;display:block;cursor:pointer;overflow:hidden}
 .date-pick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 
 /* botões */
@@ -556,6 +556,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .chosen .chosen-bt{flex-direction:row;gap:14px;flex:none}
 .ficha-sh .scr-hd{margin-top:0}
 .ficha-bt{margin-top:8px;width:100%}
-.cal-bt{position:relative;cursor:pointer}
-.cal-bt input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;min-height:0}
+.cal-bt{position:relative;cursor:pointer;overflow:hidden;isolation:isolate}
+.cal-bt input{position:absolute;top:0;left:0;opacity:0;width:100%!important;max-width:100%;min-width:0!important;height:100%;cursor:pointer;padding:0;margin:0;border:0;min-height:0;-webkit-appearance:none;appearance:none;font-size:16px}
+.nav-arrows > *{position:relative;z-index:1}
 .btn.hoje-on{background:var(--lav);border-color:var(--lav-b);color:var(--ink)}
