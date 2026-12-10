@@ -9,7 +9,11 @@ const r2 = v => Math.round((v || 0) * 100) / 100;
 export const SERV_DEF = ['Coloração', 'Madeixas e descoloração', 'Tratamento', 'Corte e brushing', 'Outros'];
 
 // ---------- Modelo ----------
-export const products = () => db.all('products').slice().sort((a, b) => catKey(a).localeCompare(catKey(b)) || a.nome.localeCompare(b.nome, 'pt'));
+// Renovável (por defeito): tem stock base (o confortável para o mês) e mínimo (alerta). Não renovável: gasta-se até ao fim
+// e, quando acaba, a app pergunta se fica na lista ou passa a inativo. Os inativos não aparecem nas listas.
+export const renov = p => p.renov !== false;
+export const inativos = () => db.all('products').filter(p => p.inativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+export const products = () => db.all('products').filter(p => !p.inativo).sort((a, b) => catKey(a).localeCompare(catKey(b)) || a.nome.localeCompare(b.nome, 'pt'));
 export const product = id => db.get('products', id);
 export const catKey = p => [p.cat, p.sub].filter(Boolean).join(' · ') || 'Sem categoria';
 export const productByName = n => db.all('products').find(p => norm(p.nome) === norm(n)) || null;
@@ -60,7 +64,12 @@ export function ledger() {
 }
 export const stockOf = id => ledger().st[id] || { q: 0, v: 0, medio: 0, last: 0, lots: [], hist: [] };
 export const consValue = c => (ledger().cons[c.id] || { total: 0, items: [] });
-export const isLow = p => stockOf(p.id).q <= (p.min == null ? 1 : +p.min);
+// "A uso": unidades abertas. O total (stockOf.q) inclui-as; ao gastar, assume-se que acabou a que estava a uso e abriu-se
+// outra do stock, por isso o "a uso" só desce quando o stock fechado já está a zero. O alerta de mínimo conta só o fechado.
+export const usoOf = p => Math.max(0, Math.min(+p.uso || 0, stockOf(p.id).q));
+export const emStock = p => Math.max(0, Math.round((stockOf(p.id).q - usoOf(p)) * 1000) / 1000);
+const usoTxt = p => usoOf(p) ? ` + ${qtxt(usoOf(p))} a uso` : '';
+export const isLow = p => renov(p) && emStock(p) <= (p.min == null ? 1 : +p.min);
 export const lowList = () => products().filter(isLow);
 // Valor que um consumo vai gastar agora (FIFO), para a pré-visualização no formulário
 export function previewFifo(productId, q, skipId) {
@@ -94,7 +103,7 @@ function lowBox(cls) {
   const low = lowList();
   if (!low.length) return `<p class="ok-line">${icon('check', 16)} Stock em dia</p>`;
   return `<div class="low ${cls || ''}"><button class="low-hd" data-low aria-expanded="false"><span>Baixo em stock: ${low.length} ${low.length === 1 ? 'produto' : 'produtos'}</span>${icon('down', 18)}</button>
-    <div class="low-list" hidden>${low.map(p => `<button class="li btnli" data-go="produto/${p.id}"><span>${h(p.nome)}<small>${h(catKey(p))}</small></span><span class="red">${money(stockOf(p.id).q).replace(',00', '')} un.</span></button>`).join('')}</div></div>`;
+    <div class="low-list" hidden>${low.map(p => `<button class="li btnli" data-go="produto/${p.id}"><span>${h(p.nome)}<small>${h(catKey(p))}</small></span><span class="red">${qtxt(emStock(p))} em stock${p.base ? `<small>comprar ${qtxt(Math.max(0, p.base - emStock(p)))}</small>` : usoOf(p) ? `<small>${qtxt(usoOf(p))} a uso</small>` : ''}</span></button>`).join('')}</div></div>`;
 }
 const qtxt = q => String(r2(q)).replace('.', ',');
 
@@ -111,11 +120,17 @@ export function renderStock(el) {
     ${lowBox()}
     <div class="card tbl" data-tbl></div>` : `<div class="empty"><p>Ainda não tens produtos no stock.</p><p>Cria os produtos que usas (tintas, oxidantes, tratamentos…) com a quantidade que tens agora. Depois as compras somam e os consumos tiram.</p></div>`}
     <div class="row-btns"><button class="btn big" data-newp>+ Novo produto</button><button class="btn big" data-linha>+ Coloração (vários números)</button></div>
-    <div class="row-btns">${list.length ? '<button class="btn big" data-contar>Contar stock</button>' : ''}<button class="btn big" data-imp>Importar produtos</button></div>`;
+    <div class="row-btns">${list.length ? '<button class="btn big" data-contar>Contar stock</button>' : ''}<button class="btn big" data-imp>Importar produtos</button></div>
+    ${inativos().length ? `<button class="link" data-inat>Produtos inativos (${inativos().length})</button>` : ''}`;
   wireCommon(el);
   el.querySelector('[data-newp]').onclick = () => productForm();
   el.querySelector('[data-linha]').onclick = () => linhaForm();
   el.querySelector('[data-imp]').onclick = importarProdutos;
+  const ia = el.querySelector('[data-inat]');
+  if (ia) ia.onclick = () => {
+    const pn = sheet(sheetHead('Produtos inativos') + `<div class="form"><p class="muted">Não aparecem no Stock nem ao registar consumos. Toca em Reativar para voltarem.</p><div class="card">${inativos().map(p => `<div class="li"><span><b>${h(p.nome)}</b><small>${h(catKey(p))}</small></span><button class="btn sm" data-ra="${p.id}">Reativar</button></div>`).join('')}</div></div>`);
+    pn.querySelectorAll('[data-ra]').forEach(b => (b.onclick = async () => { const p = product(b.dataset.ra); delete p.inativo; await db.put('products', p); toast(p.nome + ' voltou à lista'); b.closest('.li').remove(); }));
+  };
   const ct = el.querySelector('[data-contar]'); if (ct) ct.onclick = () => contarSheet(products().filter(p => stCat === 'Tudo' || (p.cat || 'Sem categoria') === stCat), stCat === 'Tudo' ? 'Todos os produtos' : stCat);
   const tbl = el.querySelector('[data-tbl]');
   if (!tbl) return;
@@ -125,7 +140,7 @@ export function renderStock(el) {
     f.forEach(p => {
       const k = catKey(p), s = stockOf(p.id);
       if (k !== cur) { cur = k; out += `<div class="ghd">${h(k)}</div>`; }
-      out += `<button class="tr" data-p="${p.id}"><span><b>${h(p.nome)}</b><small>${h(p.tam || '')}</small></span><span class="${isLow(p) ? 'red' : ''}">${qtxt(s.q)}</span><span>${eur(s.v)}</span></button>`;
+      out += `<button class="tr" data-p="${p.id}"><span><b>${h(p.nome)}</b><small>${h(p.tam || '')}</small></span><span class="${isLow(p) ? 'red' : ''}">${qtxt(emStock(p))}${usoOf(p) ? `<small>+${qtxt(usoOf(p))} a uso</small>` : ''}</span><span>${eur(s.v)}</span></button>`;
     });
     tbl.innerHTML = f.length ? out : '<p class="muted">Nenhum produto encontrado.</p>';
     tbl.querySelectorAll('[data-p]').forEach(b => (b.onclick = () => go('produto/' + b.dataset.p)));
@@ -141,14 +156,17 @@ export function renderProduto(el, [id]) {
   const s = stockOf(p.id), fifo = s.lots[0];
   const lots = s.hist.slice().reverse();
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>${h(p.nome)}</h1><p class="sub">${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''} · ${qtxt(s.q)} un. · ${eur(s.v)}</p></div></header>
-    ${isLow(p) ? `<p class="warn">Baixo em stock: ${qtxt(s.q)} un. (avisa com ${p.min == null ? 1 : p.min} ou menos)</p>` : ''}
+    <header class="scr-hd"><div class="ttl"><h1>${h(p.nome)}</h1><p class="sub">${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''} · ${qtxt(emStock(p))} em stock${usoTxt(p)} · ${eur(s.v)}</p></div></header>
+    ${p.inativo ? `<p class="warn">Produto inativo: não aparece nas listas. <button class="link" data-reat>Reativar</button></p>` : ''}
+    ${isLow(p) ? `<p class="warn">Baixo em stock: ${qtxt(emStock(p))} un. fechadas${usoTxt(p)} (avisa com ${p.min == null ? 1 : p.min} ou menos)${p.base ? ` · para o stock base faltam ${qtxt(Math.max(0, p.base - emStock(p)))}` : ''}</p>` : ''}
+    <div class="card"><div class="li"><span><b>${renov(p) ? 'Stock renovável' : 'Stock não renovável'}</b><small>${renov(p) ? `Stock base ${p.base ? qtxt(p.base) + ' un.' : 'por definir'} · alerta com ${p.min == null ? 1 : p.min} un. ou menos` : 'Para gastar até ao fim, sem decidir ainda se voltas a comprar'}</small></span></div></div>
     <div class="card"><div class="li"><span><b>Valor médio de compra</b><small>Média das ${qtxt(s.q)} un. em stock, ponderada pelo preço de cada compra</small></span><b>${eur(s.medio)}</b></div></div>
     <div class="card"><h3>Entradas</h3>${lots.length ? lots.map(l => `<div class="li"><span>${l.data ? h(dShort(l.data)) + ' ' + parse(l.data).getFullYear() : 'Stock inicial'}<small>${qtxt(l.q0)} un. · ${l.q <= 0 ? 'esgotada' : 'restam ' + qtxt(l.q)}${l === fifo && l.q > 0 && s.lots.length > 1 ? ' · sai primeiro' : ''}${l.data ? ' · ' + h(l.src) : ''}</small></span><span>${eur(l.preco)}</span></div>`).join('') : '<p class="muted">Sem entradas.</p>'}
       <p class="hint">O consumo gasta primeiro a compra mais antiga.</p></div>
     <button class="btn big" data-edit>Editar produto</button>`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelector('[data-edit]').onclick = () => productForm(p);
+  const ra = el.querySelector('[data-reat]'); if (ra) ra.onclick = async () => { delete p.inativo; await db.put('products', p); toast(p.nome + ' voltou à lista de produtos'); };
 }
 
 export function productForm(p0, { nome, onSave } = {}) {
@@ -157,19 +175,26 @@ export function productForm(p0, { nome, onSave } = {}) {
   const cats = [...new Set(all.map(x => x.cat).filter(Boolean))], subs = [...new Set(all.map(x => x.sub).filter(Boolean))];
   const pn = sheet(sheetHead(p0 ? 'Editar produto' : 'Novo produto') + `<div class="form">
     <div class="fld"><label for="p-n">Nome do produto</label><input id="p-n" value="${h(p.nome)}" placeholder="Ex.: Coloração n7" ${p0 ? '' : 'autofocus'}></div>
-    <div class="row2"><div class="fld"><label for="p-t">Tamanho</label><input id="p-t" value="${h(p.tam || '')}" placeholder="Ex.: 60 ml"></div><div class="fld"><label for="p-min">Avisar com</label><input id="p-min" inputmode="numeric" value="${p.min == null ? 1 : p.min}"><small class="hint">un. ou menos</small></div></div>
+    <div class="fld"><label for="p-t">Tamanho</label><input id="p-t" value="${h(p.tam || '')}" placeholder="Ex.: 60 ml"></div>
+    <div class="seg" data-rn><button data-r="1">Stock renovável</button><button data-r="0">Stock não renovável</button></div>
+    <div class="row2" data-rbox><div class="fld"><label for="p-base">Stock base</label><input id="p-base" inputmode="decimal" value="${p.base ? qtxt(p.base) : ''}" placeholder="Ex.: 4"><small class="hint">o que deves ter para o mês</small></div><div class="fld"><label for="p-min">Stock mínimo</label><input id="p-min" inputmode="numeric" value="${p.min == null ? 1 : p.min}"><small class="hint">alerta com isto ou menos</small></div></div>
+    <p class="hint" data-nrbox>Para gastar até ao fim. Quando acabar a última unidade, a app pergunta se fica na lista ou passa a inativo.</p>
     <div class="row2"><div class="fld"><label for="p-c">Categoria</label><input id="p-c" list="p-cats" value="${h(p.cat || '')}" placeholder="Ex.: Coloração"><datalist id="p-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
       <div class="fld"><label for="p-s">Subcategoria</label><input id="p-s" list="p-subs" value="${h(p.sub || '')}" placeholder="Ex.: Tintas"><datalist id="p-subs">${subs.map(c => `<option value="${h(c)}">`).join('')}</datalist></div></div>
     <div class="row2"><div class="fld"><label for="p-q">Stock inicial (un.)</label><input id="p-q" inputmode="decimal" value="${qtxt((p.ini || {}).q || 0)}"></div><div class="fld"><label for="p-v">Valor por un. (€)</label><input id="p-v" inputmode="decimal" value="${money((p.ini || {}).preco || 0)}"></div></div>
     <p class="hint">O stock inicial é o que tens agora, antes das compras que vais registar.</p>
     <button class="btn primary big" data-save>Guardar produto</button>${p0 ? '<button class="btn danger-ghost" data-del>Apagar produto</button>' : ''}</div>`);
   const q = x => pn.querySelector(x);
+  let rv = renov(p);
+  const rUpd = () => { pn.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', (b.dataset.r === '1') === rv)); q('[data-rbox]').hidden = !rv; q('[data-nrbox]').hidden = rv; };
+  pn.querySelectorAll('[data-r]').forEach(b => (b.onclick = () => { rv = b.dataset.r === '1'; rUpd(); })); rUpd();
   q('[data-save]').onclick = async () => {
     const n = q('#p-n').value.trim().replace(/\s+/g, ' ');
     if (!n) { toast('Escreve o nome do produto'); return; }
     const dup = productByName(n); if (dup && dup.id !== p.id) { toast(n + ' já existe no Stock'); return; }
     const t = q('#p-t').value.trim();
     Object.assign(p, { nome: n, tam: t && !/\D/.test(t) ? t + ' ml' : t, cat: q('#p-c').value.trim(), sub: q('#p-s').value.trim(), min: Math.max(0, num(q('#p-min').value)), ini: { q: Math.max(0, num(q('#p-q').value)), preco: num(q('#p-v').value) } });
+    if (rv) { delete p.renov; const bs = num(q('#p-base').value); if (bs > 0) p.base = bs; else delete p.base; } else p.renov = false;
     if (!p0) p.criada = Date.now();
     const saved = await db.put('products', p); toast('Produto guardado'); pn.close(); onSave && onSave(saved);
   };
@@ -179,6 +204,20 @@ export function productForm(p0, { nome, onSave } = {}) {
     if (!(await confirmBox(`Apagar ${p.nome}?${used ? ' As compras e consumos já registados mantêm o valor, mas deixam de contar no stock.' : ''}`, 'Apagar', true))) return;
     await db.del('products', p.id); toast('Produto apagado'); pn.close(); go('stock', true);
   };
+}
+
+// Fim de stock de um produto não renovável: manter na lista ou passar a inativo
+export async function fimDeStock(ids) {
+  for (const id of [...new Set(ids)]) {
+    const p = product(id); if (!p || renov(p) || p.inativo || stockOf(id).q > 0) continue;
+    const r = await new Promise(res => {
+      let done = false;
+      const pn = sheet(`<p class="confirm-msg"><b>Fim de stock de ${h(p.nome)}</b><br>Gastaste a última unidade. Manter na lista de produtos ou passar a inativos?</p><div class="row-btns"><button class="btn" data-m>Manter na lista</button><button class="btn primary" data-i>Passar a inativos</button></div>`, { onClose: () => { if (!done) res(false); } });
+      pn.querySelector('[data-m]').onclick = () => { done = true; res(false); pn.close(); };
+      pn.querySelector('[data-i]').onclick = () => { done = true; res(true); pn.close(); };
+    });
+    if (r) { p.inativo = true; await db.put('products', p); toast(p.nome + ' passou a inativo'); }
+  }
 }
 
 // ---------- Coloração com vários números ----------
@@ -223,7 +262,7 @@ export function importarProdutos() {
     if (!novos.length) { toast('Todos estes produtos já existem no Stock'); return; }
     if (!(await confirmBox(`Acrescentar ${novos.length} ${novos.length === 1 ? 'produto' : 'produtos'} ao Stock?${ja ? ' (' + ja + ' já existem e ficam como estão)' : ''}`, 'Acrescentar'))) return;
     const out = [];
-    for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ini: { q: 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, criada: Date.now() }));
+    for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ...(x.base ? { base: +x.base } : {}), ...(x.renov === false ? { renov: false } : {}), ini: { q: 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, criada: Date.now() }));
     toast(out.length + ' produtos acrescentados'); contarSheet(out, 'produtos novos');
   };
   inp.click();
@@ -232,20 +271,25 @@ export function importarProdutos() {
 export function contarSheet(L, titulo) {
   if (!L.length) { toast('Sem produtos para contar'); return; }
   const pn = sheet(sheetHead('Contar stock' + (titulo ? ' · ' + titulo : '')) + `<div class="form">
-    <p class="muted">Escreve quantas unidades tens agora de cada um. Os que deixares como estão não mudam.</p>
-    <div class="card ct-list">${L.map(p => `<div class="li ct-row"><span><b>${h(p.nome)}</b><small>${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''}</small></span><span class="ct-in"><input data-ct="${p.id}" inputmode="decimal" value="${qtxt(stockOf(p.id).q)}" aria-label="Unidades de ${h(p.nome)}"> un.</span></div>`).join('')}</div>
+    <p class="muted">Escreve quantas unidades tens agora de cada um: fechadas (em stock) e abertas (a uso). Os que deixares como estão não mudam.</p>
+    <div class="card ct-list"><div class="li ct-row ct-hd"><span></span><span class="ct-in"><small>Em stock</small><small>A uso</small></span></div>${L.map(p => `<div class="li ct-row"><span><b>${h(p.nome)}</b><small>${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''}</small></span><span class="ct-in"><input data-ct="${p.id}" inputmode="decimal" value="${qtxt(emStock(p))}" aria-label="Em stock de ${h(p.nome)}"><input data-cu="${p.id}" inputmode="decimal" value="${qtxt(usoOf(p))}" aria-label="A uso de ${h(p.nome)}"></span></div>`).join('')}</div>
     <button class="btn primary big" data-save>Guardar contagem</button></div>`);
-  pn.querySelectorAll('[data-ct]').forEach(i => (i.onfocus = () => i.select()));
+  pn.querySelectorAll('[data-ct],[data-cu]').forEach(i => (i.onfocus = () => i.select()));
   pn.querySelector('[data-save]').onclick = async () => {
     let n = 0;
     for (const i of pn.querySelectorAll('[data-ct]')) {
-      const p = product(i.dataset.ct); if (!p || !i.value.trim()) continue;
-      const agora = stockOf(p.id).q, novo = Math.max(0, num(i.value));
-      if (Math.abs(novo - agora) < 0.001) continue;
+      const p = product(i.dataset.ct); if (!p) continue;
+      const u = pn.querySelector(`[data-cu="${p.id}"]`);
+      if (!i.value.trim() && !u.value.trim()) continue;
+      const fech = i.value.trim() ? Math.max(0, num(i.value)) : emStock(p), uso = u.value.trim() ? Math.max(0, num(u.value)) : usoOf(p);
+      const agora = stockOf(p.id).q, novo = fech + uso;
+      if (Math.abs(novo - agora) < 0.001 && Math.abs(uso - usoOf(p)) < 0.001) continue;
       p.ini = Object.assign({ q: 0, preco: 0 }, p.ini); p.ini.q = Math.max(0, Math.round(((+p.ini.q || 0) + novo - agora) * 1000) / 1000);
+      if (uso > 0) p.uso = uso; else delete p.uso;
       await db.put('products', p); n++;
     }
     toast(n ? 'Stock atualizado em ' + n + (n === 1 ? ' produto' : ' produtos') : 'Nada mudou'); pn.close();
+    fimDeStock(L.map(x => x.id));
   };
 }
 
@@ -382,6 +426,7 @@ export function addSheet(kind, edit) {
       if (!s.criada) s.criada = Date.now();
       await db.put(C ? 'purchases' : 'consumptions', s);
       toast(C ? 'Compras guardadas · ' + eur(pTotal(s)) : 'Gastos guardados'); pn.close();
+      if (!C) fimDeStock(s.items.map(i => i.productId));
     };
     const d = q('[data-del]');
     if (d) d.onclick = async () => { if (await confirmBox(C ? 'Apagar esta compra? O stock volta a ser recalculado.' : 'Apagar este consumo? O stock volta a ser recalculado.', 'Apagar', true)) { await db.del(C ? 'purchases' : 'consumptions', s.id); toast('Apagado'); pn.close(); } };
