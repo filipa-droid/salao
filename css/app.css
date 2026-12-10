@@ -556,3 +556,6 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .chosen .chosen-bt{flex-direction:row;gap:14px;flex:none}
 .ficha-sh .scr-hd{margin-top:0}
 .ficha-bt{margin-top:8px;width:100%}
+.cal-bt{position:relative;cursor:pointer}
+.cal-bt input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;padding:0;min-height:0}
+.btn.hoje-on{background:var(--lav);border-color:var(--lav-b);color:var(--ink)}

@@ -25,7 +25,7 @@ function topBar(vista, d) {
   const t = todayIso();
   const isNow = vista === 'dia' ? d === t : iso(monday(parse(d))) === iso(monday(today()));
   return `<div class="seg" role="tablist"><button role="tab" class="${vista === 'semana' ? 'on' : ''}" data-v="semana">Semanal</button><button role="tab" class="${vista === 'dia' ? 'on' : ''}" data-v="dia">Diária</button></div>
-  <div class="nav-arrows">${isNow ? '' : `<button class="btn sm" data-today>Hoje</button>`}<button class="icon-btn bd" data-prev aria-label="${vista === 'dia' ? 'Dia anterior' : 'Semana anterior'}">${icon('left')}</button><button class="icon-btn bd" data-next aria-label="${vista === 'dia' ? 'Dia seguinte' : 'Semana seguinte'}">${icon('right')}</button></div>`;
+  <div class="nav-arrows"><button class="btn sm${isNow ? ' hoje-on' : ''}" data-today>Hoje</button><label class="icon-btn bd cal-bt" aria-label="Abrir calendário">${icon('agenda', 20)}<input type="date" class="dnative" data-pick2 value="${d}" aria-label="Escolher dia no calendário"></label><button class="icon-btn bd" data-prev aria-label="${vista === 'dia' ? 'Dia anterior' : 'Semana anterior'}">${icon('left')}</button><button class="icon-btn bd" data-next aria-label="${vista === 'dia' ? 'Dia seguinte' : 'Semana seguinte'}">${icon('right')}</button></div>`;
 }
 
 function wireTop(el, vista, d) {
@@ -39,8 +39,7 @@ function wireTop(el, vista, d) {
   const cl = el.querySelector('[data-colar]'); if (cl) cl.onclick = () => colarEm(d);
   const cx = el.querySelector('[data-clipx]'); if (cx) cx.onclick = () => { M.clip.v = null; go(location.hash.slice(2), true); };
   el.querySelector('[data-caixa]').onclick = () => caixaSheet(cxDia(d), () => go(location.hash.slice(2), true));
-  const pick = el.querySelector('[data-pick]');
-  if (pick) pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true);
+  el.querySelectorAll('[data-pick],[data-pick2]').forEach(pick => (pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true)));
 }
 
 // dia da caixa: na semana, hoje se estiver nessa semana, senão o dia escolhido
