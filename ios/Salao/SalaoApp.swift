@@ -8,7 +8,11 @@ struct SalaoApp: App {
     var body: some Scene {
         WindowGroup {
             WebContainer(controller: web)
+                #if targetEnvironment(macCatalyst)
+                .ignoresSafeArea(edges: .bottom) // no Mac, por baixo da barra da janela
+                #else
                 .ignoresSafeArea()
+                #endif
                 .background(Color("LaunchBackground").ignoresSafeArea())
         }
         .onChange(of: scenePhase) { phase in

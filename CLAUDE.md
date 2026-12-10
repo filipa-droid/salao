@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v83`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v84`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -35,7 +35,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 |---|---|
 | `index.html`, `css/app.css` | Casca da app e todo o estilo (cores em variáveis `:root`) |
 | `js/app.js` | Arranque, navegação entre ecrãs, migrações (`zappyhist.corrigeMatiza()`, `series.prolongar()`) |
-| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar. `DB_VERSION = 2` |
+| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar, `applyRemote` (sincronização). `DB_VERSION = 3`. `del()` regista o apagado em `apagados` |
 | `js/model.js` | Regras de negócio: marcações, preços, estados, cores (`stCls`, `isDesm`, `agendaDay`, `dayBlocks`, preços pessoais `priceFor`/`precosItens`, copiar/colar marcações) |
 | `js/agenda.js` | Vista de dia/semana, barra de topo (setas, Hoje, calendário), legenda |
 | `js/marcacao.js` | Formulário de marcação e de bloqueio, ficha da cliente dentro da marcação (`verFicha`) |
@@ -48,9 +48,11 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/zappyhist.js` | Histórico importado do programa antigo (Zappy) |
 | `js/menu.js` | Menu, definições, cores, cópia de segurança (exportar/importar JSON) |
 | `js/util.js` | Utilitários (datas ISO, `enhanceDates`, folhas/sheets, etc.) |
+| `js/sync.js` | Sincronização Mac ↔ iPhone pelo servidor (só nas apps nativas), aviso `#syncbar` |
+| `ios/` | App nativa (iPhone e Mac via Mac Catalyst) que leva a app web lá dentro; ver `ios/README.md` |
 
 ### Stores do IndexedDB
-`settings, clients, services, bookings, blocks, notes, products, purchases, consumptions, expenses, closings, caixas`
+`settings, clients, services, bookings, blocks, notes, products, purchases, consumptions, expenses, closings, caixas, apagados`
 
 ### Modelo de dados (resumo)
 - **Marcação** (`bookings`): `{data, inicio, clientId, famId, items:[{serviceId, pk?, nome, dur, preco}], estado: marcada|pre|falta|cancelada, desm?, pago:{metodo, itens, desconto, total, em, manual}, notas, serie, oculta, zappy}`.
@@ -63,7 +65,13 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - `emStock = q − uso`. O aviso de mínimo só conta o que está em stock, e só para renováveis.
 - **Caixa** (`caixas`): `{id:'cx-AAAA-MM-DD', v:2, data, em, linhas, total, tips, a?, b?}`. Por defeito conta só pagamentos ainda não fechados noutra caixa; `CORTE = '2026-12-08'` (tudo pago até essa data conta como já recebido). `a`/`b` = período escolhido à mão. Marcações Zappy ficam de fora.
 
+### Sincronização (apps do Mac e do iPhone)
+- Ficheiro `agenda-sync.json` na pasta WebDAV da «Cópia no servidor» (NAS do Daniel). Lido/gravado pela ponte nativa (`syncLer`/`syncGravar` em `WebController.swift` → `NasBackup.swift`, com ETag; 412 = conflito → repete).
+- Junção registo a registo por `updatedAt` (mais recente ganha; empate fica o local); `apagados` (`{id:'store/id', at}`) ganha a alterações mais antigas e esquece-se ao fim de 1 ano. Importar/apagar tudo NÃO se propaga.
+- Sincroniza ao abrir, 3 s após cada alteração, de minuto a minuto (GET com If-None-Match) e ao sair/voltar. Falha → aviso no topo (Mac: com botão Exportar cópia).
+- Ecrã ≥ 1000 px: menu fixo à esquerda (`#side`), semana com 7 dias, folhas como painel à direita.
+
 ## Pendentes / ideias em aberto
 - Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`); faltam preços dos produtos Redken.
 - Durações estimadas dos serviços Zappy podem precisar de correção.
-- Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas, sincronização entre aparelhos (precisa de decisão da utilizadora — implica guardar dados online).
+- Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas.

@@ -1,7 +1,8 @@
 // Base de dados local (IndexedDB). Tudo fica guardado neste aparelho.
 const DB_NAME = 'salao';
-const DB_VERSION = 2;
-export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings', 'caixas'];
+const DB_VERSION = 3;
+// 'apagados': registo do que se apagou (para a sincronização apagar também nos outros aparelhos)
+export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings', 'caixas', 'apagados'];
 
 let dbp = null;
 function open() {
@@ -53,7 +54,36 @@ export async function put(s, obj) {
 export async function del(s, id) {
   await tx(s, 'readwrite', st => req(st.delete(id)));
   cache[s] = all(s).filter(x => x.id !== id);
+  if (s !== 'apagados') {
+    const t = { id: s + '/' + id, s, rid: id, at: Date.now() };
+    await tx('apagados', 'readwrite', st => req(st.put(t)));
+    const a = cache.apagados || (cache.apagados = []);
+    const i = a.findIndex(x => x.id === t.id);
+    if (i >= 0) a[i] = t; else a.push(t);
+  }
   changed();
+}
+
+// Sincronização: grava o que veio do outro aparelho tal como está (sem mudar updatedAt nem registar apagados)
+export async function applyRemote(puts, dels) {
+  // se entretanto se mexeu nalguma coisa aqui, a alteração mais recente fica (vai na próxima sincronização)
+  puts = Object.assign({}, puts); dels = Object.assign({}, dels);
+  const tombs = new Map([...all('apagados'), ...(puts.apagados || [])].map(x => [x.id, x]));
+  for (const s in puts) if (s !== 'apagados') puts[s] = puts[s].filter(o => { const c = get(s, o.id); return !c || (c.updatedAt || 0) <= (o.updatedAt || 0); });
+  for (const s in dels) if (s !== 'apagados') dels[s] = dels[s].filter(id => { const c = get(s, id), k = tombs.get(s + '/' + id); return !c || !k || (c.updatedAt || 0) <= k.at; });
+  const db = await open();
+  await new Promise((resolve, reject) => {
+    const t = db.transaction(STORES, 'readwrite');
+    for (const s in puts) { const st = t.objectStore(s); for (const o of puts[s]) st.put(o); }
+    for (const s in dels) { const st = t.objectStore(s); for (const id of dels[s]) st.delete(id); }
+    t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
+  });
+  for (const s in puts) {
+    const a = cache[s] || (cache[s] = []);
+    for (const o of puts[s]) { const i = a.findIndex(x => x.id === o.id); if (i >= 0) a[i] = o; else a.push(o); }
+  }
+  for (const s in dels) { const ids = new Set(dels[s]); cache[s] = all(s).filter(x => !ids.has(x.id)); }
+  ver++; subs.forEach(f => f());
 }
 // Nº de cliente: cada cliente e cada familiar tem um número único (para sincronizar bases de dados).
 // Quem ainda não tem recebe o seguinte livre, pela ordem em que foi criada.
@@ -108,4 +138,5 @@ const subs = new Set();
 export function onChange(fn) { subs.add(fn); return () => subs.delete(fn); }
 let pending = false;
 export let ver = 0; // muda a cada alteração (para cálculos em cache)
-function changed() { ver++; if (pending) return; pending = true; queueMicrotask(() => { pending = false; subs.forEach(f => f()); }); }
+export let localVer = 0; // muda só com alterações feitas neste aparelho (put/del/importar)
+function changed() { ver++; localVer++; if (pending) return; pending = true; queueMicrotask(() => { pending = false; subs.forEach(f => f()); }); }

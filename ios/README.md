@@ -50,6 +50,22 @@ Se mudares as letras (fonts) no `index.html`, corre uma vez no Terminal, dentro 
 scripts/update-fonts.sh
 ```
 
+## App do Mac
+
+É a mesma app (Mac Catalyst), com o menu sempre aberto à esquerda e a semana inteira à vista.
+No Xcode, escolhe **My Mac (Mac Catalyst)** no topo e carrega em **▶ Run**; ou, no Terminal, dentro de `salao/ios`:
+```bash
+xcodebuild -project Salao.xcodeproj -scheme Salao -configuration Release -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build -allowProvisioningUpdates build
+```
+e copia `build/Build/Products/Release-maccatalyst/Agenda.app` para Aplicações. No Mac a app não expira.
+As cópias automáticas ficam em **Documentos › Agenda › Cópias automáticas**.
+
+## Sincronização entre o Mac e o iPhone
+
+Em cada app, liga **Definições › Cópia no servidor** (o mesmo utilizador nas duas). A partir daí as duas apps
+juntam as alterações pelo servidor: ao abrir, poucos segundos depois de mudares algo e de minuto a minuto.
+Se o servidor falhar, aparece um aviso no topo; no Mac há um botão para **Exportar cópia** e importá-la à mão no iPhone.
+
 ## Fazer o ficheiro .ipa (para o SideInstaller)
 
 Dentro de `salao/ios`, no Terminal:
@@ -66,5 +82,6 @@ Fica em `ios/dist/Agenda.ipa`. Instala-se com o SideInstaller (ver `GUIA-INSTALA
 | `Salao/WebController.swift` | A janela com a app web, partilha, telefone e cópias automáticas |
 | `Salao/NasBackup.swift` | Cópia no servidor (palavra-passe guardada no Keychain do iPhone) |
 | `Salao/LocalSchemeHandler.swift` | Serve a app web dentro da app, em `salao://localhost/` |
+| `Salao/Salao-Mac.entitlements` | Acesso ao porta-chaves na app do Mac |
 | `Salao/fonts/` | As letras, para funcionar sem internet |
 | `scripts/sync-web.sh` | Copia a app web para dentro da app (o Xcode corre-o sozinho) |

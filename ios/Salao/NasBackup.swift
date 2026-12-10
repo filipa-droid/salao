@@ -20,15 +20,39 @@ final class NasBackup {
         if t.isEmpty { t = defaultFolder }
         if !t.lowercased().hasPrefix("http://") && !t.lowercased().hasPrefix("https://") { t = "https://" + t }
         if !t.hasSuffix("/") { t += "/" }
-        guard let u = URL(string: t), u.scheme?.lowercased() == "https", u.host?.isEmpty == false else { return nil }
+        #if DEBUG
+        let okScheme: Set<String> = ["https", "http"]
+        #else
+        let okScheme: Set<String> = ["https"]
+        #endif
+        guard let u = URL(string: t), okScheme.contains(u.scheme?.lowercased() ?? ""), u.host?.isEmpty == false else { return nil }
+        #if DEBUG
+        if u.scheme?.lowercased() == "http", !["localhost", "127.0.0.1"].contains(u.host ?? "") { return nil }
+        #endif
         return u
     }
 
     private let defaults = UserDefaults.standard
+
+    #if DEBUG
+    /// Só para testes automáticos: SALAO_TEST_NAS="utilizador|palavra|http://127.0.0.1:porta/pasta/"
+    /// liga a cópia no servidor sem escrever nada no ecrã. Nunca usado no dia a dia.
+    private init() {
+        if let t = ProcessInfo.processInfo.environment["SALAO_TEST_NAS"] {
+            let p = t.components(separatedBy: "|")
+            if p.count == 3, let u = Self.normalise(p[2]), ["localhost", "127.0.0.1"].contains(u.host ?? "") {
+                defaults.set(u.absoluteString, forKey: "nas.url")
+                savePassword(p[1], user: p[0])
+                defaults.set(p[0], forKey: "nas.user")
+                defaults.set(false, forKey: "nas.authBroken")
+            }
+        }
+    }
+    #endif
     private let keychainService = "pt.salao.agenda.nas"
 
     enum Failure: LocalizedError {
-        case notConnected, auth, offline, server(Int), badURL
+        case notConnected, auth, offline, server(Int), badURL, conflict
         var errorDescription: String? {
             switch self {
             case .notConnected: return "A cópia no servidor não está ligada."
@@ -37,6 +61,7 @@ final class NasBackup {
             case .server(404): return "Não encontrei a pasta no servidor. Confirma o endereço."
             case .server(let c): return "O servidor respondeu com um erro (\(c)). Tenta mais tarde."
             case .badURL: return "O endereço do servidor tem de começar por https://"
+            case .conflict: return "CONFLITO"
             }
         }
     }
@@ -52,7 +77,8 @@ final class NasBackup {
     private var authBroken: Bool { defaults.bool(forKey: "nas.authBroken") }
 
     func status() -> [String: Any] {
-        var s: [String: Any] = ["ligado": isConnected, "servidor": folder.absoluteString, "servidorPadrao": Self.defaultFolder]
+        var s: [String: Any] = ["ligado": isConnected, "servidor": folder.absoluteString, "servidorPadrao": Self.defaultFolder,
+                                "mac": ProcessInfo.processInfo.isMacCatalystApp || ProcessInfo.processInfo.isiOSAppOnMac]
         if let u = user { s["utilizador"] = u }
         if let d = lastUpload { s["ultima"] = d.timeIntervalSince1970 * 1000 }
         if let e = lastError { s["erro"] = e }
@@ -126,6 +152,60 @@ final class NasBackup {
         return String(decoding: data, as: UTF8.self)
     }
 
+    // MARK: Sync (one shared file that both apps read, merge and write back)
+
+    static let syncFile = "agenda-sync.json"
+
+    /// Reads the sync file. With `knownTag`, answers `["igual": true]` if it did not change.
+    /// A missing file answers no `texto`. `etag` is the server's ETag or, if it gives none, a hash.
+    func syncRead(knownTag: String?) async throws -> [String: Any] {
+        let (u, p) = try syncLogin()
+        do { return try await syncReadInner(knownTag: knownTag, u, p) } catch { if case Failure.auth = error { remember(error) }; throw error }
+    }
+
+    private func syncReadInner(knownTag: String?, _ u: String, _ p: String) async throws -> [String: Any] {
+        let url = folder.appendingPathComponent(Self.syncFile)
+        var h: [String: String] = [:]
+        if let k = knownTag, !k.hasPrefix("h:") { h["If-None-Match"] = k }
+        let (data, code, tag) = try await sendFull("GET", url, user: u, password: p, headers: h, ok: [200, 304, 404])
+        if code == 304 { return ["igual": true] }
+        if code == 404 { return ["etag": NSNull()] }
+        let etag = tag ?? ("h:" + Self.hash(data))
+        if let k = knownTag, k == etag { return ["igual": true] }
+        return ["texto": String(decoding: data, as: UTF8.self), "etag": etag]
+    }
+
+    /// Writes the sync file only if nobody changed it since `etag` was read (nil = it did not exist).
+    /// Throws `.conflict` if someone did.
+    func syncWrite(_ json: String, etag: String?) async throws -> String {
+        let (u, p) = try syncLogin()
+        do { return try await syncWriteInner(json, etag: etag, u, p) } catch { if case Failure.auth = error { remember(error) }; throw error }
+    }
+
+    private func syncWriteInner(_ json: String, etag: String?, _ u: String, _ p: String) async throws -> String {
+        let url = folder.appendingPathComponent(Self.syncFile)
+        let body = Data(json.utf8)
+        var h = ["Content-Type": "application/json"]
+        if let e = etag, !e.hasPrefix("h:") { h["If-Match"] = e }
+        else if etag == nil { h["If-None-Match"] = "*" }
+        else if let e = etag {
+            // the server gives no ETag: check by hand that the file is still the one that was read
+            let (cur, code, _) = try await sendFull("GET", url, user: u, password: p, ok: [200, 404])
+            if code == 404 || "h:" + Self.hash(cur) != e { throw Failure.conflict }
+        }
+        let (_, code, tag) = try await sendFull("PUT", url, user: u, password: p, body: body, headers: h, ok: [200, 201, 204, 412])
+        if code == 412 { throw Failure.conflict }
+        return tag ?? ("h:" + Self.hash(body))
+    }
+
+    /// After a wrong password nothing is tried again (the NAS blocks addresses that fail too often).
+    private func syncLogin() throws -> (String, String) {
+        if authBroken { throw Failure.auth }
+        return try login()
+    }
+
+    private static func hash(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
+
     // MARK: HTTP
 
     private func login() throws -> (String, String) {
@@ -152,42 +232,53 @@ final class NasBackup {
 
     private func send(_ method: String, _ url: URL, user: String, password: String, body: Data? = nil,
                       headers: [String: String] = [:], ok: Set<Int>) async throws -> Data {
+        try await sendFull(method, url, user: user, password: password, body: body, headers: headers, ok: ok).0
+    }
+
+    private func sendFull(_ method: String, _ url: URL, user: String, password: String, body: Data? = nil,
+                          headers: [String: String] = [:], ok: Set<Int>) async throws -> (Data, Int, String?) {
         var r = URLRequest(url: url)
         r.httpMethod = method
+        r.cachePolicy = .reloadIgnoringLocalCacheData
         r.httpBody = body
         r.setValue("Basic " + Data("\(user):\(password)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: r) } catch { throw Failure.offline }
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if ok.contains(code) { return data }
+        let http = resp as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
+        if ok.contains(code) { return (data, code, http?.value(forHTTPHeaderField: "ETag")) }
         if code == 401 || code == 403 { throw Failure.auth }
         throw Failure.server(code)
     }
 
     // MARK: Keychain
 
+    private func kc(_ q: [String: Any]) -> CFDictionary { q as CFDictionary }
+
     private func password() -> String? {
         guard let u = user else { return nil }
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
                                 kSecAttrAccount as String: u, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        guard SecItemCopyMatching(kc(q), &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
 
     private func savePassword(_ password: String, user: String) {
         deletePassword()
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
-                                kSecAttrAccount as String: user, kSecValueData as String: Data(password.utf8),
-                                // readable while locked after the first unlock, so background uploads work
-                                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        SecItemAdd(q as CFDictionary, nil)
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
+                                kSecAttrAccount as String: user, kSecValueData as String: Data(password.utf8)]
+        #if !targetEnvironment(macCatalyst)
+        // readable while locked after the first unlock, so background uploads work
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif // no Mac fica no porta-chaves normal da sessão
+        SecItemAdd(kc(q), nil)
     }
 
     private func deletePassword() {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService]
-        SecItemDelete(q as CFDictionary)
+        SecItemDelete(kc(q))
     }
 }
 

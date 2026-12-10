@@ -1,6 +1,7 @@
 // Arranque e navegação
 import * as db from './db.js';
-import { $, icon, toast, enhanceDates, autoGrow } from './util.js';
+import * as sync from './sync.js';
+import { $, h, icon, toast, enhanceDates, autoGrow } from './util.js';
 import * as agenda from './agenda.js';
 import * as clientes from './clientes.js';
 import * as menu from './menu.js';
@@ -49,6 +50,16 @@ function route() {
   el.scrollTop = keep;
   if (keepIn != null) { const s2 = el.querySelector('[data-scroll]'); if (s2) requestAnimationFrame(() => (s2.scrollTop = keepIn)); }
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (TAB[name] || '')));
+  pintaLado();
+}
+
+// Ecrã grande (Mac): menu sempre aberto à esquerda
+export const largo = () => matchMedia('(min-width: 1000px)').matches;
+function pintaLado() {
+  const sd = $('#side');
+  if (!largo()) { sd.innerHTML = ''; return; }
+  sd.innerHTML = `<div class="sd-hd"><b>${h(db.settings().nome)}</b></div>` + menu.menuHtml();
+  sd.querySelectorAll('[data-to]').forEach(b => (b.onclick = () => go(b.dataset.to)));
 }
 
 async function start() {
@@ -64,9 +75,10 @@ async function start() {
   let day = new Date().toDateString();
   const tick = () => { const d = new Date().toDateString(); if (d !== day) { day = d; route(); } };
   // ao rodar o ecrã ou mudar o tamanho da janela, a agenda volta a ajustar-se
-  let rz, lastW = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW) return; lastW = innerWidth; if (/^#\/?agenda|^$/.test(location.hash) && !document.querySelector('.sheet')) { cur = ''; route(); } }, 250); });
+  let rz, lastW = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW) return; lastW = innerWidth; pintaLado(); if (/^#\/?agenda|^$/.test(location.hash) && !document.querySelector('.sheet')) { cur = ''; route(); } }, 250); });
   setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   route();
+  sync.iniciar(); // só nas apps do Mac e do iPhone
   // Atualizações: ao voltar à app procura versão nova; quando chega, recarrega sozinha (se não estiveres a meio de um formulário)
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const had = !!navigator.serviceWorker.controller;

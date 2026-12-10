@@ -137,7 +137,11 @@ final class WebController: NSObject, ObservableObject {
     private static func writeLocalCopy(_ json: String) {
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        #if targetEnvironment(macCatalyst)
+        let dir = docs.appendingPathComponent("Agenda/Cópias automáticas", isDirectory: true) // no Mac: Documentos › Agenda
+        #else
         let dir = docs.appendingPathComponent("Cópias automáticas", isDirectory: true)
+        #endif
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
         let file = dir.appendingPathComponent("salao-auto-\(f.string(from: Date())).json")
@@ -271,6 +275,11 @@ private final class NasHandler: NSObject, WKScriptMessageHandlerWithReply {
                     replyHandler(try await nas.list().map { ["nome": $0.name, "data": $0.date.map { f.string(from: $0) } ?? "", "tamanho": $0.size] }, nil)
                 case "abrir":
                     replyHandler(try await nas.download(b["nome"] as? String ?? ""), nil)
+                case "syncLer":
+                    replyHandler(try await nas.syncRead(knownTag: b["etag"] as? String), nil)
+                case "syncGravar":
+                    let tag = try await nas.syncWrite(b["texto"] as? String ?? "", etag: b["etag"] as? String)
+                    replyHandler(["etag": tag], nil)
                 case "desligar":
                     nas.disconnect()
                     replyHandler(nas.status(), nil)

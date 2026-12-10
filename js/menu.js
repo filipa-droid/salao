@@ -4,19 +4,14 @@ import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable } from './util.js';
 import { go, back } from './app.js';
 
-// Menu: gaveta lateral que abre por cima do ecrã (como no protótipo)
-export function openDrawer() {
-  if (document.querySelector('.drawer')) return;
+// Itens do menu (usados no menu que abre por cima e na barra lateral do ecrã grande)
+export function menuHtml() {
   const s = db.settings();
   const dias = s.ultimaCopia ? Math.floor((Date.now() - s.ultimaCopia) / 864e5) : null;
   const cur = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'agenda';
   const sec = { cliente: 'clientes', produto: 'stock', grafico: 'compras' }[cur] || cur;
   const it = (k, ic, t, to, o = {}) => `<button class="dr-it${sec === k ? ' on' : ''}${o.sub ? ' sub' : ''}${o.soon ? ' soon' : ''}" ${o.soon ? 'data-soon' : `data-to="${to}"`}>${ic ? icon(ic) : ''}<span>${t}</span>${o.soon ? '<em>em breve</em>' : ''}</button>`;
-  const wrap = document.createElement('div');
-  wrap.className = 'drawer';
-  wrap.innerHTML = `<div class="drawer-bd"></div><aside class="drawer-pn" role="dialog" aria-modal="true" aria-label="Menu">
-    <div class="dr-hd"><b>Menu</b><button data-close aria-label="Fechar menu">${icon('x')}</button></div>
-    <nav aria-label="Menu principal">
+  return `<nav aria-label="Menu principal">
       ${it('agenda', 'agenda', 'Agenda', 'agenda/dia')}
       ${it('clientes', 'clientes', 'Clientes', 'clientes')}
       ${it('servicos', 'scissors', 'Serviços', 'servicos')}
@@ -30,7 +25,17 @@ export function openDrawer() {
       ${it('meses', 'agenda', 'Definir meses', 'meses')}
       ${it('definicoes', 'gear', 'Definições e cópias', 'definicoes')}
     </nav>
-    ${dias === null || dias >= 7 ? `<button class="dr-copy" data-to="definicoes">${icon('download', 18)}<span><b>${dias === null ? 'Ainda sem cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Toca para guardar uma cópia</small></span></button>` : ''}
+${dias === null || dias >= 7 ? `<button class="dr-copy" data-to="definicoes">${icon('download', 18)}<span><b>${dias === null ? 'Ainda sem cópia de segurança' : 'Última cópia há ' + dias + ' dias'}</b><small>Toca para guardar uma cópia</small></span></button>` : ''}`;
+}
+
+// Menu: gaveta lateral que abre por cima do ecrã (como no protótipo)
+export function openDrawer() {
+  if (document.querySelector('.drawer')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer';
+  wrap.innerHTML = `<div class="drawer-bd"></div><aside class="drawer-pn" role="dialog" aria-modal="true" aria-label="Menu">
+    <div class="dr-hd"><b>Menu</b><button data-close aria-label="Fechar menu">${icon('x')}</button></div>
+    ${menuHtml()}
   </aside>`;
   document.body.appendChild(wrap);
   const close = () => { wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); document.removeEventListener('keydown', esc); };
@@ -210,6 +215,18 @@ function coresLigar(el) {
   };
 }
 
+// Exportar cópia (também usado pelo aviso de sincronização)
+export async function exportarCopia() {
+  const d = new Date(), nm = `salao-copia-${todayIso()}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.json`;
+  await db.saveSettings({ ultimaCopia: Date.now() });
+  const text = JSON.stringify(db.exportData());
+  const file = new File([text], nm, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Cópia do salão' }); toast('Cópia guardada'); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  download(nm, text); toast('Cópia descarregada: ' + nm);
+}
+
 export function renderDefinicoes(el) {
   const s = db.settings();
   const hopts = (sel, a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(x => `<option value="${x}"${x === sel ? ' selected' : ''}>${String(x % 24).padStart(2, '0')}:00</option>`).join('');
@@ -249,16 +266,7 @@ export function renderDefinicoes(el) {
     await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, regraMes: q('#d-rm').value, diaInicio: +q('#d-di').value });
     toast('Definições guardadas');
   };
-  q('[data-exp]').onclick = async () => {
-    const d = new Date(), nm = `salao-copia-${todayIso()}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.json`;
-    await db.saveSettings({ ultimaCopia: Date.now() });
-    const text = JSON.stringify(db.exportData());
-    const file = new File([text], nm, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Cópia do salão' }); toast('Cópia guardada'); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    download(nm, text); toast('Cópia descarregada: ' + nm);
-  };
+  q('[data-exp]').onclick = exportarCopia;
   q('[data-imp]').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é uma cópia válida'); return; }
