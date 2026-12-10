@@ -1,0 +1,70 @@
+# Agenda do salão — notas para o Claude Code
+
+App instalável (PWA) de gestão de um salão de cabeleireiro: agenda, clientes, caixa, stock, contabilidade.
+A dona do salão é a única utilizadora. **Responde sempre em português europeu (PT-PT), de forma concisa.**
+
+- App publicada: https://filipa-droid.github.io/salao/ (GitHub Pages, publica a partir de `main`).
+- Sem build, sem dependências: HTML + CSS + ES modules em JS puro.
+
+## Regras que não se podem quebrar
+
+- **Os dados das clientes vivem só no aparelho (IndexedDB).** Nunca pôr dados reais de clientes no repositório (é público), em ficheiros de teste, em capturas de ecrã ou em serviços externos. Nomes e preços de produtos não são dados de clientes.
+- Nunca incluir dados pessoais da utilizadora (email, etc.) em pedidos a serviços externos nem em commits.
+- Há commits de outras pessoas no repositório (ex.: uma cópia de segurança para NAS). **Nunca descartar commits de outros**: antes de publicar, sempre `git pull --rebase`. Nada de `push --force` nem reescrita de histórico sem autorização explícita.
+- Perguntar antes de mudanças grandes (ex.: sincronização online, que obrigaria a guardar dados de clientes fora do aparelho).
+
+## Como publicar uma alteração
+
+1. Editar os ficheiros.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v83`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
+4. `git pull --rebase && git push`.
+5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
+6. No telemóvel, a app atualiza ao reabrir (às vezes é preciso fechar e abrir duas vezes).
+
+## Testar localmente
+
+```sh
+python3 -m http.server 8765   # na pasta do repositório
+```
+Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport de telemóvel, ~390×844). `window.__app.db` está exposto para preparar dados de teste. Usar sempre **dados inventados**.
+
+## Estrutura
+
+| Ficheiro | O quê |
+|---|---|
+| `index.html`, `css/app.css` | Casca da app e todo o estilo (cores em variáveis `:root`) |
+| `js/app.js` | Arranque, navegação entre ecrãs, migrações (`zappyhist.corrigeMatiza()`, `series.prolongar()`) |
+| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar. `DB_VERSION = 2` |
+| `js/model.js` | Regras de negócio: marcações, preços, estados, cores (`stCls`, `isDesm`, `agendaDay`, `dayBlocks`, preços pessoais `priceFor`/`precosItens`, copiar/colar marcações) |
+| `js/agenda.js` | Vista de dia/semana, barra de topo (setas, Hoje, calendário), legenda |
+| `js/marcacao.js` | Formulário de marcação e de bloqueio, ficha da cliente dentro da marcação (`verFicha`) |
+| `js/caixa.js` | Pagamento de uma marcação e ações (falta, desmarcou, desmarcar, ocultar, repor) |
+| `js/fechocaixa.js` | Fecho de caixa diário |
+| `js/clientes.js` | Lista e ficha de clientes (`renderFicha`) |
+| `js/stock.js` | Produtos, compras, consumos, contagem de stock |
+| `js/contab.js`, `js/relatorios.js` | Despesas, contabilidade, relatórios |
+| `js/series.js` | Marcações em série (repetidas) |
+| `js/zappyhist.js` | Histórico importado do programa antigo (Zappy) |
+| `js/menu.js` | Menu, definições, cores, cópia de segurança (exportar/importar JSON) |
+| `js/util.js` | Utilitários (datas ISO, `enhanceDates`, folhas/sheets, etc.) |
+
+### Stores do IndexedDB
+`settings, clients, services, bookings, blocks, notes, products, purchases, consumptions, expenses, closings, caixas`
+
+### Modelo de dados (resumo)
+- **Marcação** (`bookings`): `{data, inicio, clientId, famId, items:[{serviceId, pk?, nome, dur, preco}], estado: marcada|pre|falta|cancelada, desm?, pago:{metodo, itens, desconto, total, em, manual}, notas, serie, oculta, zappy}`.
+  - `desm`: a cliente desmarcou mas a marcação fica visível na agenda (lilás). `isDesm(b) = estado==='cancelada' && desm && !pago`.
+  - `zappy`: veio do histórico antigo; serviços Zappy ocultos têm `zappy:true`, `cat:'Serviços Zappy'`.
+- **Preços pessoais**: `cliente.precos[chave]` (ver `M.pkSid`, `M.novaPk`, `M.priceFor`).
+- **Bloqueios** (`blocks`): repetição `rep` inclui `diario` (de `data` até `ate`, inclusive); exceções em `excl`.
+- **Stock**: razão FIFO a partir de `product.ini {q, preco}` + compras + consumos.
+  - `renov === false` → não renovável (ao chegar a 0 pergunta se passa a inativo); `inativo`; `base` (stock base), `min` (stock mínimo); `uso` (unidades abertas, "a uso").
+  - `emStock = q − uso`. O aviso de mínimo só conta o que está em stock, e só para renováveis.
+- **Caixa** (`caixas`): `{id:'cx-AAAA-MM-DD', v:2, data, em, linhas, total, tips, a?, b?}`. Por defeito conta só pagamentos ainda não fechados noutra caixa; `CORTE = '2026-12-08'` (tudo pago até essa data conta como já recebido). `a`/`b` = período escolhido à mão. Marcações Zappy ficam de fora.
+
+## Pendentes / ideias em aberto
+- Confirmar com a utilizadora se as setas da agenda já funcionam bem no iPhone.
+- Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`); faltam preços dos produtos Redken.
+- Durações estimadas dos serviços Zappy podem precisar de correção.
+- Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas, sincronização entre aparelhos (precisa de decisão da utilizadora — implica guardar dados online).
