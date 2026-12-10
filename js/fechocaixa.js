@@ -7,8 +7,8 @@ import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox,
 const cid = d => 'cx-' + d;
 export const fechada = d => db.get('caixas', cid(d));
 
-// A caixa de um dia junta tudo desde o fecho anterior: os dias sem caixa fechada entram no fecho seguinte.
-// Sem nenhum fecho antes, vai até 6 dias atrás. As marcações importadas da Zappy não contam.
+// A caixa de um dia junta todos os pagamentos que ainda não estão noutra caixa fechada (os dias sem caixa entram no fecho seguinte).
+// Os pagos até CORTE contam como já recebidos. As marcações importadas da Zappy não contam.
 // «Desde» escolhido à mão numa caixa (fica guardado no fecho; antes de fechar fica em rascDesde)
 // «Até» à mão: f.b / rascAte (por defeito, o próprio dia)
 const rascDesde = {}, rascAte = {};
@@ -16,10 +16,11 @@ export function fim(d) { const f = fechada(d); return (f && f.b) || rascAte[d] |
 export function inicio(d) {
   const f = fechada(d), man = (f && f.a) || rascDesde[d];
   if (man && man <= fim(d)) return man;
-  // o fecho anterior acaba no seu «até» (se foi escolhido) ou no próprio dia
-  const ant = db.all('caixas').filter(c => c.data < d).map(c => c.b && c.b > c.data ? c.b : c.data).sort().pop();
-  return ant ? addIso(ant, 1) : addIso(d, -6);
+  // por defeito: tudo o que ainda não está em nenhuma caixa fechada (os já fechados saem em recebidos())
+  return CORTE < d ? addIso(CORTE, 1) : d;
 }
+// tudo o que foi pago até 8 dez 2026 conta como já recebido no dia da marcação: não entra em nenhuma caixa
+const CORTE = '2026-12-08';
 const doPeriodo = d => { const a = inicio(d), z = fim(d); return M.bookings().filter(b => b.data >= a && b.data <= z && !b.zappy).sort((x, y) => (x.data + x.inicio).localeCompare(y.data + y.inicio)); };
 // pagamentos que já estão noutra caixa fechada não voltam a entrar (mesmo que as datas se sobreponham)
 const jaFechados = d => new Set(db.all('caixas').filter(c => c.data !== d).flatMap(c => (c.linhas || []).map(x => x.id)));
@@ -53,7 +54,7 @@ export function caixaSheet(d, onChange) {
     const tot = L.reduce((t, x) => t + x.valor, 0);
     let html = `<label class="cx-dia date-pick"><b>${h(dWeek(d))} ▾</b><input type="date" data-cxd value="${d}" aria-label="Escolher dia"></label>
       <p class="hint cx-dh">Conta os pagamentos:</p><div class="row2 cx-desde"><div class="fld"><label for="cx-a">Desde</label><input type="date" class="dnative" id="cx-a" value="${a}" max="${fim(d)}"></div><div class="fld"><label for="cx-b">Até</label><input type="date" class="dnative" id="cx-b" value="${fim(d)}" min="${a}"></div></div>
-      ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (desde o último fecho até este dia)</button>' : ''}`;
+      ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (tudo o que ainda não está fechado)</button>' : ''}`;
     if (f) {
       const mud = Math.abs(f.total - tot) > 0.005 || f.linhas.length !== L.length;
       html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(f.linhas, d, f.tips)}
