@@ -1,7 +1,7 @@
 // Nova marcação / editar marcação / bloquear agenda
 import * as db from './db.js';
 import * as M from './model.js';
-import { newClientForm } from './clientes.js';
+import { newClientForm, renderFicha } from './clientes.js';
 import { go } from './app.js';
 import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
 
@@ -24,6 +24,15 @@ function servOpts(sel, clientId, famId) {
   const zs = sel && !marcado && M.service(sel); // serviço da Zappy (escondido) de uma marcação importada
   const zap = zs && zs.zappy ? `<optgroup label="Serviço da Zappy"><option value="${zs.id}" selected>${h(zs.nome)}</option></optgroup>` : '';
   return '<option value="">Escolher serviço…</option>' + zap + pers + Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => op(s, s.nome, true)).join('')}</optgroup>`).join('') + `<option value="_outro"${sel === '_outro' ? ' selected' : ''}>Outro (escrever)…</option>`;
+}
+
+// Ficha da cliente por cima do formulário (sem sair da marcação que estás a editar)
+function verFicha(id, fid) {
+  const pn = sheet(sheetHead('Ficha da cliente') + '<div class="ficha-sh"></div>', { wide: true });
+  const box = pn.querySelector('.ficha-sh');
+  const draw = () => { renderFicha(box, [id, fid && M.famMember(M.client(id), fid) ? fid : undefined]); box.querySelectorAll('.back,[data-book],[data-provok]').forEach(x => x.remove()); };
+  draw();
+  const un = db.onChange(() => { if (box.isConnected) draw(); else un(); });
 }
 
 export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia, serieTodas } = {}) {
@@ -64,7 +73,8 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function cliBox() {
     const c = M.client(b.clientId);
     if (c) {
-      q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${M.blDot(c)}${h(c.nome)}</b>${M.bl(c) ? `<small class="bl-aviso">Está na blacklist${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small>` : ''}${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div>`;
+      q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${M.blDot(c)}${h(c.nome)}</b>${M.bl(c) ? `<small class="bl-aviso">Está na blacklist${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small>` : ''}${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><span class="chosen-bt"><button class="link" data-ficha>Ver ficha</button><button class="link" data-chg>Trocar</button></span></div>`;
+      q('[data-ficha]').onclick = () => verFicha(b.clientId, b.famId);
       q('[data-chg]').onclick = () => { b.clientId = null; b.famId = null; cliBox(); famBox(); setTimeout(() => q('#f-cli') && q('#f-cli').focus(), 0); };
     } else {
       q('[data-clibox]').innerHTML = `<input id="f-cli" autocomplete="off" placeholder="Nome, telemóvel ou nº" ${edit ? '' : 'autofocus'}><div class="sugs" data-sugs></div>`;

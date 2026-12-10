@@ -549,3 +549,5 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .lg.desm::before{background:var(--ag-d-bg);border-color:var(--ag-d)}
 .pill.desm{background:#EAE4F7;color:#5E4E86}
 .e-desm{color:#5E4E86!important}
+.chosen .chosen-bt{flex-direction:row;gap:14px;flex:none}
+.ficha-sh .scr-hd{margin-top:0}
