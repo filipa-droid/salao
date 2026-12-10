@@ -223,7 +223,7 @@ export function renderContab(el) {
     ${L.length ? `<div class="fe-row" data-row>${L.map(f => { const t = tots(f); return `<button class="fe-st" data-f="${f.id}"><span class="fe-pill">${h(f.nome.toUpperCase())}${f.y !== periodOf(today()).y ? ' ' + f.y : ''}<small>${dShort(f.a)} a ${dShort(f.b)}</small></span>
       <span class="fe-luc"><small>Lucro</small><b class="${t.luc < 0 ? 'red' : ''}">${eur(t.luc)}</b></span>
       ${line('Faturação', eur(f.fat))}${line('Faturação/dia', eur(t.dia) + ' · ' + f.dias + (f.dias === 1 ? ' dia' : ' dias'))}${line('Despesas fixas', eur(g(f, 'fix')))}${line('Afetas à atividade', eur(g(f, 'atv')))}${line('Despesas variáveis', eur(g(f, 'var')))}${line('Investimentos', eur(g(f, 'inv')))}
-      ${f.ord ? line('Poupança', eur(t.pou), 1) : ''}<span class="fe-more">Ver fecho ›</span></button>`; }).join('')}</div>
+      ${f.ord ? line('Poupança', eur(t.pou), 1) : ''}${f.nota ? `<span class="fe-nt">${h(f.nota)}</span>` : ''}<span class="fe-more">Ver fecho ›</span></button>`; }).join('')}</div>
       <div class="fe-dots" data-dots>${L.map((f, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : '<p class="muted fe-n">Ainda não fechaste nenhum mês.</p>'}
     <div class="card"><h3>Mais</h3>
       <button class="li btnli" data-go="despesas"><span><b>Despesas gerais</b><small>Renda, seguros, contabilista, investimentos…</small></span><span>›</span></button>
@@ -267,11 +267,15 @@ function feSheet(F, ro) {
     hh += `<div class="fe-tot"><div class="fe-h sm"><span>Faturação</span><span class="v">${eur(F.fat)}</span></div><div class="fe-h sm"><span>Total de despesas</span><span class="v">− ${eur(t.desp)}</span></div>
       <div class="fe-h big"><span><b>Lucro</b></span><span class="v${t.luc < 0 ? ' red' : ''}">${eur(t.luc)}</span></div>
       <div class="fe-h sm"><span>Ordenado</span>${fld('fe-ord', money(F.ord || 0), 'Ordenado', ' €')}</div>
-      <div class="fe-h"><span><b>Poupança</b><small>Lucro menos ordenado</small></span><span class="v${t.pou < 0 ? ' red' : ''}">${eur(t.pou)}</span></div></div>`
+      <div class="fe-h"><span><b>Poupança</b><small>Lucro menos ordenado</small></span><span class="v${t.pou < 0 ? ' red' : ''}">${eur(t.pou)}</span></div></div>
+      <div class="fe-sec fe-nota"><label for="fe-nota"><b>Nota do mês</b><small>Uma observação sobre os valores deste mês${ro ? ' (guarda sozinha)' : ''}</small></label><textarea id="fe-nota" rows="3" placeholder="Ex.: férias 2 semanas; comprei stock a dobrar para o Natal">${h(F.nota || '')}</textarea></div>`
       + (ro ? '<button class="btn danger-ghost" data-x="reopen">Reabrir este mês</button>' : `<button class="btn primary big" data-x="ok">Fechar ${h(F.nome)}</button>`);
     box.innerHTML = hh; enhanceDates(box); pn.scrollTop = st;
   };
-  const rebuild = () => { F = buildFecho(periodYM(F.ym), { a: F.a, b: F.b, fat: F.fat, fatEd: F.fatEd, dias: F.dias, ord: F.ord }); };
+  const rebuild = () => { const nota = F.nota; F = buildFecho(periodYM(F.ym), { a: F.a, b: F.b, fat: F.fat, fatEd: F.fatEd, dias: F.dias, ord: F.ord }); if (nota) F.nota = nota; };
+  // a nota escreve-se à vontade; num mês já fechado fica guardada logo
+  box.addEventListener('input', e => { if (e.target.id === 'fe-nota') F.nota = e.target.value; });
+  box.addEventListener('change', async e => { if (e.target.id !== 'fe-nota' || !ro) return; F.nota = e.target.value.trim(); if (!F.nota) delete F.nota; await db.put('closings', F); toast('Nota guardada'); });
   box.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     const k = b.dataset.x;
