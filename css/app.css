@@ -522,3 +522,8 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .lg.nova::before{background:#FFF4BF;border-color:#E8C21C}
 @media (prefers-color-scheme:dark){.bk.nova{background:#4a3f12}.lg.nova::before{background:#4a3f12}}
 .pill.blq{background:#EFE8DE;color:var(--ink)}
+.tm-row{align-items:center}
+.tm-in{display:flex;align-items:center;gap:6px;flex:none}
+.form .tm-list .tm-in input{width:100px!important;flex:none;width:100px;text-align:right;padding:6px 10px;min-height:0}
+.fe-ant{display:block;margin:-4px 0 10px}
+.tm-row > span:first-child{flex:1;min-width:0}

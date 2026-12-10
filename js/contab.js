@@ -150,6 +150,42 @@ function buildFecho(p, keep = {}) {
   return { id: p.ym, ym: p.ym, nome: p.nome, y: p.y, a, b, fat: keep.fatEd ? keep.fat : r2(st.fat), fatEd: !!keep.fatEd, dias: keep.dias != null ? keep.dias : st.dias, ord: keep.ord != null ? keep.ord : (last ? last.ord || 0 : 0), sec };
 }
 const tots = f => { const d = f.sec.reduce((t, s) => t + s.v, 0), l = f.fat - d; return { desp: r2(d), luc: r2(l), pou: r2(l - (f.ord || 0)), dia: f.dias ? f.fat / f.dias : 0 }; };
+// meses que já acabaram, desde janeiro de 2026 (o ano em que a app começou a ser usada)
+function mesesPassados() {
+  const L = []; let p = periodByYM(2026, 0);
+  while (p.b < todayIso() && L.length < 60) { L.push(p); p = shiftPeriod(p, 1); }
+  return L;
+}
+// Despesas variáveis de meses antigos, só com o total do mês (sem faturas nem produtos).
+// Ficam como uma compra «Despesas variáveis do mês» no último dia desse mês e entram no Fecho do mês.
+const TOT_DESC = 'Despesas variáveis do mês';
+const totMes = ym => db.all('purchases').find(c => c.mensal === ym);
+function totaisSheet() {
+  const L = mesesPassados(), fech = new Set(closings().map(c => c.ym));
+  const pn = sheet(sheetHead('Despesas variáveis por mês') + `<div class="form">
+    <p class="muted">Para os meses em que não tens as faturas: escreve o total das despesas variáveis (produtos, material…) de cada mês. Entra nas Despesas variáveis do Fecho do mês, sem mexer no stock.</p>
+    <div class="card tm-list">${L.map(p => { const c = totMes(p.ym); return `<div class="li tm-row"><span><b>${h(p.nome)} ${p.y}</b><small>${h(p.txt)}${fech.has(p.ym) ? ' · já fechado' : ''}</small></span><span class="tm-in"><input data-ym="${p.ym}" inputmode="decimal" placeholder="0,00" value="${c ? money(S.pTotal(c)) : ''}" aria-label="Total de ${h(p.nome)}"> €</span></div>`; }).join('')}</div>
+    <p class="hint">Se um mês já estiver fechado, reabre-o no Fecho do mês e volta a fechá-lo para o total contar lá.</p>
+    <button class="btn primary big" data-save>Guardar</button></div>`);
+  pn.querySelector('[data-save]').onclick = async () => {
+    let n = 0;
+    for (const i of pn.querySelectorAll('[data-ym]')) {
+      const ym = i.dataset.ym, p = periodYM(ym), v = r2(num(i.value)), c = totMes(ym);
+      if (!v) { if (c) { await db.del('purchases', c.id); n++; } continue; }
+      if (c && r2(S.pTotal(c)) === v && c.data === p.b) continue;
+      await db.put('purchases', Object.assign(c || { criada: Date.now(), mensal: ym }, { data: p.b, desc: TOT_DESC, items: [{ productId: null, nome: TOT_DESC, q: 1, preco: v }] })); n++;
+    }
+    toast(n ? 'Totais guardados' : 'Nada mudou'); pn.close();
+  };
+}
+// Fechar um mês que ficou para trás (ex.: janeiro a novembro de 2026)
+function antigosSheet() {
+  const fech = new Set(closings().map(c => c.ym)), L = mesesPassados().filter(p => !fech.has(p.ym)).reverse();
+  if (!L.length) { toast('Todos os meses que já acabaram estão fechados'); return; }
+  const pn = sheet(sheetHead('Fechar um mês anterior') + `<div class="form"><div class="card">${L.map(p => `<button class="li btnli" data-ym="${p.ym}"><span><b>${h(p.nome)} ${p.y}</b><small>${h(p.txt)}</small></span><span>›</span></button>`).join('')}</div></div>`);
+  pn.querySelectorAll('[data-ym]').forEach(b => (b.onclick = () => { pn.close(); feSheet(buildFecho(periodYM(b.dataset.ym)), false); }));
+}
+
 function nextToClose() {
   const L = closings(), cur = periodOf(today());
   if (L.length) return shiftPeriod(periodYM(L[0].ym), 1);
@@ -163,6 +199,7 @@ export function renderContab(el) {
     <header class="scr-hd"><div class="ttl"><h1>Fecho do mês</h1><p class="sub">Os meses que já fechaste. Desliza para ver os anteriores.</p></div></header>
     ${ended ? `<button class="fe-go" data-go1>Iniciar fecho do mês<small>${nx.nome} ${nx.y} · ${nx.txt}</small></button>`
       : `<p class="muted fe-n">${nx.nome} fecha a partir de ${dShort(addIso(nx.b, 1))}, quando o mês acabar. <button class="link" data-go1>Fechar já</button></p>`}
+    <button class="link fe-ant" data-ant>Fechar um mês anterior</button>
     ${L.length ? `<div class="fe-row" data-row>${L.map(f => { const t = tots(f); return `<button class="fe-st" data-f="${f.id}"><span class="fe-pill">${h(f.nome.toUpperCase())}${f.y !== periodOf(today()).y ? ' ' + f.y : ''}<small>${dShort(f.a)} a ${dShort(f.b)}</small></span>
       <span class="fe-luc"><small>Lucro</small><b class="${t.luc < 0 ? 'red' : ''}">${eur(t.luc)}</b></span>
       ${line('Faturação', eur(f.fat))}${line('Faturação/dia', eur(t.dia) + ' · ' + f.dias + (f.dias === 1 ? ' dia' : ' dias'))}${line('Despesas fixas', eur(g(f, 'fix')))}${line('Afetas à atividade', eur(g(f, 'atv')))}${line('Despesas variáveis', eur(g(f, 'var')))}${line('Investimentos', eur(g(f, 'inv')))}
@@ -172,10 +209,13 @@ export function renderContab(el) {
       <button class="li btnli" data-go="despesas"><span><b>Despesas gerais</b><small>Renda, seguros, contabilista, investimentos…</small></span><span>›</span></button>
       <button class="li btnli" data-go="relatorios/mes"><span><b>Relatórios</b><small>Faturação do dia, da semana e do mês</small></span><span>›</span></button>
       <button class="li btnli" data-go="compras"><span><b>Compras</b><small>Produtos e material de cada mês</small></span><span>›</span></button>
+      <button class="li btnli" data-tot><span><b>Despesas variáveis por mês</b><small>Só o total de cada mês, para os meses sem faturas</small></span><span>›</span></button>
       <button class="li btnli" data-go="meses"><span><b>Definir meses</b><small>Quando abre e fecha cada mês</small></span><span>›</span></button></div>`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go)));
   el.querySelectorAll('[data-go1]').forEach(b => (b.onclick = () => feSheet(buildFecho(nx), false)));
+  el.querySelector('[data-ant]').onclick = antigosSheet;
+  el.querySelector('[data-tot]').onclick = totaisSheet;
   el.querySelectorAll('[data-f]').forEach(b => (b.onclick = () => feSheet(db.get('closings', b.dataset.f), true)));
   const row = el.querySelector('[data-row]');
   if (row) row.onscroll = () => { const i = Math.round(row.scrollLeft / (row.firstElementChild.offsetWidth + 10)); el.querySelectorAll('[data-dots] i').forEach((d, k) => d.classList.toggle('on', k === i)); };
