@@ -21,8 +21,11 @@ export function inicio(d) {
   return ant ? addIso(ant, 1) : addIso(d, -6);
 }
 const doPeriodo = d => { const a = inicio(d), z = fim(d); return M.bookings().filter(b => b.data >= a && b.data <= z && !b.zappy).sort((x, y) => (x.data + x.inicio).localeCompare(y.data + y.inicio)); };
+// pagamentos que já estão noutra caixa fechada não voltam a entrar (mesmo que as datas se sobreponham)
+const jaFechados = d => new Set(db.all('caixas').filter(c => c.data !== d).flatMap(c => (c.linhas || []).map(x => x.id)));
 function recebidos(d) {
-  return doPeriodo(d).filter(b => b.pago)
+  const ja = jaFechados(d);
+  return doPeriodo(d).filter(b => b.pago && !ja.has(b.id))
     .map(b => ({ id: b.id, data: b.data, nome: M.whoName(b), hora: b.inicio, valor: M.paidValue(b), metodo: b.pago.metodo || 'Dinheiro' }));
 }
 export const porFechar = d => doPeriodo(d).filter(b => !b.pago && b.estado !== 'falta' && b.estado !== 'cancelada');
