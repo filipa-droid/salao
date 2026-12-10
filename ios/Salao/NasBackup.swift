@@ -108,7 +108,9 @@ final class NasBackup {
     func upload(_ json: String) async throws {
         let (u, p) = try login()
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
-        let url = folder.appendingPathComponent("salao-\(f.string(from: Date())).json")
+        // o Mac guarda com outro nome, para nunca escrever por cima da cópia do iPhone
+        let quem = ProcessInfo.processInfo.isMacCatalystApp ? "salao-mac-" : "salao-"
+        let url = folder.appendingPathComponent("\(quem)\(f.string(from: Date())).json")
         do {
             _ = try await send("PUT", url, user: u, password: p, body: Data(json.utf8),
                                headers: ["Content-Type": "application/json"], ok: [200, 201, 204])

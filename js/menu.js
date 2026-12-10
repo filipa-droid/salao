@@ -115,6 +115,7 @@ const nas = (cmd, x) => NAS.postMessage(Object.assign({ cmd }, x || {}));
 const quando = ms => new Date(ms).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 async function copiarNas() {
+  if (!db.all('clients').length && !db.all('bookings').length) return; // nunca guarda uma cópia vazia
   await nas('copiar', { texto: JSON.stringify(db.exportData()) });
   await db.saveSettings({ ultimaCopia: Date.now() });
 }
@@ -138,7 +139,7 @@ async function pintaNas(box) {
       bt.disabled = true; bt.textContent = 'A ligar…';
       try {
         await nas('ligar', { utilizador: box.querySelector('#n-u').value, palavra: box.querySelector('#n-p').value, servidor: box.querySelector('#n-s').value });
-        await copiarNas(); toast('Ligado. A primeira cópia já está no servidor');
+        await copiarNas(); toast(db.all('clients').length ? 'Ligado. A primeira cópia já está no servidor' : 'Ligado');
       } catch (err) { toast(err.message); }
       pintaNas(box);
     };

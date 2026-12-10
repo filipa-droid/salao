@@ -117,7 +117,7 @@ final class WebController: NSObject, ObservableObject {
         // anything really changed since the last upload to the server.
         let js = """
         (() => { const a = window.__app; if (!a) return null;
-          const d = a.db.exportData(); const n = Object.values(d.dados).reduce((t, x) => t + (x ? x.length : 0), 0);
+          const d = a.db.exportData(); const n = (d.dados.clients || []).length + (d.dados.bookings || []).length; // sem clientes nem marcações não há cópia
           if (!n) return null;
           const sig = JSON.stringify(Object.assign({}, d.dados, { settings: (d.dados.settings || []).map(s => Object.assign({}, s, { ultimaCopia: 0 })) }));
           return { json: JSON.stringify(d), sig }; })()
