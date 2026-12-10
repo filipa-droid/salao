@@ -110,9 +110,13 @@ export function renderStock(el) {
     <div class="chips scroll-x">${cats.map(c => `<button class="chip${c === stCat ? ' on' : ''}" data-cat="${h(c)}">${h(c)}</button>`).join('')}</div>
     ${lowBox()}
     <div class="card tbl" data-tbl></div>` : `<div class="empty"><p>Ainda não tens produtos no stock.</p><p>Cria os produtos que usas (tintas, oxidantes, tratamentos…) com a quantidade que tens agora. Depois as compras somam e os consumos tiram.</p></div>`}
-    <button class="btn big" data-newp>+ Novo produto</button>`;
+    <div class="row-btns"><button class="btn big" data-newp>+ Novo produto</button><button class="btn big" data-linha>+ Coloração (vários números)</button></div>
+    <div class="row-btns">${list.length ? '<button class="btn big" data-contar>Contar stock</button>' : ''}<button class="btn big" data-imp>Importar produtos</button></div>`;
   wireCommon(el);
   el.querySelector('[data-newp]').onclick = () => productForm();
+  el.querySelector('[data-linha]').onclick = () => linhaForm();
+  el.querySelector('[data-imp]').onclick = importarProdutos;
+  const ct = el.querySelector('[data-contar]'); if (ct) ct.onclick = () => contarSheet(products().filter(p => stCat === 'Tudo' || (p.cat || 'Sem categoria') === stCat), stCat === 'Tudo' ? 'Todos os produtos' : stCat);
   const tbl = el.querySelector('[data-tbl]');
   if (!tbl) return;
   const draw = () => {
@@ -174,6 +178,74 @@ export function productForm(p0, { nome, onSave } = {}) {
     const used = db.all('purchases').some(c => (c.items || []).some(i => i.productId === p.id)) || db.all('consumptions').some(c => (c.items || []).some(i => i.productId === p.id));
     if (!(await confirmBox(`Apagar ${p.nome}?${used ? ' As compras e consumos já registados mantêm o valor, mas deixam de contar no stock.' : ''}`, 'Apagar', true))) return;
     await db.del('products', p.id); toast('Produto apagado'); pn.close(); go('stock', true);
+  };
+}
+
+// ---------- Coloração com vários números ----------
+// Cria de uma vez um produto por cada número (cor): «Nome 6.1», «Nome 7.0»… com o mesmo preço, mínimo e categoria.
+export const lerNumeros = t => { const s = String(t || '').trim(); if (!s) return []; const parts = /[,;\n]/.test(s) ? s.split(/[,;\n]+/) : s.split(/\s+/); return [...new Set(parts.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean))]; };
+export function linhaForm() {
+  const all = db.all('products'), cats = [...new Set(all.map(x => x.cat).filter(Boolean))], subs = [...new Set(all.map(x => x.sub).filter(Boolean))];
+  const pn = sheet(sheetHead('Coloração com vários números') + `<div class="form">
+    <div class="fld"><label for="l-n">Nome da coloração</label><input id="l-n" placeholder="Ex.: Majirel" autofocus></div>
+    <div class="fld"><label for="l-nums">Números (cores)</label><textarea id="l-nums" rows="4" placeholder="Ex.: 4.0, 5.0, 6.1, 7.3, 8.34"></textarea><p class="hint">Separa por vírgulas ou um por linha.</p></div>
+    <div class="row2"><div class="fld"><label for="l-v">Valor da última compra (€ / un.)</label><input id="l-v" inputmode="decimal" placeholder="0,00"></div><div class="fld"><label for="l-min">Stock mínimo</label><input id="l-min" inputmode="decimal" value="1"></div></div>
+    <div class="row2"><div class="fld"><label for="l-c">Categoria</label><input id="l-c" list="l-cats" placeholder="Ex.: Coloração"><datalist id="l-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
+      <div class="fld"><label for="l-s">Subcategoria <small>(opcional)</small></label><input id="l-s" list="l-subs" placeholder="Ex.: Tintas"><datalist id="l-subs">${subs.map(c => `<option value="${h(c)}">`).join('')}</datalist></div></div>
+    <div class="fld"><label for="l-t">Tamanho <small>(opcional)</small></label><input id="l-t" placeholder="Ex.: 60 ml"></div>
+    <p class="hint prev" data-prev>Escreve o nome e os números.</p>
+    <button class="btn primary big" data-save>Criar produtos</button></div>`);
+  const q = x => pn.querySelector(x);
+  const lista = () => { const n = q('#l-n').value.trim().replace(/\s+/g, ' '); return n ? lerNumeros(q('#l-nums').value).map(x => n + ' ' + x) : []; };
+  const upd = () => { const L = lista(), ja = L.filter(productByName); q('[data-prev]').textContent = L.length ? `Vai criar ${L.length - ja.length} ${L.length - ja.length === 1 ? 'produto' : 'produtos'}: ${L.filter(x => !productByName(x)).join(', ')}${ja.length ? '. Já existem (ficam como estão): ' + ja.join(', ') : ''}` : 'Escreve o nome e os números.'; };
+  pn.addEventListener('input', upd);
+  q('[data-save]').onclick = async () => {
+    const L = lista().filter(x => !productByName(x));
+    if (!q('#l-n').value.trim()) { toast('Escreve o nome da coloração'); return; }
+    if (!L.length) { toast('Escreve os números (ou já existem todos)'); return; }
+    const preco = num(q('#l-v').value), min = Math.max(0, num(q('#l-min').value)), t = q('#l-t').value.trim();
+    const base = { tam: t && !/\D/.test(t) ? t + ' ml' : t, cat: q('#l-c').value.trim(), sub: q('#l-s').value.trim(), min };
+    const novos = [];
+    for (const nome of L) novos.push(await db.put('products', Object.assign({ nome, ini: { q: 0, preco }, criada: Date.now() }, base)));
+    pn.close(); toast(novos.length + ' produtos criados');
+    contarSheet(novos, q('#l-n').value.trim());
+  };
+}
+// Importar produtos de um ficheiro (.json) preparado à parte: só acrescenta, nunca apaga nem muda o que já existe
+export function importarProdutos() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let d; try { d = JSON.parse(await f.text()); } catch (e) { toast('Este ficheiro não é uma lista de produtos'); return; }
+    const L = Array.isArray(d) ? d : d && d.produtos;
+    if (!Array.isArray(L) || !L.length || d.app === 'salao') { toast('Este ficheiro não é uma lista de produtos'); return; }
+    const novos = L.filter(x => x && x.nome && !productByName(String(x.nome).trim())), ja = L.length - novos.length;
+    if (!novos.length) { toast('Todos estes produtos já existem no Stock'); return; }
+    if (!(await confirmBox(`Acrescentar ${novos.length} ${novos.length === 1 ? 'produto' : 'produtos'} ao Stock?${ja ? ' (' + ja + ' já existem e ficam como estão)' : ''}`, 'Acrescentar'))) return;
+    const out = [];
+    for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ini: { q: 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, criada: Date.now() }));
+    toast(out.length + ' produtos acrescentados'); contarSheet(out, 'produtos novos');
+  };
+  inp.click();
+}
+// Contar stock: escreves quantas unidades tens de cada produto; a diferença acerta o stock inicial
+export function contarSheet(L, titulo) {
+  if (!L.length) { toast('Sem produtos para contar'); return; }
+  const pn = sheet(sheetHead('Contar stock' + (titulo ? ' · ' + titulo : '')) + `<div class="form">
+    <p class="muted">Escreve quantas unidades tens agora de cada um. Os que deixares como estão não mudam.</p>
+    <div class="card ct-list">${L.map(p => `<div class="li ct-row"><span><b>${h(p.nome)}</b><small>${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''}</small></span><span class="ct-in"><input data-ct="${p.id}" inputmode="decimal" value="${qtxt(stockOf(p.id).q)}" aria-label="Unidades de ${h(p.nome)}"> un.</span></div>`).join('')}</div>
+    <button class="btn primary big" data-save>Guardar contagem</button></div>`);
+  pn.querySelectorAll('[data-ct]').forEach(i => (i.onfocus = () => i.select()));
+  pn.querySelector('[data-save]').onclick = async () => {
+    let n = 0;
+    for (const i of pn.querySelectorAll('[data-ct]')) {
+      const p = product(i.dataset.ct); if (!p || !i.value.trim()) continue;
+      const agora = stockOf(p.id).q, novo = Math.max(0, num(i.value));
+      if (Math.abs(novo - agora) < 0.001) continue;
+      p.ini = Object.assign({ q: 0, preco: 0 }, p.ini); p.ini.q = Math.max(0, Math.round(((+p.ini.q || 0) + novo - agora) * 1000) / 1000);
+      await db.put('products', p); n++;
+    }
+    toast(n ? 'Stock atualizado em ' + n + (n === 1 ? ' produto' : ' produtos') : 'Nada mudou'); pn.close();
   };
 }
 

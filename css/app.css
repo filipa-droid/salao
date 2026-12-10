@@ -536,3 +536,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .sr-row input{margin-top:4px;flex:none;width:18px;height:18px}
 .sr-row small{display:block;white-space:normal}
 .sr-row > span{flex:1;min-width:0;white-space:normal}
+.ct-row{align-items:center}
+.ct-row > span:first-child{flex:1;min-width:0}
+.ct-in{display:flex;align-items:center;gap:6px;flex:none}
+.form .ct-list .ct-in input{width:80px!important;text-align:right;padding:6px 10px;min-height:0}
