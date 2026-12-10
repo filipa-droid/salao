@@ -10,9 +10,10 @@ export function bookingActions(b) {
   if (!b) return;
   const c = M.client(b.clientId);
   const canc = b.estado === 'cancelada' && !b.pago;
-  const st = b.pago ? 'Paga · ' + (b.pago.metodo || '') : M.ESTADOS[b.estado];
+  const ds = M.isDesm(b);
+  const st = b.pago ? 'Paga · ' + (b.pago.metodo || '') : ds ? 'Desmarcou' : M.ESTADOS[b.estado];
   const pn = sheet(sheetHead(M.whoName(b)) + `<div class="form">
-    <div class="bk-sum"><span class="pill ${b.pago ? 'paga' : b.estado}">${h(st)}</span>
+    <div class="bk-sum"><span class="pill ${M.stCls(b)}">${h(st)}</span>
       <p><b>${h(dLong(b.data))} · ${b.inicio}–${toHM(M.bEnd(b))}</b></p>
       ${b.items.map(i => `<div class="li"><span>${h(i.nome)}</span><span>${eur(b.pago ? ((b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
       ${b.pago && b.pago.desconto ? `<div class="li"><span>Desconto</span><span>−${eur(b.pago.desconto)}</span></div>` : ''}
@@ -28,9 +29,10 @@ export function bookingActions(b) {
         <button class="btn" data-a="cliente">Ver cliente</button>
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
         ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
-        ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar</button>'}
+        ${b.pago || canc ? '' : '<button class="btn" data-a="desmarcou">Desmarcou</button>'}
       </div>
-      ${b.estado === 'falta' ? `<button class="btn" data-a="ocultar">${b.oculta ? 'Mostrar na agenda' : 'Esconder da agenda'}</button>` : ''}
+      ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar (tirar da agenda)</button>'}
+      ${b.estado === 'falta' || ds ? `<button class="btn" data-a="ocultar">${b.oculta ? 'Mostrar na agenda' : 'Esconder da agenda'}</button>` : ''}
       <button class="link danger-link" data-a="apagar">${icon('trash', 16)} Apagar marcação</button></div></div>`);
   pn.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]'); if (!a) return;
@@ -50,16 +52,25 @@ export function bookingActions(b) {
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
     else if (k === 'ocultar') { if (b.oculta) delete b.oculta; else b.oculta = true; await db.put('bookings', b); toast(b.oculta ? 'Escondida da agenda (continua no histórico da cliente)' : 'Volta a aparecer na agenda'); pn.close(); }
     else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
-    else if (k === 'repor') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }
+    else if (k === 'repor') { b.estado = 'marcada'; delete b.desm; delete b.oculta; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }
     else if (k === 'apagar') {
       // apaga de vez (não fica como desmarcada); se estava paga, o valor sai dos relatórios
       if (!(await confirmBox('Apagar de vez a marcação de ' + M.whoName(b) + ' (' + dLong(b.data) + ' às ' + b.inicio + ')?' + (b.pago ? ' Estava paga: os ' + eur(b.pago.total) + ' saem dos relatórios.' : '') + ' Não dá para desfazer.', 'Apagar', true))) return;
       await db.del('bookings', b.id); toast('Marcação apagada'); pn.close();
     }
+    else if (k === 'desmarcou') {
+      b.estado = 'cancelada'; b.desm = true; delete b.oculta; await db.put('bookings', b);
+      const serie = b.serie && M.bookings().filter(x => x.serie === b.serie && x.data > b.data && M.active(x) && !x.pago);
+      pn.close(); toast('Registado: desmarcou');
+      if (serie && serie.length && await confirmBox('Esta marcação repete-se. A cliente desmarcou também as ' + serie.length + ' seguintes?', 'Sim, todas', true)) {
+        for (const x of serie) { x.estado = 'cancelada'; x.desm = true; await db.put('bookings', x); }
+        await SR.parar(b.serie);
+      }
+    }
     else if (k === 'desmarcar') {
       const serie = b.serie && M.bookings().filter(x => x.serie === b.serie && x.data > b.data && M.active(x) && !x.pago);
       if (!(await confirmBox('Desmarcar ' + M.whoName(b) + ' (' + dLong(b.data) + ' às ' + b.inicio + ')?', 'Desmarcar', true))) return;
-      b.estado = 'cancelada'; await db.put('bookings', b);
+      b.estado = 'cancelada'; delete b.desm; await db.put('bookings', b);
       if (serie && serie.length && await confirmBox('Esta marcação repete-se. Desmarcar também as ' + serie.length + ' seguintes?', 'Desmarcar todas', true)) {
         for (const x of serie) { x.estado = 'cancelada'; await db.put('bookings', x); }
         await SR.parar(b.serie);

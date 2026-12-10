@@ -182,6 +182,7 @@ export const CORES = [
   { k: 'p', nome: 'Paga', cls: 'paga', risca: '#DE8AA5', fundo: '#FCE8EF' },
   { k: 'pre', nome: 'Pré-marcação', cls: 'pre', risca: '#6F86A6', fundo: '#E6ECF3' },
   { k: 'f', nome: 'Falta', cls: 'falta', risca: '#BE3A32', fundo: '#F7E3E1' },
+  { k: 'd', nome: 'Desmarcou', cls: 'desm', risca: '#8C78C4', fundo: '#EAE4F7' },
 ];
 export function aplicarCores(cores) {
   const st = document.documentElement.style, cs = cores || db.settings().cores || {};

@@ -431,9 +431,10 @@ function renderFam(el, c, fid) {
 }
 
 // ---------- Histórico de marcações da ficha, com filtros ----------
-const EST = { concluida: 'Concluída', confirmada: 'Confirmada', receber: 'Por receber', pre: 'Pré-marcação', falta: 'Faltou', cancelada: 'Desmarcada' };
+const EST = { concluida: 'Concluída', confirmada: 'Confirmada', receber: 'Por receber', pre: 'Pré-marcação', falta: 'Faltou', cancelada: 'Desmarcada', desm: 'Desmarcou' };
 export function estadoDe(b) {
   if (b.pago) return 'concluida';
+  if (M.isDesm(b)) return 'desm';
   if (b.estado === 'cancelada' || b.estado === 'falta' || b.estado === 'pre') return b.estado;
   const t = todayIso(), now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   return b.data < t || (b.data === t && b.inicio < hm) ? 'receber' : 'confirmada';

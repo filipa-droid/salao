@@ -47,7 +47,7 @@ function wireTop(el, vista, d) {
 const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
 // barra de colar: aparece depois de tocares em Copiar numa marcação ou bloqueio
 // cor por cima do estado: amarelo = 1ª vez da cliente, azul bebé = ainda com serviço da Zappy (faltas ficam a vermelho)
-const corExtra = (b, st) => st === 'falta' ? '' : M.primeiras().has(b.id) ? ' nova' : M.bZappy(b) ? ' zap' : '';
+const corExtra = (b, st) => st === 'falta' || st === 'desm' ? '' : M.primeiras().has(b.id) ? ' nova' : M.bZappy(b) ? ' zap' : '';
 function clipBar(vista) {
   const c = M.clip.v; if (!c) return '';
   const o = c.o, txt = c.tipo === 'bk' ? M.whoName(o) + ' · ' + M.bServ(o) + ' · ' + o.inicio : 'Bloqueio' + (o.motivo ? ' · ' + o.motivo : '') + ' · ' + o.inicio + '–' + o.fim;
@@ -59,19 +59,20 @@ function newMenu(d, hm) {
 }
 
 // ---------- Diária ----------
+const nAt = L => L.filter(b => !M.isDesm(b)).length; // as desmarcadas veem-se mas não contam
 let verOcultas = false; // «N faltas escondidas»: tocar mostra-as por momentos
 function renderDay(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours();
-  const todas = M.dayBookings(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
+  const todas = M.agendaDay(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
   const blocks = M.dayBlocks(d);
   const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
-    <p class="sub">${list.length} ${list.length === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'esconder faltas' : esc.length + (esc.length === 1 ? ' falta escondida' : ' faltas escondidas')}</button>` : ''}</p></div>
+    <p class="sub">${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
-    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
+    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const bo = el.querySelector('[data-ocultas]'); if (bo) bo.onclick = () => { verOcultas = !verOcultas; renderDay(el, d); };
@@ -90,7 +91,7 @@ function renderDay(el, d) {
   });
   M.layout(list, b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
     const ht = Math.max(22, M.bDur(b) / 60 * PX - 2);
-    const st = b.pago ? 'paga' : b.estado;
+    const st = M.stCls(b);
     const c = M.client(b.clientId);
     // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
     // sobrepostas: ligeiramente umas por cima das outras, em degrau (como na Zappy)
@@ -132,8 +133,8 @@ function renderWeek(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
   const t = todayIso();
-  const all = days.map(x => M.dayBookings(x).filter(b => !b.oculta)); // faltas escondidas não aparecem
-  const n = all.reduce((s, a) => s + a.length, 0);
+  const all = days.map(x => M.agendaDay(x).filter(b => !b.oculta)); // faltas/desmarcações escondidas não aparecem
+  const n = all.reduce((s, a) => s + nAt(a), 0);
   const a = parse(days[0]), b = parse(days[6]);
   const tit = a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} ${MS[b.getMonth()]}` : `${dShort(days[0])} a ${dShort(days[6])}`;
   el.innerHTML = `<header class="scr-hd">
@@ -167,7 +168,7 @@ function renderWeek(el, d) {
     html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:${i * colW}px;width:${colW}px" data-col="${x}">`;
     M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" data-blk="${k.id}" data-blkd="${x}" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
-      const st = b.pago ? 'paga' : b.estado;
+      const st = M.stCls(b);
       const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
       const hw = Math.max(14, M.bDur(b) / 60 * PXW - 1);
       // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;

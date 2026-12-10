@@ -125,6 +125,10 @@ export const paidValue = b => (b.pago ? +b.pago.total || 0 : 0);
 export function dayBookings(dIso, withCancel = false) {
   return bookings().filter(b => b.data === dIso && (withCancel || active(b))).sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
+// «Desmarcou»: a cliente desmarcou. Fica como cancelada (fora de contas, horário livre), mas continua visível na agenda a lilás
+export const isDesm = b => b.estado === 'cancelada' && !!b.desm && !b.pago;
+export const agendaDay = d => bookings().filter(b => b.data === d && (active(b) || isDesm(b))).sort((a, b) => a.inicio.localeCompare(b.inicio));
+export const stCls = b => b.pago ? 'paga' : isDesm(b) ? 'desm' : b.estado;
 export function rangeBookings(a, b) { return bookings().filter(x => active(x) && inRange(x.data, a, b)); }
 export function clientBookings(id) {
   return bookings().filter(b => b.clientId === id).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
