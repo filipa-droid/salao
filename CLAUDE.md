@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v85`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v86`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -72,6 +72,6 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - Ecrã ≥ 1000 px: menu fixo à esquerda (`#side`), semana com 7 dias, folhas como painel à direita.
 
 ## Pendentes / ideias em aberto
-- Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`); faltam preços dos produtos Redken.
+- Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades.
 - Durações estimadas dos serviços Zappy podem precisar de correção.
 - Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas.

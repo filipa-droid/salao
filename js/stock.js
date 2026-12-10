@@ -250,7 +250,21 @@ export function linhaForm() {
     contarSheet(novos, q('#l-n').value.trim());
   };
 }
-// Importar produtos de um ficheiro (.json) preparado à parte: só acrescenta, nunca apaga nem muda o que já existe
+// Importar produtos de um ficheiro (.json) preparado à parte: acrescenta os novos e atualiza as informações dos que já existem (nunca apaga nem mexe nas quantidades)
+const IMP_KEYS = ['cat', 'sub', 'tam', 'min', 'base', 'renov', 'preco', 'novoNome'];
+function patchProduto(p, x) {
+  const n = { ...p }, val = v => (v == null || v === '' ? null : v);
+  if ('cat' in x) n.cat = x.cat || '';
+  if ('sub' in x) n.sub = x.sub || '';
+  if ('tam' in x) n.tam = x.tam || '';
+  if ('min' in x) n.min = x.min == null ? 1 : +x.min;
+  if ('base' in x) { if (val(x.base) && +x.base > 0) n.base = +x.base; else delete n.base; }
+  if ('renov' in x) { if (x.renov === false) n.renov = false; else delete n.renov; }
+  if ('preco' in x && x.preco != null) n.ini = { ...(p.ini || { q: 0 }), preco: +x.preco || 0 };
+  if (x.novoNome && String(x.novoNome).trim()) n.nome = String(x.novoNome).trim();
+  const muda = ['nome', 'cat', 'sub', 'tam', 'min', 'base', 'renov'].some(k => (p[k] ?? null) !== (n[k] ?? null)) || ((p.ini && p.ini.preco) || 0) !== ((n.ini && n.ini.preco) || 0);
+  return muda ? n : null;
+}
 export function importarProdutos() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = async () => {
@@ -258,12 +272,28 @@ export function importarProdutos() {
     let d; try { d = JSON.parse(await f.text()); } catch (e) { toast('Este ficheiro não é uma lista de produtos'); return; }
     const L = Array.isArray(d) ? d : d && d.produtos;
     if (!Array.isArray(L) || !L.length || d.app === 'salao') { toast('Este ficheiro não é uma lista de produtos'); return; }
-    const novos = L.filter(x => x && x.nome && !productByName(String(x.nome).trim())), ja = L.length - novos.length;
-    if (!novos.length) { toast('Todos estes produtos já existem no Stock'); return; }
-    if (!(await confirmBox(`Acrescentar ${novos.length} ${novos.length === 1 ? 'produto' : 'produtos'} ao Stock?${ja ? ' (' + ja + ' já existem e ficam como estão)' : ''}`, 'Acrescentar'))) return;
+    const vistos = new Set(), novos = [], muda = [];
+    for (const x of L) {
+      if (!x || !x.nome) continue;
+      const nome = String(x.nome).trim(), k = norm(nome); if (vistos.has(k)) continue; vistos.add(k);
+      const p = productByName(nome);
+      if (!p) { novos.push(x); continue; }
+      if (!IMP_KEYS.some(c => c in x)) continue;
+      const n = patchProduto(p, x);
+      if (n && n.nome !== p.nome) { const dup = productByName(n.nome); if (dup && dup.id !== p.id) continue; }
+      if (n) muda.push(n);
+    }
+    const iguais = vistos.size - novos.length - muda.length;
+    if (!novos.length && !muda.length) { toast('Todos estes produtos já estão no Stock com estas informações'); return; }
+    const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    const partes = [novos.length && 'acrescentar ' + pl(novos.length, 'produto novo', 'produtos novos'), muda.length && 'atualizar ' + pl(muda.length, 'produto que já existe', 'produtos que já existem')].filter(Boolean);
+    const msg = partes.join(' e ').replace(/^./, c => c.toUpperCase()) + '?' + (muda.length ? ' Muda só as informações (categoria, preço, mínimo, stock base, renovável); as quantidades, compras e consumos ficam como estão.' : '') + (iguais ? ' (' + pl(iguais, 'já está igual', 'já estão iguais') + ')' : '');
+    if (!(await confirmBox(msg, muda.length && !novos.length ? 'Atualizar' : 'Continuar'))) return;
+    for (const n of muda) await db.put('products', n);
     const out = [];
     for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ...(x.base ? { base: +x.base } : {}), ...(x.renov === false ? { renov: false } : {}), ini: { q: 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, criada: Date.now() }));
-    toast(out.length + ' produtos acrescentados'); contarSheet(out, 'produtos novos');
+    toast([out.length && pl(out.length, 'produto acrescentado', 'produtos acrescentados'), muda.length && pl(muda.length, 'produto atualizado', 'produtos atualizados')].filter(Boolean).join(' · '));
+    if (out.length) contarSheet(out, 'produtos novos');
   };
   inp.click();
 }
