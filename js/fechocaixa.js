@@ -9,7 +9,11 @@ export const fechada = d => db.get('caixas', cid(d));
 
 // A caixa de um dia junta tudo desde o fecho anterior: os dias sem caixa fechada entram no fecho seguinte.
 // Sem nenhum fecho antes, vai até 6 dias atrás. As marcações importadas da Zappy não contam.
+// «Desde» escolhido à mão numa caixa (fica guardado no fecho; antes de fechar fica em rascDesde)
+const rascDesde = {};
 export function inicio(d) {
+  const f = fechada(d), man = (f && f.a) || rascDesde[d];
+  if (man && man <= d) return man;
   const ant = db.all('caixas').map(c => c.data).filter(x => x < d).sort().pop();
   return ant ? addIso(ant, 1) : addIso(d, -6);
 }
@@ -42,7 +46,8 @@ export function caixaSheet(d, onChange) {
     const a = inicio(d);
     const tot = L.reduce((t, x) => t + x.valor, 0);
     let html = `<label class="cx-dia date-pick"><b>${h(dWeek(d))} ▾</b><input type="date" data-cxd value="${d}" aria-label="Escolher dia"></label>
-      ${a < d ? `<p class="hint">Inclui os pagamentos desde ${h(dShort(a))}${db.all('caixas').some(c => c.data < d) ? ', o dia a seguir ao último fecho' : ''}.</p>` : ''}`;
+      <div class="cx-desde"><span>Conta os pagamentos desde</span><input type="date" class="dnative" id="cx-a" value="${a}" max="${d}"><span>até ${h(dShort(d))}</span></div>
+      ${(f && f.a) || rascDesde[d] ? '<button class="link" data-cxauto>Voltar ao automático (desde o último fecho)</button>' : ''}`;
     if (f) {
       const mud = Math.abs(f.total - tot) > 0.005 || f.linhas.length !== L.length;
       html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(f.linhas, d, f.tips)}
@@ -56,10 +61,17 @@ export function caixaSheet(d, onChange) {
     box.innerHTML = html;
     const q = s => box.querySelector(s);
     q('[data-cxd]').onchange = e => { if (e.target.value) { d = e.target.value; draw(); } };
+    const setDesde = async v => {
+      if (f) { if (v) f.a = v; else delete f.a; const R = recebidos(d); Object.assign(f, { linhas: R, total: R.reduce((t, x) => t + x.valor, 0) }); await db.put('caixas', f); if (onChange) onChange(); toast('Fecho atualizado'); }
+      else if (v) rascDesde[d] = v; else delete rascDesde[d];
+      draw();
+    };
+    q('#cx-a').onchange = e => { const v = e.target.value; if (v && v <= d) setDesde(v); };
+    const au = q('[data-cxauto]'); if (au) au.onclick = () => setDesde('');
     const ti = q('#cx-tips'), lin = f ? f.linhas : L, tipsV = () => Math.max(0, Math.round(num(ti.value) * 100) / 100);
     ti.oninput = () => { rascTips[d] = tipsV(); q('[data-cxtot]').textContent = eur(lin.reduce((t, x) => t + x.valor, 0) + tipsV()); };
     if (f) ti.onchange = async () => { f.tips = tipsV(); await db.put('caixas', f); toast('Tips guardadas'); };
-    const guardar = async () => { const R = recebidos(d); await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: R, total: R.reduce((t, x) => t + x.valor, 0), tips: tipsV() }); delete rascTips[d]; if (onChange) onChange(); };
+    const guardar = async () => { const R = recebidos(d); const a = (f && f.a) || rascDesde[d]; await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: R, total: R.reduce((t, x) => t + x.valor, 0), tips: tipsV(), ...(a ? { a } : {}) }); delete rascTips[d]; delete rascDesde[d]; if (onChange) onChange(); };
     const fe = q('[data-cxfe]');
     if (fe) fe.onclick = async () => {
       const p = porFechar(d);
@@ -68,7 +80,7 @@ export function caixaSheet(d, onChange) {
     };
     const up = q('[data-cxup]'); if (up) up.onclick = async () => { await guardar(); toast('Fecho atualizado'); draw(); };
     const rb = q('[data-cxreab]');
-    if (rb) rb.onclick = async () => { if (!(await confirmBox('Reabrir a caixa de ' + dWeek(d) + '?', 'Reabrir'))) return; rascTips[d] = f.tips || 0; await db.del('caixas', cid(d)); if (onChange) onChange(); toast('Caixa reaberta'); draw(); };
+    if (rb) rb.onclick = async () => { if (!(await confirmBox('Reabrir a caixa de ' + dWeek(d) + '?', 'Reabrir'))) return; rascTips[d] = f.tips || 0; if (f.a) rascDesde[d] = f.a; await db.del('caixas', cid(d)); if (onChange) onChange(); toast('Caixa reaberta'); draw(); };
   };
   draw();
   return pn;
