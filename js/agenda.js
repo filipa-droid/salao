@@ -174,7 +174,7 @@ function renderWeek(el, d) {
       // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;
       // se não cabem duas linhas fica só o nome. Sobrepostas: em degrau (a de cima a começar mais à direita), não divididas ao meio,
       // para cada uma ter mais largura e a primeira ficar com o nome inteiro à vista
-      html += `<button class="bk sm ${st}${corExtra(b, st)}${hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
+      html += `<button class="bk sm ${st}${corExtra(b, st)}${hw < 17 ? ' curta mini' : hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(b.inicio)}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(M.client(b.clientId))}${h(M.whoName(b).split(' ').slice(0, 2).join(' '))}</b><span>${h(M.bServ(b))}</span></button>`;
     });
     html += '</div>';
   });
