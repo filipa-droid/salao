@@ -534,4 +534,5 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 @media (prefers-color-scheme:dark){.fe-nt{background:#3d3412}}
 .sr-row{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
 .sr-row input{margin-top:4px;flex:none;width:18px;height:18px}
-.sr-row small{display:block}
+.sr-row small{display:block;white-space:normal}
+.sr-row > span{flex:1;min-width:0;white-space:normal}
