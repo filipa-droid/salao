@@ -242,7 +242,7 @@ export const serieAbertas = b => b.serie ? M.bookings().filter(x => x.serie === 
 // Tocar num bloqueio: como nas marcações, abre as opções (editar, copiar, tirar)
 export function blockActions(k, dia) {
   if (!k) return;
-  const repTxt = { semanal: 'Repete todas as semanas', quinzenal: 'Repete de 2 em 2 semanas' }[k.rep] || '';
+  const repTxt = { diario: 'Repete todos os dias', semanal: 'Repete todas as semanas', quinzenal: 'Repete de 2 em 2 semanas' }[k.rep] || '';
   const pn = sheet(sheetHead(k.motivo || 'Bloqueio') + `<div class="form">
     <div class="bk-sum"><span class="pill blq">Agenda bloqueada</span>
       <p><b>${h(dLong(dia || k.data))} · ${k.inicio}–${k.fim}</b></p>${repTxt ? `<p class="muted">${repTxt}${k.ate ? ' até ' + h(dLong(k.ate)) : ''}</p>` : ''}</div>
@@ -271,16 +271,18 @@ export function blockForm({ data, inicio, edit, copia, excluir } = {}) {
   const fimDef = k.fim || toHM(Math.min(toMin(k.inicio) + 60, 24 * 60));
   const pn = sheet(sheetHead(edit ? 'Bloqueio' : excluir ? 'Editar este bloqueio' : copia ? 'Copiar bloqueio' : 'Bloquear agenda') + `<div class="form">
     <div class="fld"><label for="b-mot">Motivo</label><input id="b-mot" placeholder="Ex.: almoço, consulta, folga" value="${h(k.motivo || '')}"></div>
-    <div class="fld"><label for="b-data">Dia</label><input type="date" id="b-data" value="${k.data}"></div>
+    <div class="fld"><label for="b-data" data-dlab>${k.rep === 'diario' ? 'De' : 'Dia'}</label><input type="date" id="b-data" value="${k.data}"></div>
     <div class="row2"><div class="fld"><label for="b-ini">Das</label><select id="b-ini">${timeOpts(k.inicio)}</select></div><div class="fld"><label for="b-fim">Às</label><select id="b-fim">${timeOpts(fimDef, true)}</select></div></div>
-    <div class="fld"><label for="b-rep">Repetir</label><select id="b-rep"><option value="">Só neste dia</option><option value="semanal"${k.rep === 'semanal' ? ' selected' : ''}>Todas as semanas</option><option value="quinzenal"${k.rep === 'quinzenal' ? ' selected' : ''}>De 2 em 2 semanas</option></select></div>
-    <div class="fld" data-ate ${k.rep ? '' : 'hidden'}><label for="b-ate">Até <small>(vazio = sempre)</small></label><input type="date" id="b-ate" value="${k.ate || ''}"></div>
+    <div class="fld"><label for="b-rep">Repetir</label><select id="b-rep"><option value="">Só neste dia</option><option value="diario"${k.rep === 'diario' ? ' selected' : ''}>Todos os dias (de… até…)</option><option value="semanal"${k.rep === 'semanal' ? ' selected' : ''}>Todas as semanas</option><option value="quinzenal"${k.rep === 'quinzenal' ? ' selected' : ''}>De 2 em 2 semanas</option></select></div>
+    <div class="fld" data-ate ${k.rep ? '' : 'hidden'}><label for="b-ate">Até <small data-ateh>${k.rep === 'diario' ? '(inclusive)' : '(vazio = sempre)'}</small></label><input type="date" id="b-ate" value="${k.ate || ''}"></div>
     <button class="btn primary big" data-save>Guardar bloqueio</button>${edit ? '<button class="btn" data-copy>Copiar</button><button class="btn danger-ghost" data-del>Tirar bloqueio</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
-  q('#b-rep').onchange = () => { q('[data-ate]').hidden = !q('#b-rep').value; };
+  q('#b-rep').onchange = () => { const r = q('#b-rep').value; q('[data-ate]').hidden = !r; q('[data-dlab]').textContent = r === 'diario' ? 'De' : 'Dia'; q('[data-ateh]').textContent = r === 'diario' ? '(inclusive)' : '(vazio = sempre)'; };
   q('[data-save]').onclick = async () => {
     const o = Object.assign(k, { motivo: q('#b-mot').value.trim(), data: q('#b-data').value || todayIso(), inicio: q('#b-ini').value, fim: q('#b-fim').value, rep: q('#b-rep').value, ate: q('#b-ate').value || '' });
     if (toMin(o.fim) <= toMin(o.inicio)) { toast('A hora de fim tem de ser depois do início'); return; }
+    if (o.rep === 'diario' && !o.ate) { toast('Escolhe até que dia'); return; }
+    if (o.ate && o.ate < o.data) { toast('O «Até» tem de ser depois do primeiro dia'); return; }
     if (excluir) { excluir.k.excl = [...new Set([...(excluir.k.excl || []), excluir.dia])]; await db.put('blocks', excluir.k); }
     await db.put('blocks', o); toast('Agenda bloqueada'); pn.close();
   };

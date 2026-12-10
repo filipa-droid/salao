@@ -185,7 +185,7 @@ export function dayBlocks(dIso) {
     if (k.data === dIso) return true;
     if (!k.rep || dIso < k.data || (k.ate && dIso > k.ate)) return false;
     const diff = Math.round((new Date(dIso) - new Date(k.data)) / 864e5);
-    return k.rep === 'semanal' ? diff % 7 === 0 : k.rep === 'quinzenal' ? diff % 14 === 0 : false;
+    return k.rep === 'diario' ? true : k.rep === 'semanal' ? diff % 7 === 0 : k.rep === 'quinzenal' ? diff % 14 === 0 : false;
   });
 }
 
