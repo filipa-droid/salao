@@ -64,7 +64,6 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - **Caixa** (`caixas`): `{id:'cx-AAAA-MM-DD', v:2, data, em, linhas, total, tips, a?, b?}`. Por defeito conta só pagamentos ainda não fechados noutra caixa; `CORTE = '2026-12-08'` (tudo pago até essa data conta como já recebido). `a`/`b` = período escolhido à mão. Marcações Zappy ficam de fora.
 
 ## Pendentes / ideias em aberto
-- Confirmar com a utilizadora se as setas da agenda já funcionam bem no iPhone.
 - Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`); faltam preços dos produtos Redken.
 - Durações estimadas dos serviços Zappy podem precisar de correção.
 - Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas, sincronização entre aparelhos (precisa de decisão da utilizadora — implica guardar dados online).
