@@ -41,7 +41,7 @@ function dPaid(x, ma) {
 }
 function dDesc(x) {
   if (x.cat === INV) return eur(x.v) + ' · comprado em ' + maTxt(x.a) + ' · ÷ 12 meses, até ' + maTxt(x.b);
-  if (x.t === 'mes') return eur(x.v) + ' · mensal desde ' + maTxt(x.a);
+  if (x.t === 'mes') return eur(x.v) + ' · mensal desde ' + maTxt(x.a) + (x.ate != null ? ' até ' + maTxt(x.ate) : '');
   const L = len(x);
   return eur(x.v) + ' · ' + maTxt(x.a) + ' a ' + maTxt(x.b) + ' (' + L + (L === 1 ? ' mês' : ' meses') + ')' + (x.r ? ' · repete' : '');
 }
@@ -91,7 +91,9 @@ function expForm(x0, cat, ma) {
       <div class="fld"><label for="e-v">Valor (€)</label><input id="e-v" inputmode="decimal" value="${x.v ? money(x.v) : ''}" placeholder="Ex.: 450,00"></div></div>
     <div data-norm>
       <div class="fld"><label>Como pagas</label><div class="seg"><button data-t="mes">Mensal</button><button data-t="per">Por período</button></div></div>
-      <div class="fld" data-mes><label for="e-de0">Desde</label><select id="e-de0">${monthOpts(x.a, lo, hi)}</select></div>
+      <div class="row2" data-mes><div class="fld"><label for="e-de0">Desde</label><select id="e-de0">${monthOpts(x.a, lo, hi)}</select></div>
+        <div class="fld"><label for="e-ate0">Até</label><select id="e-ate0"><option value=""${x.ate == null ? ' selected' : ''}>Sem fim</option>${monthOpts(x.ate, lo, hi)}</select></div></div>
+      ${x0 && x0.t === 'mes' && x0.cat !== INV ? '<button class="btn" data-mudou>Mudou de valor a partir de um mês…</button>' : ''}
       <div data-per><div class="row2"><div class="fld"><label for="e-a">De</label><select id="e-a">${monthOpts(x.a, lo, hi)}</select></div><div class="fld"><label for="e-b">Até</label><select id="e-b">${monthOpts(x.b == null ? x.a + 11 : x.b, lo, hi)}</select></div></div>
         <label class="check"><input type="checkbox" id="e-r"${x.r ? ' checked' : ''}> Repete no período seguinte</label></div>
     </div>
@@ -103,7 +105,7 @@ function expForm(x0, cat, ma) {
   const read = () => {
     const c = q('#e-c').value, v = num(q('#e-v').value), n = q('#e-n').value.trim().replace(/\s+/g, ' ');
     if (c === INV) { const im = +q('#e-im').value; return { nome: n, cat: c, v, t: 'per', a: im, b: im + 11, r: 0 }; }
-    if (t === 'mes') return { nome: n, cat: c, v, t: 'mes', a: +q('#e-de0').value };
+    if (t === 'mes') { const at = q('#e-ate0').value; return Object.assign({ nome: n, cat: c, v, t: 'mes', a: +q('#e-de0').value }, at !== '' ? { ate: +at } : {}); }
     return { nome: n, cat: c, v, t: 'per', a: +q('#e-a').value, b: +q('#e-b').value, r: q('#e-r').checked ? 1 : 0 };
   };
   const upd = () => {
@@ -114,7 +116,7 @@ function expForm(x0, cat, ma) {
     const y = read(), pv = q('[data-prev]');
     if (!y.v) { pv.textContent = 'Escreve o valor para ver quanto conta por mês.'; return; }
     if (inv) { pv.innerHTML = `<b>${eur(r2(y.v / 12))} por mês</b> (${eur(y.v)} ÷ 12), de ${maTxt(y.a)} a ${maTxt(y.b)}.`; return; }
-    if (y.t === 'mes') { pv.innerHTML = `<b>${eur(y.v)} por mês</b> nas despesas gerais, todos os meses desde ${maTxt(y.a)}.`; return; }
+    if (y.t === 'mes') { pv.innerHTML = y.ate != null && y.ate < y.a ? 'O mês "Até" tem de ser depois do mês "Desde".' : `<b>${eur(y.v)} por mês</b> nas despesas gerais, ${y.ate != null ? `de ${maTxt(y.a)} a ${maTxt(y.ate)} (${y.ate - y.a + 1} ${y.ate === y.a ? 'mês' : 'meses'})` : `todos os meses desde ${maTxt(y.a)}`}.`; return; }
     if (y.b < y.a) { pv.textContent = 'O mês "Até" tem de ser depois do mês "De".'; return; }
     const L = y.b - y.a + 1;
     pv.innerHTML = `<b>${eur(r2(y.v / L))} por mês</b> (${eur(y.v)} ÷ ${L} ${L === 1 ? 'mês' : 'meses'}), de ${maTxt(y.a)} a ${maTxt(y.b)}.${y.r ? `<br>Depois repete: ${maTxt(y.b + 1)} a ${maTxt(y.b + L)}, e assim por diante.` : ''}`;
@@ -126,8 +128,26 @@ function expForm(x0, cat, ma) {
     if (!y.nome) { toast('Escreve o nome da despesa'); return; }
     if (!y.v) { toast('Escreve o valor'); return; }
     if (y.t === 'per' && y.b < y.a) { toast('O mês "Até" tem de ser depois do mês "De"'); return; }
+    if (y.t === 'mes' && y.ate != null && y.ate < y.a) { toast('O mês "Até" tem de ser depois do mês "Desde"'); return; }
     const d = Object.assign(x0 ? { id: x0.id } : {}, y);
     await db.put('expenses', d); toast((x0 ? 'Despesa atualizada: ' : 'Despesa criada: ') + d.nome + ' · ' + eur(share(d)) + ' por mês'); pn.close();
+  };
+  // mudou de valor: a despesa antiga acaba no mês anterior e nasce uma nova com o valor novo (os meses antigos não mudam)
+  const mu = q('[data-mudou]');
+  if (mu) mu.onclick = () => {
+    const m0 = Math.max(x0.a + 1, curMa());
+    const p2 = sheet(sheetHead('Mudou de valor') + `<div class="form"><p class="muted">${h(x0.nome)}: ${eur(x0.v)} por mês desde ${maTxt(x0.a)}. Os meses antes da mudança ficam com o valor antigo.</p>
+      <div class="row2"><div class="fld"><label for="mv-v">Valor novo (€)</label><input id="mv-v" inputmode="decimal" placeholder="0,00" autofocus></div>
+      <div class="fld"><label for="mv-m">A partir de</label><select id="mv-m">${monthOpts(m0, x0.a + 1, hi)}</select></div></div>
+      <button class="btn primary big" data-ok>Guardar</button></div>`);
+    p2.querySelector('[data-ok]').onclick = async () => {
+      const v = num(p2.querySelector('#mv-v').value), m = +p2.querySelector('#mv-m').value;
+      if (!v) { toast('Escreve o valor novo'); return; }
+      const fim = x0.ate;
+      await db.put('expenses', Object.assign({}, x0, { ate: m - 1 }));
+      await db.put('expenses', Object.assign({ nome: x0.nome, cat: x0.cat, v, t: 'mes', a: m }, fim != null && fim >= m ? { ate: fim } : {}));
+      toast(x0.nome + ': ' + eur(v) + ' por mês a partir de ' + maTxt(m)); p2.close(); pn.close();
+    };
   };
   const dl = q('[data-del]');
   if (dl) dl.onclick = async () => { if (await confirmBox(`Apagar "${x.nome}"? Deixa de contar nas despesas gerais (os meses já fechados não mudam).`, 'Apagar', true)) { await db.del('expenses', x.id); toast('Despesa apagada'); pn.close(); } };
