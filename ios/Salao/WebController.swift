@@ -5,6 +5,9 @@ import WebKit
 /// would normally do itself: sharing the backup file, downloads, phone links.
 final class WebController: NSObject, ObservableObject {
     let webView: WKWebView
+    private var offsetObserver: NSKeyValueObservation?
+    private var keyboardObservers: [NSObjectProtocol] = []
+    private var keyboardShown = false
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -34,6 +37,33 @@ final class WebController: NSObject, ObservableObject {
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
         webView.load(URLRequest(url: LocalSchemeHandler.startURL))
+        keepPageAtTop()
+    }
+
+    /// The page itself never scrolls (only the lists and the agenda grid inside it). iOS sometimes shifts the
+    /// whole web view (keyboard, focus, layout changes) and doesn't shift it back, which hid the header under the
+    /// status bar. Outside the keyboard, put it back at the top straight away.
+    private func keepPageAtTop() {
+        let nc = NotificationCenter.default
+        keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keyboardShown = true
+        })
+        keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keyboardShown = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.resetScroll() }
+        })
+        keyboardObservers.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.resetScroll()
+        })
+        offsetObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+            guard let self = self, !self.keyboardShown, sv.contentOffset != .zero else { return }
+            DispatchQueue.main.async { if !self.keyboardShown { sv.setContentOffset(.zero, animated: false) } }
+        }
+    }
+
+    private func resetScroll() {
+        guard !keyboardShown, webView.scrollView.contentOffset != .zero else { return }
+        webView.scrollView.setContentOffset(.zero, animated: false)
     }
 
     // MARK: Share sheet (used by «Exportar cópia»)

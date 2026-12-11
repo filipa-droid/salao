@@ -76,7 +76,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - Sincroniza ao abrir, 3 s após cada alteração, de minuto a minuto (GET com If-None-Match) e ao sair/voltar. Falha → aviso no topo (Mac: com botão Exportar cópia).
 - Ecrã ≥ 1000 px: menu fixo à esquerda (`#side`), semana com 7 dias, folhas como painel à direita.
 - Meio ecrã do Mac / iPad (600–999 px): largura toda (sem faixas vazias), semana com 7 dias, listas numa coluna até 820 px, menu em baixo.
-- App nativa: links WhatsApp abrem por `WebController.openExternal` (no Mac `whatsapp-business://` e wa.me passam para `whatsapp://`, onde está o número do salão; sem a app → wa.me); `target=_blank` também abre fora.
+- App nativa: links WhatsApp abrem por `WebController.openExternal` (no Mac `whatsapp-business://` e wa.me passam para `whatsapp://`, onde está o número do salão; sem a app → wa.me); `target=_blank` também abre fora. A página nunca rola: `keepPageAtTop()` repõe o `contentOffset` a zero fora do teclado (o cabeçalho ficava debaixo da barra de estado).
 
 ## Pendentes / ideias em aberto
 - Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades.
