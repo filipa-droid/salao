@@ -4,6 +4,7 @@
 // Na agenda, o botão da lista de espera mostra quem está à espera para esse dia, por horário, e se cabe numa hora livre.
 import * as db from './db.js';
 import * as M from './model.js';
+import { primeiraVaga, livres } from './vagas.js';
 import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, toMin, toHM, dWeek, dShort, norm, confirmBox, WD } from './util.js';
 
 const WDK = { segunda: 1, seg: 1, terca: 2, quarta: 3, qua: 3, quinta: 4, qui: 4, sexta: 5, sex: 5, sabado: 6, sab: 6, domingo: 0, dom: 0 };
@@ -143,22 +144,10 @@ export const doDia = d => lista().filter(e => janelasDia(e, d).length && M.clien
 // próximo dia (a partir de hoje) em que a pessoa pode
 function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for (let i = 0; i < 400 && d <= fimDe(e); i++, d = addIso(d, 1)) if (janelasDia(e, d).length) return d; return null; }
 
-// horas livres do dia (dentro do horário do salão; hoje só a partir de agora)
-export function livres(d) {
-  const s = db.settings(); let a = s.horaIni * 60; const f = s.horaFim * 60;
-  if (d === todayIso()) { const n = new Date(); a = Math.max(a, Math.ceil((n.getHours() * 60 + n.getMinutes()) / 15) * 15); }
-  const busy = M.dayBookings(d).filter(b => b.estado !== 'falta').map(b => [toMin(b.inicio), M.bEnd(b)])
-    .concat(M.dayBlocks(d).map(k => [toMin(k.inicio), toMin(k.fim)])).sort((x, y) => x[0] - y[0]);
-  const out = []; let c = a;
-  for (const [i, j] of busy) { if (i > c) out.push({ a: c, b: Math.min(i, f) }); c = Math.max(c, j); if (c >= f) break; }
-  if (c < f) out.push({ a: c, b: f });
-  return out.filter(x => x.b - x.a >= 15);
-}
-// primeira hora em que cabe (dur minutos) dentro da janela, ou null
-function cabe(gaps, w, dur) { for (const g of gaps) { const s = Math.max(g.a, w.ini); if (Math.min(g.b, w.fim) - s >= dur) return s; } return null; }
 // marcação já feita que a cliente quer antecipar (se ainda estiver por fazer)
 const ligada = e => { const b = e.bk && db.get('bookings', e.bk); return b && !b.pago && M.active(b) && b.data >= todayIso() ? b : null; };
-const durDe = e => { const b = ligada(e); return b ? M.bDur(b) : 30; };
+// o que vai fazer: o da marcação que quer antecipar; senão, 30 min de mãos ocupadas (não sabemos o serviço)
+const itensDe = e => { const b = ligada(e); return b ? b.items : [{ nome: '', dur: 30 }]; };
 
 // resumo de uma preferência / do pedido todo
 const wdTxt = wd => { const n = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']; return wd.map(w => n[w]).join(', '); };
@@ -178,14 +167,14 @@ export function esperaSheet(d0) {
     const card = (e, dia) => {
       const c = M.client(e.clientId), nome = M.whoName(e), bk = ligada(e);
       const ws = dia ? janelasDia(e, dia) : [];
-      const at = dia ? ws.map(w => cabe(gaps, w, durDe(e))).find(x => x != null) : null;
+      const bk0 = ligada(e), v = dia ? ws.map(w => primeiraVaga(dia, itensDe(e), w.ini, w.fim, bk0 && bk0.data === dia ? bk0.id : null)).filter(Boolean).sort((x, y) => x.s - y.s)[0] : null, at = v ? v.s : null;
       const hrs = dia ? (e.regras || []).filter(r => janelasDia({ de: e.de, ate: e.ate, regras: [r] }, dia).length).map(horTxt).join(' ou ') : '';
       const prox = !dia && proxDia(e);
       const tel = c && c.tel ? waNum(c.tel) : '';
       const msg = dia && at != null ? `Olá ${nome.split(' ')[0]}! Vagou uma hora ${dTxt(dia)} às ${toHM(at)}. Quer ficar com ela?` : '';
       return `<div class="card esp-c${dia && at == null ? ' nofit' : ''}">
         <div class="esp-top"><b>${M.blDot(c)}${h(nome)}</b>${dia ? `<span class="pill">${h(hrs)}</span>` : ''}</div>
-        ${dia ? (at != null ? `<small class="esp-fit">✓ Cabe às ${toHM(at)}${bk ? ` (${M.bDur(bk)} min)` : ''}</small>` : '<small class="muted">Sem hora livre no horário dela</small>') : ''}
+        ${dia ? (at != null ? `<small class="esp-fit">✓ Cabe às ${toHM(at)}${bk ? ` (${M.bDur(bk)} min)` : ''}${v.pausa ? ' · a meio de outra marcação' : ''}${v.interrompe ? ' (com uma pausa curta)' : ''}</small>` : '<small class="muted">Sem hora livre no horário dela</small>') : ''}
         <small class="muted">Pode: ${h(resumo(e))}${!dia ? (prox ? ' · próximo: ' + h(dWeek(prox)) : ' · já não há dias') : ''}</small>
         ${bk ? `<small class="esp-bk">Já marcada: ${h(dWeek(bk.data))} · ${bk.inicio} · ${h(M.bServ(bk))}</small>` : ''}
         ${e.notas ? `<small class="obs">${h(e.notas)}</small>` : ''}
@@ -197,7 +186,7 @@ export function esperaSheet(d0) {
     const ord = L.map(e => ({ e, ini: Math.min(...janelasDia(e, d).map(w => w.ini)) })).sort((a, b) => a.ini - b.ini || M.whoName(a.e).localeCompare(M.whoName(b.e), 'pt'));
     box.innerHTML = `<div class="seg"><button class="${tudo ? '' : 'on'}" data-tab="dia">Este dia (${L.length})</button><button class="${tudo ? 'on' : ''}" data-tab="tudo">Toda a lista (${T.length})</button></div>
       ${tudo ? '' : `<div class="esp-nav"><button class="icon-btn bd sm" data-prev aria-label="Dia anterior">${icon('left', 18)}</button><b>${h(dWeek(d))}</b><button class="icon-btn bd sm" data-next aria-label="Dia seguinte">${icon('right', 18)}</button></div>
-      <p class="esp-livre">${gaps.length ? 'Livre: ' + gaps.map(g => toHM(g.a) + '–' + toHM(g.b)).join(' · ') : 'Sem horas livres neste dia'}</p>`}
+      <p class="esp-livre">${gaps.length ? 'Livre: ' + gaps.map(g => toHM(g.a) + '–' + toHM(g.b) + (g.pausa ? ' (pausa)' : '')).join(' · ') : 'Sem horas livres neste dia'}</p>`}
       <button class="btn" data-add>${icon('plus', 18)} Pôr cliente em lista de espera</button>
       <div class="cards">${tudo ? (T.length ? T.map(e => ({ e, p: proxDia(e) || '9999' })).sort((a, b) => a.p.localeCompare(b.p)).map(x => card(x.e)).join('') : '<p class="empty">Ninguém em lista de espera.</p>')
         : ord.length ? ord.map(x => card(x.e, d)).join('') : '<p class="empty">Ninguém à espera para este dia.</p>'}</div>`;

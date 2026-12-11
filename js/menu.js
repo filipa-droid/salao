@@ -3,6 +3,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM } from './util.js';
 import { go, back } from './app.js';
+import { pausaServ, sozinhoServ, leveServ } from './vagas.js';
 
 // Itens do menu (usados no menu que abre por cima e na barra lateral do ecrã grande)
 export function menuHtml() {
@@ -55,7 +56,7 @@ export function renderServicos(el) {
   const cats = Object.keys(byCat);
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço${list.length > 1 ? ' · arrasta ⋮⋮ para ordenar' : ''}</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
     ${list.length ? `<div class="groups" data-cats>${cats.map(c => `<div class="group" data-sid="${h(c)}"><div class="ghd">${cats.length > 1 ? `<span class="grip" data-cgrip aria-label="Arrastar categoria">${icon('grip', 16)}</span>` : ''}<span class="gn">${h(c)}</span><span>${byCat[c].length}</span></div>
-      <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}${pvpTxt(s.pvp) ? ' · PVP ' + h(pvpTxt(s.pvp)) : ''}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
+      <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}${pvpTxt(s.pvp) ? ' · PVP ' + h(pvpTxt(s.pvp)) : ''}${modoTxt(s) ? ' · ' + h(modoTxt(s)) : ''}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
       : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelector('[data-new]').onclick = () => servForm();
@@ -67,24 +68,46 @@ export function renderServicos(el) {
   const cb = el.querySelector('[data-cats]');
   if (cb) sortable(cb, '.group', '[data-cgrip]', async names => { await db.saveSettings({ catOrdem: names }); toast('Ordem guardada'); });
 }
+// como o serviço se porta nas sobreposições (valores por defeito pelo nome, até se mudar à mão)
+const modo = s => (leveServ(s) ? 'leve' : sozinhoServ(s) ? 'sozinho' : pausaServ(s) ? 'pausa' : 'maos');
+function modoTxt(s) { const m = modo(s), p = pausaServ(s); return m === 'leve' ? 'leve' : m === 'sozinho' ? 'só para ele' : m === 'pausa' ? `pausa dos ${p.ini} aos ${Math.max(p.ini, (+s.dur || 0) - p.fim)} min${p.uma ? ' (1 cliente)' : ''}` : ''; }
 // PVP é texto livre (ex.: «50€ - 65€»); os que foram guardados como número mostram-se em euros
 const pvpTxt = v => (v == null || v === '' ? '' : typeof v === 'number' ? eur(v) : String(v));
 function servForm(s0) {
   const s = s0 ? Object.assign({}, s0) : { nome: '', cat: '', dur: 45, preco: 0 };
   const cats = [...new Set(M.services().map(x => x.cat).filter(Boolean))];
+  const pz = pausaServ(s), md = modo(s);
   const pn = sheet(sheetHead(s0 ? 'Editar serviço' : 'Novo serviço') + `<div class="form">
     <div class="row2 nome-pvp"><div class="fld"><label for="s-n">Nome</label><input id="s-n" value="${h(s.nome)}" placeholder="Ex.: Coloração raiz" autofocus></div>
       <div class="fld"><label for="s-pvp">PVP</label><input id="s-pvp" type="text" inputmode="text" value="${h(pvpTxt(s.pvp))}" placeholder="Ex.: 50€ - 65€" autocomplete="off"></div></div>
     <div class="fld"><label for="s-c">Categoria</label><input id="s-c" list="s-cats" value="${h(s.cat || '')}" placeholder="Ex.: Coloração"><datalist id="s-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
     <div class="row2"><div class="fld"><label for="s-d">Duração (min)</label><input id="s-d" inputmode="numeric" value="${s.dur}"></div><div class="fld"><label for="s-p">Valor (€)</label><input id="s-p" inputmode="decimal" value="${money(s.preco)}"></div></div>
+    <div class="fld"><label for="s-modo">Sobreposições <small>(para as vagas)</small></label><select id="s-modo">
+      <option value="maos"${md === 'maos' ? ' selected' : ''}>Mãos ocupadas o tempo todo</option>
+      <option value="pausa"${md === 'pausa' ? ' selected' : ''}>Tem pausa: pode entrar outra cliente</option>
+      <option value="leve"${md === 'leve' ? ' selected' : ''}>Leve: entra a meio de outros (ex.: madeixa teste)</option>
+      <option value="sozinho"${md === 'sozinho' ? ' selected' : ''}>Precisa de tempo só para ele</option></select></div>
+    <div data-pbox${md === 'pausa' ? '' : ' hidden'}><div class="row2"><div class="fld"><label for="s-pi">Aplicação (min)</label><input id="s-pi" inputmode="numeric" value="${pz ? pz.ini : 30}"></div><div class="fld"><label for="s-pf">Só para ela no fim (min)</label><input id="s-pf" inputmode="numeric" value="${pz ? pz.fim : 0}"></div></div>
+      <label class="check"><input type="checkbox" id="s-pu"${pz && pz.uma ? ' checked' : ''}> Só uma cliente durante a pausa</label></div>
+    <p class="hint" data-phint></p>
     <button class="btn primary big" data-save>Guardar serviço</button>${s0 ? '<button class="btn danger-ghost" data-del>Apagar serviço</button>' : ''}</div>`);
   const q = x => pn.querySelector(x);
   q('[data-save]').onclick = async () => {
     s.nome = q('#s-n').value.trim(); if (!s.nome) { toast('Escreve o nome do serviço'); return; }
     s.cat = q('#s-c').value.trim(); s.dur = Math.max(5, parseInt(q('#s-d').value, 10) || 30); s.preco = num(q('#s-p').value);
     s.pvp = q('#s-pvp').value.trim(); // texto livre, escrito à mão
+    const m = q('#s-modo').value;
+    s.leve = m === 'leve'; s.sozinho = m === 'sozinho';
+    s.pausa = m === 'pausa' ? { ini: Math.max(0, parseInt(q('#s-pi').value, 10) || 0), fim: Math.max(0, parseInt(q('#s-pf').value, 10) || 0), uma: q('#s-pu').checked } : false;
     await db.put('services', s); toast('Serviço guardado'); pn.close();
   };
+  const ph = () => {
+    const m = q('#s-modo').value, dur = parseInt(q('#s-d').value, 10) || 0, i = parseInt(q('#s-pi').value, 10) || 0, f = parseInt(q('#s-pf').value, 10) || 0;
+    q('[data-pbox]').hidden = m !== 'pausa';
+    q('[data-phint]').textContent = m === 'pausa' ? (dur > i + f ? `Pode entrar outra cliente dos ${i} aos ${dur - f} min (${dur - i - f} min de pausa).` : 'Com estes tempos não sobra pausa.')
+      : m === 'leve' ? 'Não ocupa as mãos: nas vagas aparece de preferência a meio de outra marcação.' : m === 'sozinho' ? 'Nas vagas nunca fica por cima de outra cliente.' : 'Pode entrar na pausa de outro serviço, mas não recebe ninguém por cima.';
+  };
+  ['#s-modo', '#s-pi', '#s-pf', '#s-d'].forEach(x => (q(x).oninput = q(x).onchange = ph)); ph();
   const d = q('[data-del]');
   if (d) d.onclick = async () => { if (await confirmBox('Apagar ' + s.nome + '? As marcações já feitas mantêm o nome e o valor.', 'Apagar', true)) { await db.del('services', s.id); toast('Serviço apagado'); pn.close(); } };
 }
