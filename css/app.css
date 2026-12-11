@@ -99,8 +99,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .bk.sm.mini{flex-direction:row;align-items:center;gap:3px}
 .bk.sm.mini b{flex:0 1 auto;max-width:60%}
 .bk.sm.mini span{flex:1 1 0}
-.blk{position:absolute;left:50px;right:4px;border-radius:8px;background:repeating-linear-gradient(135deg,#EFE8DE 0 6px,#F7F2EB 6px 12px);display:flex;align-items:center;padding:0 8px;font-size:11px;color:var(--muted);font-weight:600;z-index:1;cursor:pointer}
-.blk.sm{left:0;right:0;border-radius:3px;padding:0}
+/* bloqueios: sombreado como as horas fora do horário (um pouco mais escuro, para se ver também lá dentro) */
+.blk{position:absolute;left:0;right:0;background:rgba(47,42,38,.075);display:flex;align-items:flex-start;padding:4px 8px 0 56px;font-size:11px;color:var(--muted);font-weight:600;z-index:1;cursor:pointer;overflow:hidden}
+.blk.sm{padding:0}
 .now{position:absolute;left:44px;right:0;border-top:2px solid var(--red);z-index:3}
 .now::before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--red)}
 .wk-d{border:0;background:none;display:flex;flex-direction:column;align-items:center;padding:2px 0;font-size:10.5px;color:var(--muted);border-radius:10px}
