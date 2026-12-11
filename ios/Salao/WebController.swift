@@ -223,9 +223,11 @@ extension WebController {
             url = u; scheme = "whatsapp"
         }
         #endif
-        guard scheme == "whatsapp-business" || scheme == "whatsapp" else { UIApplication.shared.open(url); return }
-        UIApplication.shared.open(url, options: [:]) { ok in
-            guard !ok, let wa = waMe(from: url) else { return }
+        let target = url // constante: o fecho abaixo não pode apanhar uma variável
+        guard scheme == "whatsapp-business" || scheme == "whatsapp" else { UIApplication.shared.open(target); return }
+        let fallback = waMe(from: target)
+        UIApplication.shared.open(target, options: [:]) { ok in
+            guard !ok, let wa = fallback else { return }
             UIApplication.shared.open(wa)
         }
     }
@@ -238,7 +240,8 @@ extension WebController {
         var items = [URLQueryItem(name: "phone", value: phone)]
         if let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "text" })?.value { items.append(URLQueryItem(name: "text", value: text)) }
         c?.queryItems = items
-        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        let q2 = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        c?.percentEncodedQuery = q2
         return c?.url
     }
 
@@ -248,7 +251,8 @@ extension WebController {
         let phone = (q.first { $0.name == "phone" }?.value ?? "").filter(\.isNumber)
         var c = URLComponents(string: "https://wa.me/" + phone)
         if let text = q.first(where: { $0.name == "text" })?.value, !text.isEmpty { c?.queryItems = [URLQueryItem(name: "text", value: text)] }
-        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        let q2 = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        c?.percentEncodedQuery = q2
         return c?.url
     }
 }
