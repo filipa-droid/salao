@@ -104,10 +104,10 @@ function servForm(s0) {
   const ph = () => {
     const m = q('#s-modo').value, dur = parseInt(q('#s-d').value, 10) || 0, i = parseInt(q('#s-pi').value, 10) || 0, f = parseInt(q('#s-pf').value, 10) || 0;
     q('[data-pbox]').hidden = m !== 'pausa';
-    q('[data-phint]').textContent = m === 'pausa' ? (dur > i + f ? `Pode entrar outra cliente dos ${i} aos ${dur - f} min (${dur - i - f} min de pausa).` : 'Com estes tempos não sobra pausa.')
+    q('[data-phint]').textContent = m === 'pausa' ? (dur > i + f ? `Pode entrar outra cliente dos ${i} aos ${dur - f} min (${dur - i - f} min de pausa).` + (f && !q('#s-pu').checked ? ` Como a cor: depois dos ${i} min entra outro serviço com espera; um corte (até 60 min) entra aos 20 min se houver 30 min livres a seguir (os 20 min a seguir ficam para finalizar).` : '') : 'Com estes tempos não sobra pausa.')
       : m === 'leve' ? 'Não ocupa as mãos: nas vagas aparece de preferência a meio de outra marcação.' : m === 'sozinho' ? 'Nas vagas nunca fica por cima de outra cliente.' : 'Pode entrar na pausa de outro serviço, mas não recebe ninguém por cima.';
   };
-  ['#s-modo', '#s-pi', '#s-pf', '#s-d'].forEach(x => (q(x).oninput = q(x).onchange = ph)); ph();
+  ['#s-modo', '#s-pi', '#s-pf', '#s-d', '#s-pu'].forEach(x => (q(x).oninput = q(x).onchange = ph)); ph();
   const d = q('[data-del]');
   if (d) d.onclick = async () => { if (await confirmBox('Apagar ' + s.nome + '? As marcações já feitas mantêm o nome e o valor.', 'Apagar', true)) { await db.del('services', s.id); toast('Serviço apagado'); pn.close(); } };
 }
