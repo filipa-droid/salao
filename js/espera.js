@@ -147,7 +147,17 @@ function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for
 // marcação já feita que a cliente quer antecipar (se ainda estiver por fazer)
 const ligada = e => { const b = e.bk && db.get('bookings', e.bk); return b && !b.pago && M.active(b) && b.data >= todayIso() ? b : null; };
 // o que vai fazer: o da marcação que quer antecipar; senão, 30 min de mãos ocupadas (não sabemos o serviço)
-const itensDe = e => { const b = ligada(e); return b ? b.items : [{ nome: '', dur: 30 }]; };
+const itensDe = e => { const b = ligada(e); return b ? b.items : e.items && e.items.length ? e.items : [{ nome: '', dur: 30 }]; };
+const itensTxt = L => L.map(i => i.nome).join(' + ') + ' (' + L.reduce((t, i) => t + (+i.dur || 0), 0) + ' min)';
+// serviço que costuma fazer: o da última marcação dela (sem os serviços escondidos da Zappy)
+function ultimoServico(clientId, famId) {
+  for (const b of M.clientBookings(clientId)) {
+    if ((b.famId || null) !== (famId || null) || b.estado === 'cancelada') continue;
+    const it = (b.items || []).filter(i => { const s = i.serviceId && M.service(i.serviceId); return s && !s.zappy; });
+    if (it.length) return it.map(i => { const s = M.service(i.serviceId); return { serviceId: s.id, nome: s.nome, dur: +s.dur || +i.dur || 30 }; });
+  }
+  return [];
+}
 
 // resumo de uma preferência / do pedido todo
 const wdTxt = wd => { const n = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']; return wd.map(w => n[w]).join(', '); };
@@ -176,6 +186,7 @@ export function esperaSheet(d0) {
         <div class="esp-top"><b>${M.blDot(c)}${h(nome)}</b>${dia ? `<span class="pill">${h(hrs)}</span>` : ''}</div>
         ${dia ? (at != null ? `<small class="esp-fit">✓ Cabe às ${toHM(at)}${bk ? ` (${M.bDur(bk)} min)` : ''}${v.pausa ? ' · a meio de outra marcação' : ''}${v.interrompe ? ' (com uma pausa curta)' : ''}</small>` : '<small class="muted">Sem hora livre no horário dela</small>') : ''}
         <small class="muted">Pode: ${h(resumo(e))}${!dia ? (prox ? ' · próximo: ' + h(dWeek(prox)) : ' · já não há dias') : ''}</small>
+        ${!bk && e.items && e.items.length ? `<small class="esp-bk">Quer: ${h(itensTxt(e.items))}</small>` : ''}
         ${bk ? `<small class="esp-bk">Já marcada: ${h(dWeek(bk.data))} · ${bk.inicio} · ${h(M.bServ(bk))}</small>` : ''}
         ${e.notas ? `<small class="obs">${h(e.notas)}</small>` : ''}
         <div class="esp-acts">${dia ? `<button class="btn sm primary" data-marcar="${e.id}" data-at="${at != null ? toHM(at) : ''}">${bk ? 'Passar para este dia' : 'Marcar'}</button>` : `<button class="btn sm" data-ir="${prox || ''}"${prox ? '' : ' disabled'}>Ver dia</button>`}
@@ -206,7 +217,7 @@ export function esperaSheet(d0) {
       const bk = ligada(en), ini = x.dataset.at || toHM(Math.min(...janelasDia(en, d).map(w => w.ini)));
       // já marcada noutro dia: abre essa marcação já com o dia e a hora novos (é só guardar)
       if (bk) bookingForm({ edit: Object.assign(JSON.parse(JSON.stringify(bk)), { data: d, inicio: ini }) });
-      else bookingForm({ data: d, inicio: ini, clientId: en.clientId, famId: en.famId || null });
+      else bookingForm({ data: d, inicio: ini, clientId: en.clientId, famId: en.famId || null, itens: en.items });
     }
   });
   const un = db.onChange(() => { if (box.isConnected) draw(); else un(); });
@@ -224,6 +235,7 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
   const pn = sheet(sheetHead(edit ? 'Lista de espera' : 'Pôr em lista de espera') + `<div class="form">
     <div class="fld"><label for="e-cli">Cliente</label><div data-clibox></div></div>
     <div data-bkbox></div>
+    <div data-svbox></div>
     <div class="fld"><label for="e-txt">Quando pode?</label><textarea id="e-txt" rows="2" placeholder="Ex.: sábados de manhã ou quartas à hora de almoço, durante o mês">${h(e.txt || '')}</textarea>
       <p class="hint">Escreve como ela te disse. Em baixo vês o que a app percebeu e podes corrigir com toques.</p></div>
     <div data-regras></div>
@@ -236,7 +248,7 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
     const c = M.client(e.clientId);
     if (c) {
       q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${M.blDot(c)}${h(M.whoName(e))}</b>${c.tel ? `<small>${h(c.tel)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div>`;
-      q('[data-chg]').onclick = () => { e.clientId = null; e.famId = null; e.bk = null; cliBox(); };
+      q('[data-chg]').onclick = () => { e.clientId = null; e.famId = null; e.bk = null; e.items = undefined; cliBox(); };
     } else {
       q('[data-clibox]').innerHTML = '<input id="e-cli" autocomplete="off" placeholder="Nome, telemóvel ou nº" autofocus><div class="sugs" data-sugs></div>';
       const inp = q('#e-cli');
@@ -257,6 +269,19 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
     q('[data-bkbox]').innerHTML = L.length ? `<div class="fld"><label>Já tem marcação</label><div class="chips">${L.slice(0, 4).map(b => `<button class="chip${e.bk === b.id ? ' on' : ''}" data-bk="${b.id}">${h(dShort(b.data))} · ${b.inicio}</button>`).join('')}<button class="chip${!e.bk ? ' on' : ''}" data-bk="">É outra marcação</button></div>
       <p class="hint">${e.bk ? 'Quer antecipar esta marcação: ao escolher uma vaga, é ela que muda de dia.' : 'Fica como pedido à parte (marcação nova).'}</p></div>` : '';
     q('[data-bkbox]').onclick = ev => { const b = ev.target.closest('[data-bk]'); if (!b) return; e.bk = b.dataset.bk || ''; bkBox(); };
+    svBox();
+  }
+  // o que quer fazer (para a vaga ter o tempo certo): com marcação ligada é o dessa; senão escolhe-se (vem o último que fez)
+  function svBox() {
+    const bk = e.bk && db.get('bookings', e.bk);
+    if (!e.clientId) { q('[data-svbox]').innerHTML = ''; return; }
+    if (bk) { q('[data-svbox]').innerHTML = `<p class="hint">Serviço: ${h(itensTxt(bk.items))}, o da marcação.</p>`; return; }
+    if (!e.items) e.items = ultimoServico(e.clientId, e.famId);
+    const sel = e.items[0] ? e.items[0].serviceId : '', byCat = {};
+    M.services().forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
+    q('[data-svbox]').innerHTML = `<div class="fld"><label for="e-sv">Serviço que quer</label><select id="e-sv"><option value="">Não sei (conta 30 min)</option>${Object.keys(byCat).map(k => `<optgroup label="${h(k)}">${byCat[k].map(s => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${h(s.nome)} · ${s.dur} min</option>`).join('')}</optgroup>`).join('')}</select>
+      ${e.items.length > 1 ? `<p class="hint">Da última vez: ${h(itensTxt(e.items))}. Escolher outro substitui.</p>` : ''}</div>`;
+    q('#e-sv').onchange = ev => { const s = M.service(ev.target.value); e.items = s ? [{ serviceId: s.id, nome: s.nome, dur: +s.dur || 30 }] : []; svBox(); };
   }
   // --- preferências interpretadas, corrigíveis ---
   const HS = () => horarios().map(x => x.k);
@@ -304,6 +329,7 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
     Object.assign(e, { txt: v, de: q('#e-de').value || todayIso(), ate: q('#e-ate').value || addIso(todayIso(), 27), notas: q('#e-notas').value.trim() });
     if (e.ate < e.de) { toast('O «Até» tem de ser depois do «De»'); return; }
     if (!e.bk) delete e.bk;
+    if (!e.items || !e.items.length) delete e.items;
     if (!e.em) e.em = todayIso();
     await db.put('espera', e); toast(edit ? 'Lista de espera alterada' : M.whoName(e).split(' ')[0] + ' ficou em lista de espera'); pn.close();
   };

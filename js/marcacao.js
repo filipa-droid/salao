@@ -36,12 +36,14 @@ function verFicha(id, fid) {
   const un = db.onChange(() => { if (box.isConnected) draw(); else un(); });
 }
 
-export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia, serieTodas } = {}) {
+export function bookingForm({ data, inicio, clientId, famId, edit, passada, notas, onSave, copia, serieTodas, itens } = {}) {
   // copia: nova marcação igual a outra (pessoa, serviços, valores, duração, notas); escolhes o dia e a hora
   if (copia) { const c = JSON.parse(JSON.stringify(copia)); data = data || c.data; inicio = inicio || c.inicio; clientId = c.clientId; famId = c.famId || null; notas = c.notas || ''; copia = c.items || []; }
   // passada: adicionar à mão uma marcação que já aconteceu (fica logo concluída, faltou ou desmarcada)
   const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: notas || '' };
   if (copia) b.items = copia.map(i => ({ serviceId: i.serviceId || '', pk: i.pk, nome: i.nome, dur: i.dur, preco: i.preco })).map(i => { if (!i.pk) delete i.pk; return i; });
+  // itens: serviços já escolhidos (ex.: o que a cliente da lista de espera quer); o valor entra ao abrir, com os preços dela
+  if (itens && itens.length && !edit && !copia) b.items = itens.map(i => ({ serviceId: i.serviceId || '', nome: i.nome, dur: +i.dur || 30, preco: 0 }));
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
   const st = { rep: '', ate: addIso(b.data, 91) };
   // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); o pagamento continua fechado no dia da marcação
@@ -224,7 +226,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     if (onSave) onSave(b);
     if (mudouDia && b.estado !== 'cancelada') depoisDeMarcar(b);
   };
-  cliBox(); famBox(); itemsBox();
+  cliBox(); famBox(); if (itens && itens.length && !edit && !copia) refreshItems(); else itemsBox();
   return pn;
 }
 

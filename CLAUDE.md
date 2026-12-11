@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v93`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v94`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -61,7 +61,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - `desm`: a cliente desmarcou mas a marcação fica visível na agenda (lilás). `isDesm(b) = estado==='cancelada' && desm && !pago`.
   - `zappy`: veio do histórico antigo; serviços Zappy ocultos têm `zappy:true`, `cat:'Serviços Zappy'`.
 - **Preços pessoais**: `cliente.precos[chave]` (ver `M.pkSid`, `M.novaPk`, `M.priceFor`).
-- **Lista de espera** (`espera`): `{clientId, famId?, txt, regras:[{wd:[0-6], datas:[iso], k:''|manha|almoco|tarde|fimdia|h, ini?, fim?}], de, ate, notas, bk?}`. `bk` = marcação já feita que quer antecipar ("Passar para este dia" muda essa). Pedidos com `ate` já passado apagam-se no arranque.
+- **Lista de espera** (`espera`): `{clientId, famId?, txt, regras:[...], de, ate, notas, bk?, items?}`. `items` = serviço que quer (por defeito o último que fez; sem ele a vaga conta 30 min); `bk` = marcação já feita que quer antecipar ("Passar para este dia" muda essa). Pedidos com `ate` já passado apagam-se no arranque.
 - **Sobreposições / vagas** (`js/vagas.js`, combinadas com a dona a partir da agenda de 2026): 2 cadeiras → nunca mais de 2 clientes ao mesmo tempo (tudo conta). Cada serviço tem mãos ocupadas e pode ter pausa: `service.pausa = {ini, fim, uma} | false`, `service.leve`, `service.sozinho` (editáveis em Serviços › Sobreposições; sem valor → padrão pelo nome). Padrões: balayage pausa a partir dos 90 min (express 75), 45 min no fim só para ela, só 1 cliente na pausa; cor/matização/tratamentos/correções 30 min de aplicação e pausa até ao fim; madeixa teste leve (não ocupa as mãos, propõe-se a meio de outra marcação); cortes > 60 min só para eles; corte, brushing, corte criança mãos o tempo todo. Interrupção curta tolerada: até 15 min de mãos com mãos (prefere sempre a hora sem interrupção). Em caso de dúvida, mostrar vaga a mais.
 - **Bloqueios** (`blocks`): importam-se em Definições › Importar bloqueios (`{app:'salao-bloqueios', bloqueios:[{data, inicio, fim, motivo}]}`, sem repetir os que já existem); feriados em `feriados/feriados-AAAA.json` (dia inteiro 00:00–24:00, motivo «Feriado - nome»). Bloqueio que tapa o dia todo aparece no topo da diária e como «Feriado/Fechado» na semana. Repetição `rep` inclui `diario` (de `data` até `ate`, inclusive); exceções em `excl`.
 - **Stock**: razão FIFO a partir de `product.ini {q, preco}` + compras + consumos.
