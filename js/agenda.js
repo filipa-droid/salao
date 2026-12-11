@@ -38,7 +38,7 @@ function topBar(vista, d) {
 // lista de espera: na diária conta quem pode nesse dia; na semanal, no dia da caixa (hoje, se for esta semana)
 function espBt(vista, d) {
   const n = doDia(vista === 'dia' ? d : cxDia(d)).length;
-  return `<button class="icon-btn bd esp-bt" data-espera aria-label="Lista de espera${n ? ': ' + n : ''}" title="Lista de espera">${icon('espera', 19)}${n ? `<i class="esp-n">${n}</i>` : ''}</button>`;
+  return `<button class="icon-btn bd esp-bt" data-espera aria-label="Lista de espera${n ? ': ' + n : ''}" title="Lista de espera">${icon('espera', 22)}${n ? `<i class="esp-n">${n}</i>` : ''}</button>`;
 }
 
 function wireTop(el, vista, d) {
