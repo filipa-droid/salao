@@ -27,8 +27,21 @@ export const porEnviar = d => doDia(d).filter(bs => temTel(bs) && !bs.every(b =>
 // Sem recurso automático: o iPhone pode mostrar «Abrir na app?» e um temporizador cortava esse aviso.
 const ESQ = { business: 'whatsapp-business', normal: 'whatsapp' };
 export const waApp = () => db.settings().waApp || 'business';
+// copiar texto (nome da cliente) para colar ao guardar o contacto no WhatsApp; na app nativa o navigator.clipboard pode não existir
+export function copiar(t) {
+  try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).catch(() => copiaVelha(t)); return; } } catch (e) { /* segue */ }
+  copiaVelha(t);
+}
+function copiaVelha(t) {
+  const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+  try { document.execCommand('copy'); } catch (e) { /* sem cópia */ }
+  ta.remove();
+}
 document.addEventListener('click', e => {
-  const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]'); if (!a || e.defaultPrevented || !ESQ[waApp()]) return;
+  const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]'); if (!a || e.defaultPrevented) return;
+  if (a.dataset.nome) { copiar(a.dataset.nome); toast('Nome copiado: ' + a.dataset.nome); } // para colar ao guardar o contacto
+  if (!ESQ[waApp()]) return;
   const u = new URL(a.href), tel = u.pathname.replace(/\D/g, ''), txt = u.searchParams.get('text');
   e.preventDefault();
   location.href = `${ESQ[waApp()]}://send?phone=${tel}${txt ? '&text=' + encodeURIComponent(txt) : ''}`;
@@ -64,7 +77,7 @@ export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
         <div class="esp-top"><b>${M.blDot(c)}${h(M.whoName(bs[0]))}</b><span class="pill">${bs.map(b => b.inicio).join(' · ')}</span></div>
         <small class="muted">${h(bs.map(M.bServ).join(' + '))}</small>
         ${env ? `<small class="lemb-ok">${icon('check', 14)} Lembrete enviado ${quando.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' })} às ${quando.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}
-        <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
+        <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" data-nome="${h(M.whoName(bs[0]).trim())}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
           ${env ? `<button class="btn sm" data-desf="${bs.map(b => b.id).join(',')}">Ainda não enviei</button>` : tel ? `<button class="btn sm" data-marca="${bs.map(b => b.id).join(',')}">Já lembrei</button>` : ''}</div></div>`;
     };
     box.innerHTML = `<div class="esp-nav"><button class="icon-btn bd sm" data-prev aria-label="Dia anterior">${icon('left', 18)}</button><b>${h(dWeek(d))}${d === addIso(todayIso(), 1) ? ' (amanhã)' : ''}</b><button class="icon-btn bd sm" data-next aria-label="Dia seguinte">${icon('right', 18)}</button></div>

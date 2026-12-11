@@ -200,7 +200,7 @@ export function esperaSheet(d0) {
         ${bk ? `<small class="esp-bk">Já marcada: ${h(dWeek(bk.data))} · ${bk.inicio} · ${h(M.bServ(bk))}</small>` : ''}
         ${e.notas ? `<small class="obs">${h(e.notas)}</small>` : ''}
         <div class="esp-acts">${dia ? `<button class="btn sm primary" data-marcar="${e.id}" data-at="${at != null ? toHM(at) : ''}">${bk ? 'Passar para este dia' : 'Marcar'}</button>` : `<button class="btn sm" data-ir="${prox || ''}"${prox ? '' : ' disabled'}>Ver dia</button>`}
-          ${tel ? `<a class="btn sm" href="https://wa.me/${tel}${msg ? '?text=' + encodeURIComponent(msg) : ''}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+          ${tel ? `<a class="btn sm" data-nome="${h(nome.trim())}" href="https://wa.me/${tel}${msg ? '?text=' + encodeURIComponent(msg) : ''}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
           <button class="btn sm" data-edit="${e.id}">Editar</button><button class="icon-btn sm" data-tirar="${e.id}" aria-label="Tirar da lista">${icon('trash', 16)}</button></div></div>`;
     };
     // por horário: manhã, almoço, tarde… (pela hora em que começa a janela de cada pessoa)
