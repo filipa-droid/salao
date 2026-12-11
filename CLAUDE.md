@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v102`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v103`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -47,7 +47,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/series.js` | Marcações em série (repetidas) |
 | `js/vagas.js` | Vagas reais com sobreposições (regras abaixo): `forma(items)`, `primeiraVaga(d, items, ini, fim)`, `livres(d)` |
 | `js/espera.js` | Lista de espera: interpretar o texto («sábados de manhã ou quartas ao almoço, durante o mês»), ecrã por dia (botão ao lado do calendário), pergunta «tirar da lista?» ao marcar |
-| `js/lembretes.js` | Lembretes por WhatsApp (sino na barra da agenda): marcações de amanhã, botão que abre o WhatsApp com a mensagem escrita (`settings.lembreteTxt`, com {nome} {dia} {hora} {servicos}; os serviços usam `service.nomeCli` se existir); marca `booking.lembrete = timestamp`. O número no sino só aparece a partir das 08:00 da véspera. Não envia sozinho |
+| `js/lembretes.js` | Lembretes por WhatsApp (sino na barra da agenda): marcações de amanhã, botão que abre o WhatsApp com a mensagem escrita (`settings.lembreteTxt`, com {nome} {dia} {hora} {servicos}; os serviços usam `service.nomeCli` se existir; importam-se em Serviços com `{app:'salao-servicos-nomes', nomes:{nome: nomeCli}}`); marca `booking.lembrete = timestamp`. O número no sino só aparece a partir das 08:00 da véspera. Não envia sozinho |
 | `js/zappyhist.js` | Histórico importado do programa antigo (Zappy) |
 | `js/menu.js` | Menu, definições (horário de trabalho por dia: `settings.horario[0..6] = {ini,fim} | null`; `horaIni`/`horaFim` ficam como horário geral; ler com `M.horario(d)`/`M.horarioSemana()`), cores, cópia de segurança (exportar/importar JSON) |
 | `js/util.js` | Utilitários (datas ISO, `enhanceDates`, folhas/sheets, etc.) |

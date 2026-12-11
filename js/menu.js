@@ -1,7 +1,7 @@
 // Menu, Serviços, Notas e Definições (com cópias de segurança)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM, toMin } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM, toMin, norm } from './util.js';
 import { go, back } from './app.js';
 import { pausaServ, sozinhoServ, leveServ } from './vagas.js';
 
@@ -57,8 +57,10 @@ export function renderServicos(el) {
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Serviços</h1><p class="sub">Valor e tempo normal de cada serviço${list.length > 1 ? ' · arrasta ⋮⋮ para ordenar' : ''}</p></div><button class="btn primary" data-new>+ Novo serviço</button></header>
     ${list.length ? `<div class="groups" data-cats>${cats.map(c => `<div class="group" data-sid="${h(c)}"><div class="ghd">${cats.length > 1 ? `<span class="grip" data-cgrip aria-label="Arrastar categoria">${icon('grip', 16)}</span>` : ''}<span class="gn">${h(c)}</span><span>${byCat[c].length}</span></div>
       <div data-servs>${byCat[c].map(s => `<div class="srow" data-sid="${s.id}">${byCat[c].length > 1 ? `<span class="grip" data-sgrip aria-label="Arrastar serviço">${icon('grip', 18)}</span>` : ''}<button class="li btnli" data-id="${s.id}"><span><b>${h(s.nome)}</b><small>${durTxt(s.dur)}${pvpTxt(s.pvp) ? ' · PVP ' + h(pvpTxt(s.pvp)) : ''}${modoTxt(s) ? ' · ' + h(modoTxt(s)) : ''}</small></span><span><b>${eur(s.preco)}</b> ›</span></button></div>`).join('')}</div></div>`).join('')}</div>`
-      : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}`;
+      : '<div class="empty"><p>Ainda não tens serviços.</p><p>Cria os que fazes (corte, coloração, madeixas…) com o preço e o tempo normal. Nas marcações entram sozinhos.</p></div>'}
+    ${list.length ? `<label class="btn imp-nomes">${icon('upload', 18)} Importar nomes para as mensagens<input type="file" accept=".json,application/json" data-nimp hidden></label>` : ''}`;
   el.querySelector('[data-back]').onclick = back;
+  const ni = el.querySelector('[data-nimp]'); if (ni) ni.onchange = e => importarNomes(e);
   el.querySelector('[data-new]').onclick = () => servForm();
   el.querySelectorAll('[data-id]').forEach(b => (b.onclick = () => servForm(M.service(b.dataset.id))));
   el.querySelectorAll('[data-servs]').forEach(box => sortable(box, '.srow', '[data-sgrip]', async ids => {
@@ -67,6 +69,19 @@ export function renderServicos(el) {
   }));
   const cb = el.querySelector('[data-cats]');
   if (cb) sortable(cb, '.group', '[data-cgrip]', async names => { await db.saveSettings({ catOrdem: names }); toast('Ordem guardada'); });
+}
+// Importar o nome que a cliente vê nas mensagens: {app:'salao-servicos-nomes', nomes:{'nome do serviço': 'nome para a cliente'}}
+async function importarNomes(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
+  if (!data || data.app !== 'salao-servicos-nomes' || !data.nomes) { toast('Este ficheiro não é de nomes de serviços'); return; }
+  const k = x => norm(x).replace(/\s+/g, ' ').trim(), mapa = new Map(Object.entries(data.nomes).map(([a, b]) => [k(a), String(b || '').trim()]));
+  const muda = M.services().filter(s => mapa.has(k(s.nome)) && (s.nomeCli || '') !== (mapa.get(k(s.nome)) === s.nome ? '' : mapa.get(k(s.nome))));
+  const falta = [...mapa.keys()].filter(x => !M.services().some(s => k(s.nome) === x)).length;
+  if (!muda.length) { toast(falta ? 'Nenhum destes serviços foi encontrado' : 'Os nomes já estão todos assim'); return; }
+  if (!(await confirmBox(`Mudar o nome que a cliente vê em ${muda.length} serviços?${falta ? ` (${falta} do ficheiro não foram encontrados)` : ''}`, 'Mudar'))) return;
+  for (const s of muda) { const v = mapa.get(k(s.nome)); if (v && v !== s.nome) s.nomeCli = v; else delete s.nomeCli; await db.put('services', s); }
+  toast(muda.length + ' serviços atualizados');
 }
 // como o serviço se porta nas sobreposições (valores por defeito pelo nome, até se mudar à mão)
 const modo = s => (leveServ(s) ? 'leve' : sozinhoServ(s) ? 'sozinho' : pausaServ(s) ? 'pausa' : 'maos');

@@ -652,3 +652,4 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
   .ag-bar .seg button{padding:0 6px}
 }
 @media (max-width:380px){ .ag-bar{flex-wrap:wrap} .ag-bar .seg{flex:1 1 100%} .ag-bar .nav-arrows{margin-left:auto} }
+.imp-nomes{margin-top:14px;width:100%}
