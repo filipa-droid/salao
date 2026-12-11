@@ -7,6 +7,7 @@ import { bookingActions } from './caixa.js';
 import { go } from './app.js';
 import { caixaSheet, fechada } from './fechocaixa.js';
 import { esperaSheet, doDia } from './espera.js';
+import { lembretesSheet, avisoN } from './lembretes.js';
 
 // Píxeis por hora: calculados para o horário de trabalho caber inteiro no ecrã ao abrir
 function fitPx(sc, pad, abre, fecha, min, max) { const hrs = Math.max(1, fecha - abre); return Math.max(min, Math.min(max, (sc.clientHeight - pad) / hrs)); }
@@ -32,7 +33,7 @@ function topBar(vista, d) {
   const t = todayIso();
   const isNow = vista === 'dia' ? d === t : iso(monday(parse(d))) === iso(monday(today()));
   return `<div class="seg" role="tablist"><button role="tab" class="${vista === 'semana' ? 'on' : ''}" data-v="semana">Semanal</button><button role="tab" class="${vista === 'dia' ? 'on' : ''}" data-v="dia">Diária</button></div>
-  <div class="nav-arrows"><button class="btn sm${isNow ? ' hoje-on' : ''}" data-today>Hoje</button><label class="icon-btn bd cal-bt" aria-label="Abrir calendário">${icon('agenda', 20)}<input type="date" class="dnative" data-pick2 value="${d}" aria-label="Escolher dia no calendário"></label>${espBt(vista, d)}<button class="icon-btn bd" data-prev aria-label="${vista === 'dia' ? 'Dia anterior' : 'Semana anterior'}">${icon('left')}</button><button class="icon-btn bd" data-next aria-label="${vista === 'dia' ? 'Dia seguinte' : 'Semana seguinte'}">${icon('right')}</button></div>`;
+  <div class="nav-arrows"><button class="btn sm${isNow ? ' hoje-on' : ''}" data-today>Hoje</button><label class="icon-btn bd cal-bt" aria-label="Abrir calendário">${icon('agenda', 20)}<input type="date" class="dnative" data-pick2 value="${d}" aria-label="Escolher dia no calendário"></label>${espBt(vista, d)}${lembBt()}<button class="icon-btn bd" data-prev aria-label="${vista === 'dia' ? 'Dia anterior' : 'Semana anterior'}">${icon('left')}</button><button class="icon-btn bd" data-next aria-label="${vista === 'dia' ? 'Dia seguinte' : 'Semana seguinte'}">${icon('right')}</button></div>`;
 }
 
 // lista de espera: na diária conta quem pode nesse dia; na semanal, no dia da caixa (hoje, se for esta semana)
@@ -41,7 +42,14 @@ function espBt(vista, d) {
   return `<button class="icon-btn bd esp-bt" data-espera aria-label="Lista de espera${n ? ': ' + n : ''}" title="Lista de espera">${icon('espera', 22)}${n ? `<i class="esp-n">${n}</i>` : ''}</button>`;
 }
 
+// lembretes por WhatsApp: a partir das 08:00 mostra quantas clientes de amanhã faltam lembrar
+function lembBt() {
+  const n = avisoN();
+  return `<button class="icon-btn bd esp-bt" data-lemb aria-label="Lembretes de amanhã${n ? ': faltam ' + n : ''}" title="Lembretes por WhatsApp">${icon('bell', 21)}${n ? `<i class="esp-n lemb-n">${n}</i>` : ''}</button>`;
+}
+
 function wireTop(el, vista, d) {
+  el.querySelector('[data-lemb]').onclick = () => lembretesSheet();
   el.querySelector('[data-espera]').onclick = () => esperaSheet(vista === 'dia' ? d : cxDia(d));
   el.querySelector('[data-v="semana"]').onclick = () => go('agenda/semana/' + d, true);
   el.querySelector('[data-v="dia"]').onclick = () => go('agenda/dia/' + d, true);

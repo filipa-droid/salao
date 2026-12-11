@@ -1,0 +1,74 @@
+// Lembretes por WhatsApp: na véspera (a partir das 08:00) a agenda mostra quantas clientes de amanhã ainda não foram lembradas.
+// A app não envia sozinha: cada botão abre o WhatsApp com a mensagem já escrita; ao tocar fica marcado (booking.lembrete = data/hora).
+import * as db from './db.js';
+import * as M from './model.js';
+import { h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, dWeek } from './util.js';
+import { waNum } from './espera.js';
+
+export const HORA = 8; // a partir de que hora da véspera aparece o aviso
+export const TXT0 = 'Olá {nome}! Lembramos a sua marcação amanhã, {dia}, às {hora} ({servicos}). Até amanhã! 💜';
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const texto = () => db.settings().lembreteTxt || TXT0;
+
+// marcações a lembrar num dia: marcadas/pré-marcadas, sem faltas, desmarcadas nem histórico da Zappy
+// juntam-se as da mesma pessoa (cliente + familiar) nesse dia numa só mensagem
+export function doDia(d) {
+  const L = M.agendaDay(d).filter(b => M.active(b) && !M.isDesm(b) && b.estado !== 'falta' && !b.zappy && b.clientId);
+  const g = new Map();
+  for (const b of L) { const k = b.clientId + '|' + (b.famId || ''); g.has(k) ? g.get(k).push(b) : g.set(k, [b]); }
+  return [...g.values()];
+}
+// por enviar: ainda sem lembrete e com telemóvel na ficha
+const temTel = bs => { const c = M.client(bs[0].clientId); return !!(c && c.tel); };
+export const porEnviar = d => doDia(d).filter(bs => temTel(bs) && !bs.every(b => b.lembrete)).length;
+// número do aviso na agenda: só a partir das 08:00 da véspera
+export function avisoN() { return new Date().getHours() >= HORA ? porEnviar(addIso(todayIso(), 1)) : 0; }
+
+export function mensagem(bs, d, txt = texto()) {
+  const x = parse(d), nome = M.whoName(bs[0]).trim().split(/\s+/)[0] || '';
+  const serv = bs.map(M.bServ).filter(Boolean).join(' + ');
+  const fill = { nome, dia: DIAS[x.getDay()] + ' ' + String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'), hora: bs[0].inicio, servicos: serv };
+  let t = txt.replace(/\{(nome|dia|hora|servicos)\}/g, (_, k) => fill[k]);
+  if (!serv) t = t.replace(/\s*\(\s*\)/, ''); // sem serviços: tira os parênteses vazios
+  return t;
+}
+
+export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
+  let d = d0, editar = false;
+  const pn = sheet(sheetHead('Lembretes por WhatsApp') + '<div class="form lemb" data-box></div>', { wide: true });
+  const box = pn.querySelector('[data-box]');
+  const draw = () => {
+    const G = doDia(d), falta = porEnviar(d);
+    const card = bs => {
+      const c = M.client(bs[0].clientId), tel = c && c.tel ? waNum(c.tel) : '', env = bs.every(b => b.lembrete);
+      const quando = env ? new Date(Math.max(...bs.map(b => b.lembrete))) : null;
+      return `<div class="card lemb-c${env ? ' feito' : ''}">
+        <div class="esp-top"><b>${M.blDot(c)}${h(M.whoName(bs[0]))}</b><span class="pill">${bs.map(b => b.inicio).join(' · ')}</span></div>
+        <small class="muted">${h(bs.map(M.bServ).join(' + '))}</small>
+        ${env ? `<small class="lemb-ok">${icon('check', 14)} Lembrete enviado ${quando.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' })} às ${quando.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}
+        <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
+          ${env ? `<button class="btn sm" data-desf="${bs.map(b => b.id).join(',')}">Ainda não enviei</button>` : tel ? `<button class="btn sm" data-marca="${bs.map(b => b.id).join(',')}">Já lembrei</button>` : ''}</div></div>`;
+    };
+    box.innerHTML = `<div class="esp-nav"><button class="icon-btn bd sm" data-prev aria-label="Dia anterior">${icon('left', 18)}</button><b>${h(dWeek(d))}${d === addIso(todayIso(), 1) ? ' (amanhã)' : ''}</b><button class="icon-btn bd sm" data-next aria-label="Dia seguinte">${icon('right', 18)}</button></div>
+      <p class="esp-livre">${G.length ? (falta ? `Faltam ${falta} de ${G.filter(temTel).length}` : 'Todas lembradas ✓') : 'Sem marcações neste dia'}</p>
+      ${editar ? `<label class="lemb-ed">Mensagem<textarea data-txt rows="4">${h(texto())}</textarea><small class="muted">Escreve {nome}, {dia}, {hora} e {servicos} onde queres que entrem.</small></label>
+        <div class="row-btns"><button class="btn sm" data-repor>Repor a original</button><button class="btn sm primary" data-guardar>Guardar mensagem</button></div>`
+        : `<button class="btn sm" data-editar>${icon('note', 16)} Mudar a mensagem</button>`}
+      <div class="cards">${G.map(card).join('')}</div>`;
+  };
+  const marca = async (ids, v) => { for (const id of ids.split(',')) { const b = db.get('bookings', id); if (!b) continue; if (v) b.lembrete = v; else delete b.lembrete; await db.put('bookings', b); } draw(); };
+  box.addEventListener('click', async e => {
+    const a = e.target.closest('a[data-wa]');
+    if (a) { setTimeout(() => marca(a.dataset.wa, Date.now()), 300); return; } // deixa o link abrir primeiro
+    const x = e.target.closest('button'); if (!x) return;
+    if (x.hasAttribute('data-prev')) { d = addIso(d, -1); draw(); }
+    else if (x.hasAttribute('data-next')) { d = addIso(d, 1); draw(); }
+    else if (x.hasAttribute('data-editar')) { editar = true; draw(); box.querySelector('[data-txt]').focus(); }
+    else if (x.hasAttribute('data-repor')) box.querySelector('[data-txt]').value = TXT0;
+    else if (x.hasAttribute('data-guardar')) { const v = box.querySelector('[data-txt]').value.trim(); await db.saveSettings({ lembreteTxt: v && v !== TXT0 ? v : '' }); editar = false; toast('Mensagem guardada'); draw(); }
+    else if (x.dataset.marca) marca(x.dataset.marca, Date.now());
+    else if (x.dataset.desf) marca(x.dataset.desf, null);
+  });
+  draw();
+  return pn;
+}
