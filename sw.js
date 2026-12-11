@@ -1,5 +1,5 @@
 // Funciona sem internet: guarda a app e as letras na primeira visita.
-const V = 'salao-v104';
+const V = 'salao-v105';
 const APP = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'js/app.js', 'js/db.js', 'js/util.js', 'js/model.js', 'js/agenda.js', 'js/marcacao.js', 'js/caixa.js', 'js/clientes.js', 'js/menu.js', 'js/relatorios.js', 'js/stock.js', 'js/contab.js', 'js/zappyhist.js', 'js/fechocaixa.js', 'js/series.js', 'js/sync.js', 'js/espera.js', 'js/vagas.js', 'js/lembretes.js', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
