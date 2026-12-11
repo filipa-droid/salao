@@ -115,6 +115,14 @@ export function priceFor(clientId, serviceId, famId, pk) {
 }
 
 // ---------- Marcações ----------
+// Horário de trabalho por dia da semana (Definições): settings.horario[0..6] = { ini: 'HH:MM', fim: 'HH:MM' } ou null (fechado).
+// Sem horário por dia, vale o geral (horaIni/horaFim) em todos os dias.
+export function horarioSemana() {
+  const s = db.settings(), h = s.horario || {}, p = n => String(n).padStart(2, '0') + ':00', def = { ini: p(s.horaIni), fim: p(s.horaFim) };
+  return [0, 1, 2, 3, 4, 5, 6].map(w => (w in h ? h[w] : def));
+}
+// minutos de abertura e fecho num dia; aberto:false = dia fechado
+export function horario(dIso) { const x = horarioSemana()[new Date(dIso + 'T12:00').getDay()]; return x ? { aberto: true, ini: toMin(x.ini), fim: toMin(x.fim) } : { aberto: false, ini: 0, fim: 0 }; }
 export const bookings = () => db.all('bookings');
 export const active = b => b.estado !== 'cancelada';
 export const bTotal = b => (b.items || []).reduce((t, i) => t + (+i.preco || 0), 0);

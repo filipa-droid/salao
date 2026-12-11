@@ -58,8 +58,8 @@ const cruza = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
 function dia(d, sem) {
   const bks = M.dayBookings(d).filter(b => b.estado !== 'falta' && b.id !== sem).map(b => desloca(forma(b.items), toMin(b.inicio)));
   const blq = M.dayBlocks(d).map(k => [toMin(k.inicio), toMin(k.fim)]);
-  const s = db.settings();
-  let abre = s.horaIni * 60; const fecha = s.horaFim * 60;
+  const hr = M.horario(d);
+  let abre = hr.ini; const fecha = hr.fim;
   if (d === todayIso()) { const n = new Date(); abre = Math.max(abre, Math.ceil((n.getHours() * 60 + n.getMinutes()) / 15) * 15); }
   return { bks, blq, abre, fecha };
 }

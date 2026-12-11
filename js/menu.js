@@ -1,7 +1,7 @@
 // Menu, Serviços, Notas e Definições (com cópias de segurança)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM, toMin } from './util.js';
 import { go, back } from './app.js';
 import { pausaServ, sozinhoServ, leveServ } from './vagas.js';
 
@@ -253,13 +253,18 @@ export async function exportarCopia() {
 
 export function renderDefinicoes(el) {
   const s = db.settings();
-  const hopts = (sel, a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).map(x => `<option value="${x}"${x === sel ? ' selected' : ''}>${String(x % 24).padStart(2, '0')}:00</option>`).join('');
+  // horário por dia, de 30 em 30 min
+  const mopts = (sel, a, b) => { let o = ''; for (let m = a; m <= b; m += 30) { const v = toHM(m); o += `<option${v === sel ? ' selected' : ''}>${v}</option>`; } return sel && !o.includes(`>${sel}<`) ? `<option selected>${sel}</option>` + o : o; };
+  const sem = M.horarioSemana(), DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
   const nC = M.clients().length, nB = M.bookings().length;
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button><header class="scr-hd"><div class="ttl"><h1>Definições</h1></div></header>
     <section class="card form"><h3>Salão</h3>
       <div class="fld"><label for="d-nome">Nome</label><input id="d-nome" value="${h(s.nome)}"></div>
-      <div class="row2"><div class="fld"><label for="d-hi">Começo a trabalhar</label><select id="d-hi">${hopts(s.horaIni, 0, 12)}</select></div><div class="fld"><label for="d-hf">Acabo de trabalhar</label><select id="d-hf">${hopts(s.horaFim, 13, 24)}</select></div></div>
-      <p class="hint">A agenda mostra sempre as 24 horas. Fora deste horário as horas ficam sombreadas e a agenda abre na hora em que começas.</p>
+      <div class="fld"><label>Horário de trabalho</label><div class="hor">${[1, 2, 3, 4, 5, 6, 0].map(w => { const x = sem[w]; return `<div class="hor-d${x ? '' : ' fechado'}" data-w="${w}">
+        <label class="check"><input type="checkbox" data-ab${x ? ' checked' : ''}> ${DIAS[w]}</label>
+        <span class="hor-h"><select data-hi aria-label="${DIAS[w]}: começo">${mopts(x ? x.ini : '10:00', 5 * 60, 14 * 60)}</select><span>às</span><select data-hf aria-label="${DIAS[w]}: fim">${mopts(x ? x.fim : '20:00', 11 * 60, 24 * 60)}</select></span><span class="hor-f">Fechado</span></div>`; }).join('')}</div>
+        <button class="link" data-horcp>Pôr o horário de segunda em todos os dias abertos</button></div>
+      <p class="hint">A agenda mostra sempre as 24 horas. Fora do horário de cada dia as horas ficam sombreadas (o dia todo, se estiver fechado) e as vagas só aparecem dentro do horário.</p>
       <div class="fld"><label for="d-rm">O mês do salão fecha</label><select id="d-rm"><option value="domingo"${(s.regraMes || 'domingo') === 'domingo' ? ' selected' : ''}>No último domingo do mês</option><option value="dia"${s.regraMes === 'dia' ? ' selected' : ''}>Num dia fixo</option></select></div>
       <div class="fld" data-difld><label for="d-di">O mês começa no dia</label><select id="d-di">${Array.from({ length: 28 }, (_, i) => i + 1).map(x => `<option${x === s.diaInicio ? ' selected' : ''}>${x}</option>`).join('')}</select></div>
       <p class="hint" data-mex></p>
@@ -287,10 +292,25 @@ export function renderDefinicoes(el) {
       : d === 1 ? 'Cada mês vai do dia 1 ao último dia do mês.' : `Ex.: o mês de Dezembro vai de ${d} de novembro a ${d - 1} de dezembro.`;
   };
   q('#d-di').onchange = mex; q('#d-rm').onchange = mex; mex();
+  el.querySelectorAll('.hor-d [data-ab]').forEach(c => (c.onchange = () => c.closest('.hor-d').classList.toggle('fechado', !c.checked)));
+  q('[data-horcp]').onclick = () => {
+    const seg = el.querySelector('.hor-d[data-w="1"]'), hi = seg.querySelector('[data-hi]').value, hf = seg.querySelector('[data-hf]').value;
+    el.querySelectorAll('.hor-d').forEach(r => { if (r.querySelector('[data-ab]').checked) { r.querySelector('[data-hi]').value = hi; r.querySelector('[data-hf]').value = hf; } });
+    toast('Falta carregar em Guardar');
+  };
   q('[data-save]').onclick = async () => {
-    const hi = +q('#d-hi').value, hf = +q('#d-hf').value;
-    if (hf <= hi) { toast('A hora de fecho tem de ser depois da abertura'); return; }
-    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horaIni: hi, horaFim: hf, regraMes: q('#d-rm').value, diaInicio: +q('#d-di').value });
+    const horario = {};
+    for (const r of el.querySelectorAll('.hor-d')) {
+      const w = +r.dataset.w, ini = r.querySelector('[data-hi]').value, fim = r.querySelector('[data-hf]').value;
+      if (!r.querySelector('[data-ab]').checked) { horario[w] = null; continue; }
+      if (fim <= ini) { toast(`${DIAS[w]}: a hora de fim tem de ser depois do começo`); return; }
+      horario[w] = { ini, fim };
+    }
+    const ab = Object.values(horario).filter(Boolean);
+    if (!ab.length) { toast('Deixa pelo menos um dia aberto'); return; }
+    // horaIni/horaFim: o horário geral (o mais cedo e o mais tarde), para o que ainda não vê o horário por dia
+    const hi = Math.floor(Math.min(...ab.map(x => toMin(x.ini))) / 60), hf = Math.ceil(Math.max(...ab.map(x => toMin(x.fim))) / 60);
+    await db.saveSettings({ nome: q('#d-nome').value.trim() || 'O meu salão', horario, horaIni: hi, horaFim: hf, regraMes: q('#d-rm').value, diaInicio: +q('#d-di').value });
     toast('Definições guardadas');
   };
   q('[data-exp]').onclick = exportarCopia;
@@ -359,7 +379,7 @@ function exportarAnalise() {
   const ids = [...new Set(bks.map(b => b.clientId).filter(Boolean))].sort(() => Math.random() - .5); ids.forEach(k);
   const s = db.settings();
   const out = {
-    app: 'salao-analise', criada: new Date().toISOString(), horario: { abre: s.horaIni, fecha: s.horaFim },
+    app: 'salao-analise', criada: new Date().toISOString(), horario: { abre: s.horaIni, fecha: s.horaFim, semana: M.horarioSemana() },
     servicos: M.services().map(x => ({ id: x.id, nome: x.nome, cat: x.cat || '', dur: x.dur || null })),
     marcacoes: bks.map(b => ({ d: b.data, h: b.inicio, fim: toHM(M.bEnd(b)), est: est(b), cli: k(b.clientId), serv: (b.items || []).map(i => ({ id: i.serviceId || null, nome: i.nome, dur: +i.dur || 0 })), ...(b.zappy || M.bZappy(b) ? { zappy: true } : {}), ...(b.serie ? { serie: true } : {}), ...(b.oculta ? { oculta: true } : {}) })),
     bloqueios: db.all('blocks').map(x => ({ d: x.data, ini: x.inicio, fim: x.fim, rep: x.rep || '', ate: x.ate || '' })),

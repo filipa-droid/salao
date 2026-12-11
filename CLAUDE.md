@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v89`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v90`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -48,7 +48,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/vagas.js` | Vagas reais com sobreposições (regras abaixo): `forma(items)`, `primeiraVaga(d, items, ini, fim)`, `livres(d)` |
 | `js/espera.js` | Lista de espera: interpretar o texto («sábados de manhã ou quartas ao almoço, durante o mês»), ecrã por dia (botão ao lado do calendário), pergunta «tirar da lista?» ao marcar |
 | `js/zappyhist.js` | Histórico importado do programa antigo (Zappy) |
-| `js/menu.js` | Menu, definições, cores, cópia de segurança (exportar/importar JSON) |
+| `js/menu.js` | Menu, definições (horário de trabalho por dia: `settings.horario[0..6] = {ini,fim} | null`; `horaIni`/`horaFim` ficam como horário geral; ler com `M.horario(d)`/`M.horarioSemana()`), cores, cópia de segurança (exportar/importar JSON) |
 | `js/util.js` | Utilitários (datas ISO, `enhanceDates`, folhas/sheets, etc.) |
 | `js/sync.js` | Sincronização Mac ↔ iPhone pelo servidor (só nas apps nativas), aviso `#syncbar` |
 | `ios/` | App nativa (iPhone e Mac via Mac Catalyst) que leva a app web lá dentro; ver `ios/README.md` |

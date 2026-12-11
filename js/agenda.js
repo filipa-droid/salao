@@ -19,7 +19,13 @@ export function render(el, [vista = 'dia', dIso]) {
 
 // A agenda mostra sempre as 24 horas; o horário de trabalho só sombreia o resto e decide onde a agenda abre
 // vIni..vFim: o que se vê ao abrir (do início do horário até uma hora depois do fim: 09:00–21:00)
-function hours() { const s = db.settings(); return { ini: 0, fim: 24, abre: s.horaIni, fecha: s.horaFim, vIni: s.horaIni, vFim: Math.min(24, s.horaFim + 1) }; }
+// hours(dias): sombreado do horário do 1.º dia; a janela que se vê ao abrir cobre o horário de todos os dias pedidos
+function hours(dias) {
+  const hs = dias.map(M.horario), ab = hs.filter(x => x.aberto), s = db.settings();
+  const vIni = ab.length ? Math.floor(Math.min(...ab.map(x => x.ini)) / 60) : s.horaIni, vFim = ab.length ? Math.min(24, Math.ceil(Math.max(...ab.map(x => x.fim)) / 60) + 1) : Math.min(24, s.horaFim + 1);
+  const h0 = hs[0];
+  return { ini: 0, fim: 24, abre: h0.aberto ? h0.ini / 60 : 24, fecha: h0.aberto ? h0.fim / 60 : 24, vIni, vFim };
+}
 const offHtml = (abre, fecha, px, pad) => (abre > 0 ? `<div class="off" style="top:${pad}px;height:${abre * px}px"></div>` : '') + (fecha < 24 ? `<div class="off" style="top:${fecha * px + pad}px;height:${(24 - fecha) * px}px"></div>` : '');
 
 function topBar(vista, d) {
@@ -69,14 +75,14 @@ function newMenu(d, hm) {
 const nAt = L => L.filter(b => !M.isDesm(b)).length; // as desmarcadas veem-se mas não contam
 let verOcultas = false; // «N faltas escondidas»: tocar mostra-as por momentos
 function renderDay(el, d) {
-  const { ini, fim, abre, fecha, vIni, vFim } = hours();
+  const { ini, fim, abre, fecha, vIni, vFim } = hours([d]);
   const todas = M.agendaDay(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
   const blocks = M.dayBlocks(d);
   const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
-    <p class="sub">${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
+    <p class="sub">${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
@@ -137,8 +143,8 @@ function scrollToNow(el, ini, px, vIni) {
 // Ao abrir mostra de terça a sábado no horário de trabalho; segunda e domingo ficam ao lado.
 const HW = 30; // largura da coluna das horas
 function renderWeek(el, d) {
-  const { ini, fim, abre, fecha, vIni, vFim } = hours();
   const mon = iso(monday(parse(d))), days = [0, 1, 2, 3, 4, 5, 6].map(i => addIso(mon, i));
+  const { ini, fim, vIni, vFim } = hours(days);
   const t = todayIso();
   const all = days.map(x => M.agendaDay(x).filter(b => !b.oculta)); // faltas/desmarcações escondidas não aparecem
   const n = all.reduce((s, a) => s + nAt(a), 0);
@@ -165,14 +171,15 @@ function renderWeek(el, d) {
   let hh_ = '';
   for (let hh = ini; hh <= fim; hh++) hh_ += `<span style="top:${(hh - ini) * PXW + 6}px">${String(hh % 24).padStart(2, '0')}</span>`;
   hrs.innerHTML = hh_;
-  let html = offHtml(abre, fecha, PXW, 6);
+  let html = '';
   for (let hh = ini; hh <= fim; hh++) {
     html += `<div class="hl" style="top:${(hh - ini) * PXW + 6}px"></div>`;
     if (hh < fim && PXW >= 36) html += `<div class="hl half wk-half" style="top:${(hh - ini) * PXW + 6 + PXW / 2}px"></div>`;
   }
   const top = hm => (toMin(hm) / 60 - ini) * PXW + 6;
   days.forEach((x, i) => {
-    html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:${i * colW}px;width:${colW}px" data-col="${x}">`;
+    const hx = hours([x]);
+    html += `<div class="wk-col${x === t ? ' today' : ''}" style="left:${i * colW}px;width:${colW}px" data-col="${x}">${offHtml(hx.abre, hx.fecha, PXW, 6)}`;
     M.dayBlocks(x).forEach(k => { html += `<div class="blk sm" data-blk="${k.id}" data-blkd="${x}" style="top:${top(k.inicio)}px;height:${(toMin(k.fim) - toMin(k.inicio)) / 60 * PXW}px"></div>`; });
     M.layout(all[i], b => toMin(b.inicio), b => M.bEnd(b)).forEach(({ x: b, col, cols }) => {
       const st = M.stCls(b);
