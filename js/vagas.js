@@ -9,9 +9,13 @@
 //  - cortes grandes (mais de 60 min) precisam de tempo só para eles: não se sobrepõem a nada;
 //  - serviços leves (madeixa teste: não se cobra, é rápida, quase não precisa de atenção) não ocupam as mãos
 //    (mas ocupam uma cadeira: contam para o limite de 2); propõem-se de preferência a meio de outra marcação.
-//  - cor: 30 min de aplicação, pausa e 45 min a finalizar. Na pausa entra, 30 min depois do início, outro serviço com
-//    espera (cor, tratamento, matização). Um corte (até 60 min) só entra se acabar antes da cor e houver 30 min livres
-//    a seguir à cor: entra 20 min depois do início e os 20 min a seguir à cor ficam fechados para a finalizar;
+//  - cor (regras combinadas com a dona):
+//    · outra cor ou tratamento entra 30 min depois do início da cor, e as duas ficam com mais 15 min no fim;
+//    · um corte até 45 min entra 20 min depois do início da cor, sem precisar de tempo a seguir;
+//    · um corte até 60 min entra 20 min depois do início da cor e fecha os 20 min a seguir ao fim da cor;
+//  - matização / tratamento: a cliente seguinte entra 20 min depois do início da aplicação;
+//    · se for outro serviço com pausa, fecham 15 min a seguir ao fim da que acabar mais tarde;
+//    · um corte express (até 45 min) não fecha nada; um corte normal (até 60) fecha 20 min a seguir à matização/tratamento;
 //  - bloqueios e o horário do salão contam como ocupado.
 import * as db from './db.js';
 import * as M from './model.js';
@@ -25,8 +29,8 @@ export function pausaPadrao(nome) {
   if (/balayage/.test(n)) return { ini: /express/.test(n) ? 75 : 90, fim: 45, uma: true };
   if (/madeixa (teste|diag)/.test(n)) return null;
   const semCorte = !/^corte/.test(n.replace(/^\+ ?/, ''));
-  if (semCorte && /(^|[^a-z])(cor\b|colora|gloss|transicao|refresh|tonaliza|descolora)/.test(n)) return { ini: 30, fim: 45, uma: false }; // cor: 45 min a finalizar
-  if (semCorte && /(^|[^a-z])(matiza|tratamento|correc|esfumado|brancos)/.test(n)) return { ini: 30, fim: 0, uma: false };
+  if (semCorte && /(^|[^a-z])(cor\b|colora|gloss|transicao|refresh|tonaliza|descolora)/.test(n)) return { ini: 30, fim: 0, uma: false, cor: true }; // regras da cor
+  if (semCorte && /(^|[^a-z])(matiza|tratamento|correc|esfumado|brancos)/.test(n)) return { ini: 30, fim: 0, uma: false, trat: true }; // regras da matização
   if (/tratamento/.test(n)) return { ini: 30, fim: 0, uma: false }; // «tratamento + corte»
   return null;
 }
@@ -50,7 +54,7 @@ export function forma(items) {
     leve = false;
     if (p && d > p.ini + p.fim) {
       if (p.ini) seg.push([t, t + p.ini]); if (p.fim) seg.push([t + d - p.fim, t + d]); if (p.uma) uma = true;
-      esp = true; if (!cor && p.fim && !p.uma && !t) cor = { ini: p.ini }; // começa com uma cor (com tempo a finalizar)
+      esp = true; if (!cor && (p.cor || p.trat) && !t) cor = { ini: p.ini, trat: !p.cor }; // começa com uma cor ou matização
     }
     else seg.push([t, t + d]);
     if (sozinhoItem(it)) so = true;
@@ -59,30 +63,43 @@ export function forma(items) {
   leve = leve && !!(items || []).length;
   return { dur: t || 30, seg: leve ? [] : seg.length ? seg : [[0, t || 30]], uma, so, leve, esp, cor };
 }
-const desloca = (f, s) => ({ a: s, b: s + f.dur, seg: f.seg.map(([x, y]) => [x + s, y + s]), uma: f.uma, so: f.so, leve: f.leve, esp: f.esp, cor: f.cor });
+const desloca = (f, s) => ({ a: s, b: s + f.dur, b0: s + f.dur, seg: f.seg.map(([x, y]) => [x + s, y + s]), uma: f.uma, so: f.so, leve: f.leve, esp: f.esp, cor: f.cor });
 const cruza = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
 const sobre = (A, B) => { let m = 0; for (const [i, j] of A) for (const [p, q] of B) m += Math.max(0, Math.min(j, q) - Math.max(i, p)); return m; };
-// corte dentro de uma cor: acaba antes dela e começa 20 min depois do início
-const corteNaCor = (c, o) => !o.esp && !o.leve && !o.so && o.b - o.a <= 60 && o.a >= c.a + 20 && o.b <= c.b;
-// 30 min livres a seguir à cor (para a finalizar), sem contar com as marcações em «sem»
-const livreDepois = (D, c, sem) => c.b + 20 <= D.fecha && !D.blq.some(([i, j]) => cruza(c.b, c.b + 30, i, j))
-  && !D.bks.some(z => z !== c && !sem.includes(z) && !z.leve && z.seg.some(([i, j]) => cruza(c.b, c.b + 30, i, j)));
-// minutos de mãos ao mesmo tempo entre duas marcações (com as regras da cor)
+// livre: ninguém com as mãos ocupadas (nem bloqueio, nem fecho) de «de» a «de + min», sem contar com «sem»
+const livre = (D, de, min, sem) => de + min <= D.fecha && !D.blq.some(([i, j]) => cruza(de, de + min, i, j))
+  && !D.bks.some(z => !sem.includes(z) && !z.leve && z.seg.some(([i, j]) => cruza(de, de + min, i, j)));
+// o que acontece quando «o» se põe por cima da cor «c»: null = regra da cor não se aplica;
+// senão { ok, cFim, oFim } = pode ou não, e os minutos que ficam fechados a seguir a cada uma
+function naCor(c, o) {
+  if (!c.cor || o.leve || o.so || o.a < c.a || !cruza(c.a, c.b0, o.a, o.b0)) return null; // b0 = fim sem o tempo fechado a seguir
+  if (c.cor.trat && o.esp) return { ok: o.a >= c.a + 20, cFim: c.b0 >= o.b0 ? 15 : 0, oFim: c.b0 >= o.b0 ? 0 : 15 }; // matização + outro com pausa
+  if (o.esp) return { ok: o.a >= c.a + c.cor.ini, cFim: 15, oFim: 15 }; // cor + outra cor / tratamento
+  const d = o.b - o.a;
+  if (d <= 45) return { ok: o.a >= c.a + 20, cFim: 0, oFim: 0 };
+  if (d <= 60) return { ok: o.a >= c.a + 20, cFim: 20, oFim: 0 };
+  return { ok: false };
+}
+// minutos de mãos ao mesmo tempo entre duas marcações (Infinity = não pode), com as regras da cor
 function maosJuntas(D, u, v) {
   for (const [c, o] of [[u, v], [v, u]]) {
-    if (!c.cor || o.leve || o.so || o.a < c.a) continue;
-    if (o.esp && o.a >= c.a + c.cor.ini) return 0; // outro serviço com espera, depois da aplicação
-    if (corteNaCor(c, o) && livreDepois(D, c, [u, v])) return 0;
+    const r = naCor(c, o); if (!r) continue;
+    if (!r.ok) return Infinity;
+    if (r.cFim && !livre(D, c.b0, r.cFim, [u, v])) return Infinity;
+    if (r.oFim && !livre(D, o.b0, r.oFim, [u, v])) return Infinity;
+    const fecho = z => z.seg.filter(([i]) => i >= z.b0); // tempo fechado a seguir (já marcado) conta como mãos
+    return sobre(fecho(u), v.seg) + sobre(fecho(v), u.seg);
   }
   return sobre(u.seg, v.seg);
 }
-
 // o dia: marcações (ativas, menos faltas) já com a forma, e bloqueios
 function dia(d, sem) {
   const bks = M.dayBookings(d).filter(b => b.estado !== 'falta' && b.id !== sem).map(b => desloca(forma(b.items), toMin(b.inicio)));
-  // cor com um corte lá dentro: os 20 min a seguir à cor ficam fechados para a finalizar
-  // (a cliente da cor continua na cadeira: a marcação passa a acabar 20 min depois)
-  for (const c of bks) if (c.cor && bks.some(o => o !== c && corteNaCor(c, o))) { c.seg.push([c.b, c.b + 20]); c.b += 20; }
+  // regras da cor já marcadas: os minutos a seguir que ficam fechados (a cliente continua na cadeira)
+  const mais = new Map();
+  const junta = (z, m) => { if (m > (mais.get(z) || 0)) mais.set(z, m); };
+  for (const c of bks) for (const o of bks) { if (o === c) continue; const r = naCor(c, o); if (r && r.ok) { junta(c, r.cFim); junta(o, r.oFim); } }
+  for (const [z, m] of mais) if (m) { z.seg.push([z.b, z.b + m]); z.b += m; }
   const blq = M.dayBlocks(d).map(k => [toMin(k.inicio), toMin(k.fim)]);
   const hr = M.horario(d);
   let abre = hr.ini; const fecha = hr.fim;
@@ -120,7 +137,7 @@ export function primeiraVaga(d, items, ini, fim, semId) {
     // horas a experimentar: de 15 em 15 min e também logo quando acaba uma marcação ou uma aplicação (ex.: 11:10)
     const a0 = Math.max(ini, D.abre), hs = new Set();
     for (let s = Math.ceil(a0 / 15) * 15; s < fim; s += 15) hs.add(s);
-    for (const o of D.bks) [o.b, ...o.seg.map(x => x[1]), ...(o.cor ? [o.a + 20] : [])].forEach(t => { if (t >= a0 && t < fim) hs.add(t); }); // o corte entra 20 min depois do início da cor
+    for (const o of D.bks) [o.b, ...o.seg.map(x => x[1]), ...(o.cor ? [o.a + 20, o.a + o.cor.ini] : [])].forEach(t => { if (t >= a0 && t < fim) hs.add(t); }); // o corte entra 20 min depois do início da cor
     for (const s of [...hs].sort((x, y) => x - y)) {
       if (s + f.dur > D.fecha) break;
       const r = podeEm(D, f, s, tol); if (!r) continue;

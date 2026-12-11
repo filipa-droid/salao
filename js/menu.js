@@ -88,6 +88,7 @@ function servForm(s0) {
       <option value="leve"${md === 'leve' ? ' selected' : ''}>Leve: entra a meio de outros (ex.: madeixa teste)</option>
       <option value="sozinho"${md === 'sozinho' ? ' selected' : ''}>Precisa de tempo só para ele</option></select></div>
     <div data-pbox${md === 'pausa' ? '' : ' hidden'}><div class="row2"><div class="fld"><label for="s-pi">Aplicação (min)</label><input id="s-pi" inputmode="numeric" value="${pz ? pz.ini : 30}"></div><div class="fld"><label for="s-pf">Só para ela no fim (min)</label><input id="s-pf" inputmode="numeric" value="${pz ? pz.fim : 0}"></div></div>
+      <div class="fld"><label for="s-pr">Regras</label><select id="s-pr"><option value="">Pausa simples</option><option value="cor"${pz && pz.cor ? ' selected' : ''}>Como a cor</option><option value="trat"${pz && pz.trat ? ' selected' : ''}>Como a matização / tratamento</option></select></div>
       <label class="check"><input type="checkbox" id="s-pu"${pz && pz.uma ? ' checked' : ''}> Só uma cliente durante a pausa</label></div>
     <p class="hint" data-phint></p>
     <button class="btn primary big" data-save>Guardar serviço</button>${s0 ? '<button class="btn danger-ghost" data-del>Apagar serviço</button>' : ''}</div>`);
@@ -98,16 +99,16 @@ function servForm(s0) {
     s.pvp = q('#s-pvp').value.trim(); // texto livre, escrito à mão
     const m = q('#s-modo').value;
     s.leve = m === 'leve'; s.sozinho = m === 'sozinho';
-    s.pausa = m === 'pausa' ? { ini: Math.max(0, parseInt(q('#s-pi').value, 10) || 0), fim: Math.max(0, parseInt(q('#s-pf').value, 10) || 0), uma: q('#s-pu').checked } : false;
+    s.pausa = m === 'pausa' ? { ini: Math.max(0, parseInt(q('#s-pi').value, 10) || 0), fim: Math.max(0, parseInt(q('#s-pf').value, 10) || 0), uma: q('#s-pu').checked, ...(q('#s-pr').value ? { [q('#s-pr').value]: true } : {}) } : false;
     await db.put('services', s); toast('Serviço guardado'); pn.close();
   };
   const ph = () => {
     const m = q('#s-modo').value, dur = parseInt(q('#s-d').value, 10) || 0, i = parseInt(q('#s-pi').value, 10) || 0, f = parseInt(q('#s-pf').value, 10) || 0;
     q('[data-pbox]').hidden = m !== 'pausa';
-    q('[data-phint]').textContent = m === 'pausa' ? (dur > i + f ? `Pode entrar outra cliente dos ${i} aos ${dur - f} min (${dur - i - f} min de pausa).` + (f && !q('#s-pu').checked ? ` Como a cor: depois dos ${i} min entra outro serviço com espera; um corte (até 60 min) entra aos 20 min se houver 30 min livres a seguir (os 20 min a seguir ficam para finalizar).` : '') : 'Com estes tempos não sobra pausa.')
+    q('[data-phint]').textContent = m === 'pausa' ? (dur > i + f ? `Pode entrar outra cliente dos ${i} aos ${dur - f} min (${dur - i - f} min de pausa).` + ({ cor: ` Como a cor: outra cor/tratamento entra aos ${i} min e as duas ficam com mais 15 min no fim; corte até 45 min entra aos 20 min; corte até 60 entra aos 20 min e fecha 20 min a seguir à cor.`, trat: ' Como a matização: a seguinte entra aos 20 min; com outro serviço com pausa fecham 15 min a seguir à que acaba mais tarde; corte express não fecha nada, corte normal fecha 20 min a seguir.' }[q('#s-pr').value] || '') : 'Com estes tempos não sobra pausa.')
       : m === 'leve' ? 'Não ocupa as mãos: nas vagas aparece de preferência a meio de outra marcação.' : m === 'sozinho' ? 'Nas vagas nunca fica por cima de outra cliente.' : 'Pode entrar na pausa de outro serviço, mas não recebe ninguém por cima.';
   };
-  ['#s-modo', '#s-pi', '#s-pf', '#s-d', '#s-pu'].forEach(x => (q(x).oninput = q(x).onchange = ph)); ph();
+  ['#s-modo', '#s-pi', '#s-pf', '#s-d', '#s-pu', '#s-pr'].forEach(x => (q(x).oninput = q(x).onchange = ph)); ph();
   const d = q('[data-del]');
   if (d) d.onclick = async () => { if (await confirmBox('Apagar ' + s.nome + '? As marcações já feitas mantêm o nome e o valor.', 'Apagar', true)) { await db.del('services', s.id); toast('Serviço apagado'); pn.close(); } };
 }
