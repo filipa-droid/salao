@@ -581,7 +581,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 #syncbar>span:first-child{flex:1;min-width:220px}
 #syncbar .sb-bt{display:flex;gap:8px}
 #syncbar.sb-ios{padding-top:max(8px,env(safe-area-inset-top));font-size:11.5px;color:var(--muted);background:var(--blk);border-color:var(--line)}
-#syncbar.sb-ios~#screen{padding-top:12px}
+#syncbar.sb-ios:not([hidden])~#screen{padding-top:12px} /* só quando o aviso se vê; escondido, o ecrã tem de manter o espaço da barra de estado */
 @media (prefers-color-scheme:dark){#syncbar{background:#4a3f12;border-color:#6b5a1a}#syncbar.sb-ios{background:var(--blk)}}
 
 /* ---------- Ecrã grande (app do Mac, janelas largas) ---------- */
