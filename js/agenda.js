@@ -137,7 +137,7 @@ function renderDay(el, d) {
 function scrollToNow(el, ini, px, vIni) {
   const sc = el.querySelector('[data-scroll]');
   const m = vIni * 60;
-  requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px - 4); });
+  requestAnimationFrame(() => { sc.scrollTop = Math.max(0, (m / 60 - ini) * px - 4); sc.dataset.pronta = '1'; }); // pronta: já foi para o horário
 }
 
 // ---------- Semanal ----------

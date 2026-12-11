@@ -42,7 +42,8 @@ function route() {
   const name = ROUTES[parts[0]] ? parts[0] : 'agenda';
   const el = $('#screen');
   const keep = cur === location.hash ? el.scrollTop : 0;
-  const sc = el.querySelector('[data-scroll]'), keepIn = cur === location.hash && sc ? sc.scrollTop : null;
+  // a posição da grelha só se guarda depois de ela ter ido para o horário de trabalho (senão ficava nas 00:00)
+  const sc = el.querySelector('[data-scroll]'), keepIn = cur === location.hash && sc && sc.dataset.pronta ? sc.scrollTop : null;
   cur = location.hash;
   menu.aplicarCores();
   ROUTES[name](el, parts.slice(1));
