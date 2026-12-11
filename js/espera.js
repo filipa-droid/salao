@@ -184,7 +184,7 @@ export function esperaSheet(d0) {
       const msg = dia && at != null ? `Olá ${nome.split(' ')[0]}! Vagou uma hora ${dTxt(dia)} às ${toHM(at)}. Quer ficar com ela?` : '';
       return `<div class="card esp-c${dia && at == null ? ' nofit' : ''}">
         <div class="esp-top"><b>${M.blDot(c)}${h(nome)}</b>${dia ? `<span class="pill">${h(hrs)}</span>` : ''}</div>
-        ${dia ? (at != null ? `<small class="esp-fit">✓ Cabe às ${toHM(at)}${bk ? ` (${M.bDur(bk)} min)` : ''}${v.pausa ? ' · a meio de outra marcação' : ''}${v.interrompe ? ' (com uma pausa curta)' : ''}</small>` : '<small class="muted">Sem hora livre no horário dela</small>') : ''}
+        ${dia ? (at != null ? `<small class="esp-fit">✓ Cabe às ${toHM(at)}${bk ? ` (${M.bDur(bk)} min)` : ''}${v.pausa ? ' · a meio de outra marcação' : ''}${v.interrompe ? ' (apertado, até 10 min)' : ''}</small>` : '<small class="muted">Sem hora livre no horário dela</small>') : ''}
         <small class="muted">Pode: ${h(resumo(e))}${!dia ? (prox ? ' · próximo: ' + h(dWeek(prox)) : ' · já não há dias') : ''}</small>
         ${!bk && e.items && e.items.length ? `<small class="esp-bk">Quer: ${h(itensTxt(e.items))}</small>` : ''}
         ${bk ? `<small class="esp-bk">Já marcada: ${h(dWeek(bk.data))} · ${bk.inicio} · ${h(M.bServ(bk))}</small>` : ''}

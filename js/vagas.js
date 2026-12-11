@@ -15,7 +15,7 @@ import * as M from './model.js';
 import { norm, toMin, todayIso } from './util.js';
 
 export const MAX_JUNTAS = 2;
-export const INTERRUPCAO = 15; // minutos
+export const INTERRUPCAO = 10; // minutos: ex.: um corte de 60 min cabe num espaço de 50, não menos
 // valores por defeito pelo nome do serviço (também para os serviços da Zappy). null = sem pausa (mãos o tempo todo)
 export function pausaPadrao(nome) {
   const n = norm(nome);
@@ -77,7 +77,9 @@ function podeEm(D, f, s, tol = INTERRUPCAO) {
   const pes = sob.filter(o => !o.leve);
   if (pes.length && (x.so || pes.some(o => o.so))) return null; // corte grande: tempo só para ele
   // mãos com mãos: só um bocadinho (uma interrupção curta para trocar de cliente)
-  for (const o of pes) { let m = 0; for (const [i, j] of o.seg) for (const [p, q] of x.seg) m += Math.max(0, Math.min(j, q) - Math.max(i, p)); if (m > tol) return null; }
+  let m = 0; // no total (antes e depois), nunca mais do que a tolerância
+  for (const o of pes) for (const [i, j] of o.seg) for (const [p, q] of x.seg) m += Math.max(0, Math.min(j, q) - Math.max(i, p));
+  if (m > tol) return null;
   // balayage: só uma cliente na pausa (as leves não contam)
   if (x.uma && pes.length > 1) return null;
   for (const o of pes) if (o.uma && D.bks.some(z => z !== o && !z.leve && cruza(z.a, z.b, o.a, o.b))) return null;
@@ -89,7 +91,12 @@ export function primeiraVaga(d, items, ini, fim, semId) {
   // 1.º sem interromper ninguém; só se não houver, com uma interrupção curta
   for (const tol of [0, INTERRUPCAO]) {
     let sozinha = null;
-    for (let s = Math.ceil(Math.max(ini, D.abre) / 15) * 15; s < fim && s + f.dur <= D.fecha; s += 15) {
+    // horas a experimentar: de 15 em 15 min e também logo quando acaba uma marcação ou uma aplicação (ex.: 11:10)
+    const a0 = Math.max(ini, D.abre), hs = new Set();
+    for (let s = Math.ceil(a0 / 15) * 15; s < fim; s += 15) hs.add(s);
+    for (const o of D.bks) [o.b, ...o.seg.map(x => x[1])].forEach(t => { if (t >= a0 && t < fim) hs.add(t); });
+    for (const s of [...hs].sort((x, y) => x - y)) {
+      if (s + f.dur > D.fecha) break;
       const r = podeEm(D, f, s, tol); if (!r) continue;
       if (!f.leve || r.meio) return Object.assign({ s, interrompe: tol > 0 }, r);
       if (!sozinha) sozinha = Object.assign({ s }, r); // leve: primeiro procura a meio de outra marcação
