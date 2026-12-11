@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v105`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v106`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -75,6 +75,8 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - Junção registo a registo por `updatedAt` (mais recente ganha; empate fica o local); `apagados` (`{id:'store/id', at}`) ganha a alterações mais antigas e esquece-se ao fim de 1 ano. Importar/apagar tudo NÃO se propaga.
 - Sincroniza ao abrir, 3 s após cada alteração, de minuto a minuto (GET com If-None-Match) e ao sair/voltar. Falha → aviso no topo (Mac: com botão Exportar cópia).
 - Ecrã ≥ 1000 px: menu fixo à esquerda (`#side`), semana com 7 dias, folhas como painel à direita.
+- Meio ecrã do Mac / iPad (600–999 px): largura toda (sem faixas vazias), semana com 7 dias, listas numa coluna até 820 px, menu em baixo.
+- App nativa: links WhatsApp abrem por `WebController.openExternal` (no Mac `whatsapp-business://` e wa.me passam para `whatsapp://`, onde está o número do salão; sem a app → wa.me); `target=_blank` também abre fora.
 
 ## Pendentes / ideias em aberto
 - Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades.

@@ -166,7 +166,7 @@ extension WebController: WKNavigationDelegate {
             decisionHandler(.allow)
         } else {
             // tel:, mailto:, sms:, https: links etc. open in the right iPhone app
-            UIApplication.shared.open(url)
+            Self.openExternal(url)
             decisionHandler(.cancel)
         }
     }
@@ -206,9 +206,63 @@ extension WebController: WKDownloadDelegate {
 
 private var pendingDownloads: [ObjectIdentifier: URL] = [:]
 
+// MARK: - External links (WhatsApp)
+
+extension WebController {
+    /// Opens a link outside the app. WhatsApp links (whatsapp-business://, whatsapp://) fall back to
+    /// https://wa.me/ when that app is not installed.
+    /// On the Mac the salon's number is in the normal WhatsApp app (there is no WhatsApp Business for Mac),
+    /// so whatsapp-business:// and wa.me links open the normal WhatsApp there.
+    static func openExternal(_ url: URL) {
+        var url = url
+        var scheme = url.scheme?.lowercased() ?? ""
+        #if targetEnvironment(macCatalyst)
+        if scheme == "whatsapp-business", var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            c.scheme = "whatsapp"; if let u = c.url { url = u; scheme = "whatsapp" }
+        } else if (scheme == "https" || scheme == "http") && url.host?.lowercased() == "wa.me", let u = whatsappSend(fromWaMe: url) {
+            url = u; scheme = "whatsapp"
+        }
+        #endif
+        guard scheme == "whatsapp-business" || scheme == "whatsapp" else { UIApplication.shared.open(url); return }
+        UIApplication.shared.open(url, options: [:]) { ok in
+            guard !ok, let wa = waMe(from: url) else { return }
+            UIApplication.shared.open(wa)
+        }
+    }
+
+    /// https://wa.me/351…?text=… → whatsapp://send?phone=351…&text=…
+    static func whatsappSend(fromWaMe url: URL) -> URL? {
+        let phone = url.path.filter(\.isNumber)
+        guard !phone.isEmpty else { return nil }
+        var c = URLComponents(string: "whatsapp://send")
+        var items = [URLQueryItem(name: "phone", value: phone)]
+        if let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "text" })?.value { items.append(URLQueryItem(name: "text", value: text)) }
+        c?.queryItems = items
+        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        return c?.url
+    }
+
+    /// whatsapp-business://send?phone=351…&text=… → https://wa.me/351…?text=…
+    static func waMe(from url: URL) -> URL? {
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let phone = (q.first { $0.name == "phone" }?.value ?? "").filter(\.isNumber)
+        var c = URLComponents(string: "https://wa.me/" + phone)
+        if let text = q.first(where: { $0.name == "text" })?.value, !text.isEmpty { c?.queryItems = [URLQueryItem(name: "text", value: text)] }
+        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B") // «+» would read as a space
+        return c?.url
+    }
+}
+
 // MARK: - JS alert / confirm / prompt (in case the web app ever uses them)
 
 extension WebController: WKUIDelegate {
+    /// Links with target="_blank" (e.g. the WhatsApp buttons) would otherwise do nothing in a WKWebView.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url { Self.openExternal(url) }
+        return nil
+    }
+
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)

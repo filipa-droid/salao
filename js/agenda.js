@@ -170,7 +170,7 @@ function renderWeek(el, d) {
     </div></div>`;
   wireTop(el, 'semana', d);
   const sc = el.querySelector('[data-scroll]'), head = el.querySelector('.wk-head');
-  const colW = Math.max(52, (sc.clientWidth - HW - 2) / (sc.clientWidth > 700 ? 7 : 5)); // ecrã largo: os 7 dias cabem
+  const colW = Math.max(52, (sc.clientWidth - HW - 2) / (sc.clientWidth > 540 ? 7 : 5)); // meio ecrã do Mac / iPad para cima: os 7 dias cabem
   el.querySelector('.wk-in').style.width = HW + 7 * colW + 'px';
   el.querySelectorAll('.wk-d').forEach(x => (x.style.width = colW + 'px'));
   const PXW = Math.max(20, Math.min(60, (sc.clientHeight - head.offsetHeight - 20) / Math.max(1, vFim - vIni)));
