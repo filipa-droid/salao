@@ -1,7 +1,7 @@
 // Menu, Serviços, Notas e Definições (com cópias de segurança)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM } from './util.js';
 import { go, back } from './app.js';
 
 // Itens do menu (usados no menu que abre por cima e na barra lateral do ecrã grande)
@@ -246,6 +246,9 @@ export function renderDefinicoes(el) {
       <p class="muted">Os teus dados (${nC} clientes, ${nB} marcações) só existem neste aparelho. Guarda uma cópia com frequência, por exemplo no Google Drive, iCloud ou email.${s.ultimaCopia ? ' Última cópia: ' + new Date(s.ultimaCopia).toLocaleDateString('pt-PT') + '.' : ''}</p>
       <div class="row-btns"><button class="btn primary" data-exp>${icon('download', 18)} Exportar cópia</button><label class="btn">${icon('upload', 18)} Importar cópia<input type="file" accept=".json,application/json" data-imp hidden></label></div>
       <p class="hint">Importar uma cópia substitui tudo o que está neste aparelho pelo que está na cópia.</p></section>
+    <section class="card"><h3>Agenda para análise (sem clientes)</h3>
+      <p class="muted">Ficheiro só com dia, hora, serviços, durações e estado de cada marcação, para estudar as sobreposições. Não leva nomes, telefones, notas, preços nem fichas: cada cliente aparece só como um código ao acaso.</p>
+      <button class="btn" data-anal>${icon('download', 18)} Exportar agenda para análise</button></section>
     ${NAS ? '<section class="card" data-nas><h3>Cópia no servidor</h3><p class="muted">A verificar…</p></section>' : ''}
     <section class="card"><h3>Fichas provisórias da Zappy</h3>
       <p class="muted">Junta clientes da Zappy a partir do ficheiro que te preparei. Ficam como fichas provisórias, com os dados e o histórico da Zappy em caixas à parte. Não apaga nada do que já tens: se o nº de cliente já existir, só junta as caixas da Zappy.</p>
@@ -268,6 +271,7 @@ export function renderDefinicoes(el) {
     toast('Definições guardadas');
   };
   q('[data-exp]').onclick = exportarCopia;
+  q('[data-anal]').onclick = exportarAnalise;
   q('[data-imp]').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é uma cópia válida'); return; }
@@ -320,4 +324,23 @@ async function juntarZappy(c, zap) {
   if (!c.zappy.hist.length) delete c.zappy.hist;
   if (!c.zappy.obs && !c.zappy.hist) delete c.zappy;
   await db.put('clients', c);
+}
+
+// Agenda para análise: sem dados das clientes (nem nome, telefone, notas, preços); a cliente é só um código
+// ao acaso, que muda em cada exportação (serve para saber que duas marcações são da mesma pessoa)
+function exportarAnalise() {
+  const cod = new Map(), k = id => { if (!id) return null; if (!cod.has(id)) cod.set(id, 'c' + (cod.size + 1)); return cod.get(id); };
+  const est = b => (b.pago ? 'paga' : M.isDesm(b) ? 'desmarcou' : b.estado);
+  const bks = M.bookings().slice().sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
+  // ordem dos códigos baralhada: o nº não diz quem veio primeiro
+  const ids = [...new Set(bks.map(b => b.clientId).filter(Boolean))].sort(() => Math.random() - .5); ids.forEach(k);
+  const s = db.settings();
+  const out = {
+    app: 'salao-analise', criada: new Date().toISOString(), horario: { abre: s.horaIni, fecha: s.horaFim },
+    servicos: M.services().map(x => ({ id: x.id, nome: x.nome, cat: x.cat || '', dur: x.dur || null })),
+    marcacoes: bks.map(b => ({ d: b.data, h: b.inicio, fim: toHM(M.bEnd(b)), est: est(b), cli: k(b.clientId), serv: (b.items || []).map(i => ({ id: i.serviceId || null, nome: i.nome, dur: +i.dur || 0 })), ...(b.zappy || M.bZappy(b) ? { zappy: true } : {}), ...(b.serie ? { serie: true } : {}), ...(b.oculta ? { oculta: true } : {}) })),
+    bloqueios: db.all('blocks').map(x => ({ d: x.data, ini: x.inicio, fim: x.fim, rep: x.rep || '', ate: x.ate || '' })),
+  };
+  download('agenda-analise-' + todayIso() + '.json', JSON.stringify(out));
+  toast(out.marcacoes.length + ' marcações exportadas (sem clientes)');
 }
