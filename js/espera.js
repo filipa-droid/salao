@@ -97,6 +97,12 @@ export function interpretar(txt, hoje = todayIso()) {
   acha(/\b(\d{1,2})[/-](\d{1,2})\b/g, a => ({ d: diaN(+a[1], +a[2] - 1, hoje) }));
   acha(new RegExp(`\\b(?:dia |dias )?(\\d{1,2})(?: de |/)${MESRE}\\b`, 'g'), a => ({ d: diaN(+a[1], mesIdx(a[2]), hoje) }));
   acha(/\bdias? ((?:\d{1,2}(?:,? | e | ou |,))*\d{1,2})\b/g, a => ({ ds: a[1].match(/\d{1,2}/g).map(n => diaN(+n, null, hoje)) }));
+  // «de terça a sexta», «ter a sex», «entre segunda e quinta»
+  const WDR2 = WDRE.replace('(segunda', '(ter|segunda');
+  acha(new RegExp(`\\b(?:(?:de )?(?:as |os )?${WDR2} (?:a|ate)|entre (?:as |os )?${WDR2} e) (?:as |aos |a |o )?${WDR2}\\b`, 'g'), a => {
+    const x = WDK[a[1] || a[2]] ?? 2, y = WDK[a[3]] ?? 2, i = ORD.indexOf(x), j = ORD.indexOf(y);
+    return i < j ? { wd: ORD.slice(i, j + 1) } : { wd: [x, y] };
+  });
   acha(new RegExp(`\\b${WDRE}\\b`, 'g'), a => ({ wd: [WDK[a[1]]] }));
   tok.sort((a, b) => a.i - b.i);
 
@@ -107,6 +113,10 @@ export function interpretar(txt, hoje = todayIso()) {
   for (const x of tok) {
     if (x.h) {
       if (!g) novo();
+      else if (g.h && g.h.k === 'h' && x.h.k === 'h' && ((g.h.fim === F && x.h.ini === A) || (g.h.ini === A && x.h.fim === F))
+        && Math.max(g.h.ini, x.h.ini) < Math.min(g.h.fim, x.h.fim)) { // «depois das 10 e antes das 16:30» = uma janela só
+        g.h = { k: 'h', ini: Math.max(g.h.ini, x.h.ini), fim: Math.min(g.h.fim, x.h.fim) }; continue;
+      }
       else if (g.h) { const p = g; novo(); g.wd = p.wd.slice(); g.datas = p.datas.slice(); }
       g.h = x.h;
     } else {
@@ -347,4 +357,15 @@ export async function depoisDeMarcar(b) {
   }
 }
 // Pedidos cujo prazo já passou saem sozinhos
-export async function limpar() { const t = todayIso(); for (const e of lista()) if (fimDe(e) && fimDe(e) < t) await db.del('espera', e.id); }
+export async function limpar() {
+  const t = todayIso(), st = db.settings(), A = st.horaIni * 60, F = st.horaFim * 60;
+  for (const e of lista()) {
+    if (fimDe(e) && fimDe(e) < t) { await db.del('espera', e.id); continue; }
+    // pedidos antigos com «depois das X» e «antes das Y» separados nos mesmos dias → uma janela só
+    const r = e.regras || [];
+    if (r.length === 2 && r.every(x => x.k === 'h') && String(r[0].wd) === String(r[1].wd) && String(r[0].datas) === String(r[1].datas)) {
+      const [p, q] = r[0].fim === F && r[1].ini === A ? r : r[1].fim === F && r[0].ini === A ? [r[1], r[0]] : [];
+      if (p && p.ini < q.fim) await db.put('espera', { ...e, regras: [{ ...p, ini: p.ini, fim: q.fim }] });
+    }
+  }
+}
