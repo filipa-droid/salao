@@ -69,6 +69,7 @@ async function start() {
   try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
   try { await (await import('./zappyhist.js')).corrigeMatiza(); } catch (e) { console.error(e); }
   try { await series.prolongar(); } catch (e) { console.error(e); } // séries «para sempre» sempre com 12 meses à frente
+  try { await (await import('./espera.js')).limpar(); } catch (e) { console.error(e); } // pedidos da lista de espera já fora de prazo
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
   db.onChange(route);
   // à meia-noite (ou ao voltar à app noutro dia) a agenda passa para o dia novo

@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v86`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v87`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -45,6 +45,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/stock.js` | Produtos, compras, consumos, contagem de stock |
 | `js/contab.js`, `js/relatorios.js` | Despesas, contabilidade, relatórios |
 | `js/series.js` | Marcações em série (repetidas) |
+| `js/espera.js` | Lista de espera: interpretar o texto («sábados de manhã ou quartas ao almoço, durante o mês»), ecrã por dia (botão ao lado do calendário), pergunta «tirar da lista?» ao marcar |
 | `js/zappyhist.js` | Histórico importado do programa antigo (Zappy) |
 | `js/menu.js` | Menu, definições, cores, cópia de segurança (exportar/importar JSON) |
 | `js/util.js` | Utilitários (datas ISO, `enhanceDates`, folhas/sheets, etc.) |
@@ -52,13 +53,14 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `ios/` | App nativa (iPhone e Mac via Mac Catalyst) que leva a app web lá dentro; ver `ios/README.md` |
 
 ### Stores do IndexedDB
-`settings, clients, services, bookings, blocks, notes, products, purchases, consumptions, expenses, closings, caixas, apagados`
+`settings, clients, services, bookings, blocks, notes, products, purchases, consumptions, expenses, closings, caixas, espera, apagados`
 
 ### Modelo de dados (resumo)
 - **Marcação** (`bookings`): `{data, inicio, clientId, famId, items:[{serviceId, pk?, nome, dur, preco}], estado: marcada|pre|falta|cancelada, desm?, pago:{metodo, itens, desconto, total, em, manual}, notas, serie, oculta, zappy}`.
   - `desm`: a cliente desmarcou mas a marcação fica visível na agenda (lilás). `isDesm(b) = estado==='cancelada' && desm && !pago`.
   - `zappy`: veio do histórico antigo; serviços Zappy ocultos têm `zappy:true`, `cat:'Serviços Zappy'`.
 - **Preços pessoais**: `cliente.precos[chave]` (ver `M.pkSid`, `M.novaPk`, `M.priceFor`).
+- **Lista de espera** (`espera`): `{clientId, famId?, txt, regras:[{wd:[0-6], datas:[iso], k:''|manha|almoco|tarde|fimdia|h, ini?, fim?}], de, ate, notas, bk?}`. `bk` = marcação já feita que quer antecipar ("Passar para este dia" muda essa). Pedidos com `ate` já passado apagam-se no arranque.
 - **Bloqueios** (`blocks`): repetição `rep` inclui `diario` (de `data` até `ate`, inclusive); exceções em `excl`.
 - **Stock**: razão FIFO a partir de `product.ini {q, preco}` + compras + consumos.
   - `renov === false` → não renovável (ao chegar a 0 pergunta se passa a inativo); `inativo`; `base` (stock base), `min` (stock mínimo); `uso` (unidades abertas, "a uso").

@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import * as M from './model.js';
 import { newClientForm, renderFicha } from './clientes.js';
+import { depoisDeMarcar } from './espera.js';
 import { go } from './app.js';
 import { enhanceDates, h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
 
@@ -195,6 +196,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100, em: b.data + 'T' + b.inicio + ':00' });
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
+    const antes = edit && db.get('bookings', edit.id), mudouDia = !passada && (!antes || antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId);
     const every = rep ? rep.value : '';
     if (every) {
       const ate = q('#f-ate').value || ateDef(every), serie = db.uid();
@@ -220,6 +222,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     if (cl && cl.inativaManual) { delete cl.inativaManual; await db.put('clients', cl); toast(cl.nome + ' voltou às clientes ativas'); }
     pn.close();
     if (onSave) onSave(b);
+    if (mudouDia && b.estado !== 'cancelada') depoisDeMarcar(b);
   };
   cliBox(); famBox(); itemsBox();
   return pn;

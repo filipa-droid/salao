@@ -597,3 +597,29 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
   #toast{bottom:28px}
   .drawer{display:none}
 }
+
+/* lista de espera */
+.esp-bt{position:relative}
+.esp-n{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--paid);color:#fff;font-style:normal;font-size:10px;font-weight:700;line-height:17px;text-align:center}
+.esp .seg{margin-bottom:2px}
+.esp-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.esp-nav b{font-size:15px}
+.esp-livre{margin:0;font-size:12px;color:var(--lav-t);background:#F6F3FB;border-radius:10px;padding:7px 10px}
+.esp-c{gap:4px}
+.esp-c.nofit{opacity:.72}
+.esp-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.esp-top .pill{margin:0;white-space:nowrap}
+.esp-c small{font-size:11.5px}
+.esp-fit{color:#3F7A4E;font-weight:700}
+.esp-bk{color:var(--pre);font-weight:600}
+.esp-c .obs{color:var(--muted);font-style:italic}
+.esp-acts{display:flex;gap:6px;align-items:center;margin-top:4px}
+.esp-acts .btn.sm{padding:0 10px}
+.esp-acts .icon-btn{margin-left:auto}
+.esp-regras{display:flex;flex-direction:column;gap:4px}
+.esp-r{background:var(--field);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.esp-r .chips.wd{gap:4px}
+.esp-r .chips.wd .chip{padding:0 9px;min-height:30px}
+.esp-rh{display:flex;align-items:center;gap:8px}
+.esp-rh select{flex:1}
+.esp-ou{margin:0;text-align:center;font-size:11px;color:var(--muted);font-weight:600}

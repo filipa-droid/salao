@@ -1,8 +1,8 @@
 // Base de dados local (IndexedDB). Tudo fica guardado neste aparelho.
 const DB_NAME = 'salao';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 // 'apagados': registo do que se apagou (para a sincronização apagar também nos outros aparelhos)
-export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings', 'caixas', 'apagados'];
+export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 'notes', 'products', 'purchases', 'consumptions', 'expenses', 'closings', 'caixas', 'espera', 'apagados'];
 
 let dbp = null;
 function open() {
@@ -68,6 +68,7 @@ export async function del(s, id) {
 export async function applyRemote(puts, dels) {
   // se entretanto se mexeu nalguma coisa aqui, a alteração mais recente fica (vai na próxima sincronização)
   puts = Object.assign({}, puts); dels = Object.assign({}, dels);
+  for (const o of [puts, dels]) for (const s in o) if (!STORES.includes(s)) delete o[s]; // de uma versão mais nova da app
   const tombs = new Map([...all('apagados'), ...(puts.apagados || [])].map(x => [x.id, x]));
   for (const s in puts) if (s !== 'apagados') puts[s] = puts[s].filter(o => { const c = get(s, o.id); return !c || (c.updatedAt || 0) <= (o.updatedAt || 0); });
   for (const s in dels) if (s !== 'apagados') dels[s] = dels[s].filter(id => { const c = get(s, id), k = tombs.get(s + '/' + id); return !c || !k || (c.updatedAt || 0) <= k.at; });

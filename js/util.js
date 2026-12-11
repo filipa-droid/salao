@@ -128,6 +128,7 @@ export function icon(name, size = 22) {
     note: '<path d="M6 3.5h9l4 4v13H6z"/><path d="M14.5 3.5V8h4.5M9 12h7M9 16h5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     trash: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+    espera: '<path d="M7 3.5h10M7 20.5h10M8 3.5c0 4 8 4.5 8 8.5s-8 4.5-8 8.5M16 3.5c0 4-8 4.5-8 8.5s8 4.5 8 8.5"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   };
   return `<svg class="ic" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${P[name] || ''}</svg>`;
@@ -160,10 +161,10 @@ export function sheet(html, { onClose, wide } = {}) {
 }
 export const sheetHead = t => `<div class="sh-hd"><h2>${h(t)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div>`;
 
-export function confirmBox(msg, okTxt = 'Confirmar', danger = false) {
+export function confirmBox(msg, okTxt = 'Confirmar', danger = false, noTxt = 'Cancelar') {
   return new Promise(res => {
     let done = false;
-    const pn = sheet(`<p class="confirm-msg">${h(msg)}</p><div class="row-btns"><button class="btn" data-no>Cancelar</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${h(okTxt)}</button></div>`,
+    const pn = sheet(`<p class="confirm-msg">${h(msg)}</p><div class="row-btns"><button class="btn" data-no>${h(noTxt)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${h(okTxt)}</button></div>`,
       { onClose: () => { if (!done) res(false); } });
     pn.querySelector('[data-no]').onclick = () => pn.close();
     pn.querySelector('[data-ok]').onclick = () => { done = true; res(true); pn.close(); };
