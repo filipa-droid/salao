@@ -22,6 +22,20 @@ export function doDia(d) {
 const temTel = bs => { const c = M.client(bs[0].clientId); return !!(c && c.tel); };
 export const porEnviar = d => doDia(d).filter(bs => temTel(bs) && !bs.every(b => b.lembrete)).length;
 // número do aviso na agenda: só a partir das 08:00 da véspera
+// Abrir sempre na app escolhida (por defeito o WhatsApp Business). Os links wa.me podem cair no WhatsApp normal
+// quando há as duas apps; por isso abre-se pelo esquema da app e, se nada abrir em 1,5 s, usa-se o wa.me.
+const ESQ = { business: 'whatsapp-business', normal: 'whatsapp' };
+export const waApp = () => db.settings().waApp || 'business';
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]'); if (!a || e.defaultPrevented) return;
+  const u = new URL(a.href), tel = u.pathname.replace(/\D/g, ''), txt = u.searchParams.get('text');
+  e.preventDefault();
+  let saiu = false; const vis = () => { if (document.hidden) saiu = true; };
+  document.addEventListener('visibilitychange', vis);
+  location.href = `${ESQ[waApp()] || ESQ.business}://send?phone=${tel}${txt ? '&text=' + encodeURIComponent(txt) : ''}`;
+  setTimeout(() => { document.removeEventListener('visibilitychange', vis); if (!saiu && !document.hidden) location.href = a.href; }, 1500);
+});
+
 export function avisoN() { return new Date().getHours() >= HORA ? porEnviar(addIso(todayIso(), 1)) : 0; }
 
 // nome dos serviços como a cliente os vê: o «Nome na mensagem à cliente» do serviço, se tiver; sem repetidos
@@ -60,9 +74,11 @@ export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
       ${editar ? `<label class="lemb-ed">Mensagem<textarea data-txt rows="4">${h(texto())}</textarea><small class="muted">Escreve {nome}, {dia}, {hora} e {servicos} onde queres que entrem. O nome com que cada serviço aparece muda-se em Serviços › (serviço) › «Nome na mensagem à cliente».</small></label>
         <div class="row-btns"><button class="btn sm" data-repor>Repor a original</button><button class="btn sm primary" data-guardar>Guardar mensagem</button></div>`
         : `<button class="btn sm" data-editar>${icon('note', 16)} Mudar a mensagem</button>`}
+      <label class="lemb-app">Abrir em <select data-waapp><option value="business"${waApp() === 'business' ? ' selected' : ''}>WhatsApp Business</option><option value="normal"${waApp() === 'normal' ? ' selected' : ''}>WhatsApp</option></select></label>
       <div class="cards">${G.map(card).join('')}</div>`;
   };
   const marca = async (ids, v) => { for (const id of ids.split(',')) { const b = db.get('bookings', id); if (!b) continue; if (v) b.lembrete = v; else delete b.lembrete; await db.put('bookings', b); } draw(); };
+  box.addEventListener('change', async e => { if (e.target.matches('[data-waapp]')) { await db.saveSettings({ waApp: e.target.value }); toast('Passa a abrir no ' + e.target.selectedOptions[0].text); } });
   box.addEventListener('click', async e => {
     const a = e.target.closest('a[data-wa]');
     if (a) { setTimeout(() => marca(a.dataset.wa, Date.now()), 300); return; } // deixa o link abrir primeiro
