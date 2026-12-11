@@ -72,6 +72,21 @@ async function start() {
   try { await (await import('./espera.js')).limpar(); } catch (e) { console.error(e); } // pedidos da lista de espera já fora de prazo
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
   db.onChange(route);
+  // iPhone: ao abrir o teclado o iOS rola a página para mostrar o campo e, ao fechá-lo, às vezes não a devolve ao topo;
+  // a agenda não deixa rolar à mão, por isso o cabeçalho ficava escondido debaixo da barra de estado.
+  // A página em si nunca rola (só as listas e a grelha lá dentro): fora de um campo a escrever, volta sempre ao topo.
+  const aEscrever = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.matches('[type=date],[type=file],[type=checkbox]'); };
+  const topo = () => {
+    if (aEscrever()) return;
+    if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) { window.scrollTo(0, 0); document.documentElement.scrollTop = document.body.scrollTop = 0; }
+    const sc = $('#screen'); if (sc.scrollTop && sc.querySelector(':scope>.grid-wrap')) sc.scrollTop = 0; // na agenda o ecrã também não rola
+  };
+  let tTopo; const depois = ms => { clearTimeout(tTopo); tTopo = setTimeout(topo, ms); };
+  window.addEventListener('scroll', () => depois(80), { passive: true });
+  $('#screen').addEventListener('scroll', () => depois(80), { passive: true });
+  document.addEventListener('focusout', () => depois(350));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => depois(150));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) depois(100); });
   // à meia-noite (ou ao voltar à app noutro dia) a agenda passa para o dia novo
   let day = new Date().toDateString();
   const tick = () => { const d = new Date().toDateString(); if (d !== day) { day = d; route(); } };
