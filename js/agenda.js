@@ -56,6 +56,8 @@ function wireTop(el, vista, d) {
   el.querySelectorAll('[data-pick],[data-pick2]').forEach(pick => (pick.onchange = () => pick.value && go(`agenda/${vista}/${pick.value}`, true)));
 }
 
+// bloqueios que tapam o dia de trabalho todo (ex.: feriados): o nome aparece no topo do dia
+const diaTodo = d => { const hr = M.horario(d); return M.dayBlocks(d).filter(k => toMin(k.inicio) <= (hr.aberto ? hr.ini : 0) && toMin(k.fim) >= (hr.aberto ? hr.fim : 24 * 60)); };
 // dia da caixa: na semana, hoje se estiver nessa semana, senão o dia escolhido
 const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
 // barra de colar: aparece depois de tocares em Copiar numa marcação ou bloqueio
@@ -82,7 +84,7 @@ function renderDay(el, d) {
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
-    <p class="sub">${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
+    <p class="sub">${diaTodo(d).map(k => `<b class="fer">${h(k.motivo || 'Bloqueado')}</b> · `).join('')}${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
@@ -155,7 +157,7 @@ function renderWeek(el, d) {
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('semana', d)}</div>${clipBar('semana')}
     <div class="grid-wrap wk" data-scroll><div class="wk-in">
-      <div class="wk-head"><div class="wk-corner"></div>${days.map(x => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b></button>`; }).join('')}</div>
+      <div class="wk-head"><div class="wk-corner"></div>${days.map(x => { const dd = parse(x); return `<button class="wk-d${x === t ? ' today' : ''}" data-day="${x}"${diaTodo(x).length ? ` title="${h(diaTodo(x).map(k => k.motivo).join(', '))}"` : ''}><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b>${diaTodo(x).length ? `<small class="wk-fer">${/^feriado/i.test(diaTodo(x)[0].motivo || '') ? 'Feriado' : 'Fechado'}</small>` : ''}</button>`; }).join('')}</div>
       <div class="wk-body"><div class="wk-hrs" data-hrs></div><div class="wk-grid" data-grid></div></div>
     </div></div>`;
   wireTop(el, 'semana', d);

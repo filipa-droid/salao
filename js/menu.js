@@ -277,6 +277,9 @@ export function renderDefinicoes(el) {
     <section class="card"><h3>Agenda para análise (sem clientes)</h3>
       <p class="muted">Ficheiro só com dia, hora, serviços, durações e estado de cada marcação, para estudar as sobreposições. Não leva nomes, telefones, notas, preços nem fichas: cada cliente aparece só como um código ao acaso.</p>
       <button class="btn" data-anal>${icon('download', 18)} Exportar agenda para análise</button></section>
+    <section class="card"><h3>Importar bloqueios</h3>
+      <p class="muted">Junta bloqueios a partir de um ficheiro (por exemplo, os feriados do ano). Não apaga nada; os que já existem não se repetem.</p>
+      <label class="btn">${icon('upload', 18)} Importar bloqueios<input type="file" accept=".json,application/json" data-bimp hidden></label></section>
     ${NAS ? '<section class="card" data-nas><h3>Cópia no servidor</h3><p class="muted">A verificar…</p></section>' : ''}
     <section class="card"><h3>Fichas provisórias da Zappy</h3>
       <p class="muted">Junta clientes da Zappy a partir do ficheiro que te preparei. Ficam como fichas provisórias, com os dados e o histórico da Zappy em caixas à parte. Não apaga nada do que já tens: se o nº de cliente já existir, só junta as caixas da Zappy.</p>
@@ -323,6 +326,18 @@ export function renderDefinicoes(el) {
     try { await db.importData(data); toast('Cópia importada'); go('agenda/dia', true); } catch (err) { toast(err.message); }
   };
   if (NAS) pintaNas(q('[data-nas]'));
+  q('[data-bimp]').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
+    if (!data || data.app !== 'salao-bloqueios' || !Array.isArray(data.bloqueios)) { toast('Este ficheiro não é de bloqueios'); return; }
+    const hm = /^\d{2}:\d{2}$/, ok = data.bloqueios.filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.data) && hm.test(x.inicio) && hm.test(x.fim) && x.fim > x.inicio);
+    const ja = new Set(db.all('blocks').map(k => [k.data, k.inicio, k.fim, k.motivo || ''].join('|')));
+    const novos = ok.filter(x => !ja.has([x.data, x.inicio, x.fim, x.motivo || ''].join('|')));
+    if (!novos.length) { toast(ok.length ? 'Estes bloqueios já estão todos na agenda' : 'O ficheiro não tem bloqueios'); return; }
+    if (!(await confirmBox(`Juntar ${novos.length} bloqueios à agenda${data.nome ? ' (' + data.nome + ')' : ''}?`, 'Juntar'))) return;
+    for (const x of novos) await db.put('blocks', { data: x.data, inicio: x.inicio, fim: x.fim, motivo: String(x.motivo || '').trim(), rep: '' });
+    toast(novos.length + ' bloqueios juntados' + (ok.length > novos.length ? ` (${ok.length - novos.length} já existiam)` : ''));
+  };
   q('[data-zimp]').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }

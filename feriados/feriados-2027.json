@@ -1,0 +1,90 @@
+{
+ "app": "salao-bloqueios",
+ "nome": "Feriados nacionais 2027 (e Natal de 2026)",
+ "bloqueios": [
+  {
+   "data": "2026-12-25",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Natal"
+  },
+  {
+   "data": "2027-01-01",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Ano Novo"
+  },
+  {
+   "data": "2027-03-26",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Sexta-feira Santa"
+  },
+  {
+   "data": "2027-03-28",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Páscoa"
+  },
+  {
+   "data": "2027-04-25",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Dia da Liberdade"
+  },
+  {
+   "data": "2027-05-01",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Dia do Trabalhador"
+  },
+  {
+   "data": "2027-05-27",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Corpo de Deus"
+  },
+  {
+   "data": "2027-06-10",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Dia de Portugal, de Camões e das Comunidades Portuguesas"
+  },
+  {
+   "data": "2027-08-15",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Assunção de Nossa Senhora"
+  },
+  {
+   "data": "2027-10-05",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Implantação da República"
+  },
+  {
+   "data": "2027-11-01",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Dia de Todos os Santos"
+  },
+  {
+   "data": "2027-12-01",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Restauração da Independência"
+  },
+  {
+   "data": "2027-12-08",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Imaculada Conceição"
+  },
+  {
+   "data": "2027-12-25",
+   "inicio": "00:00",
+   "fim": "24:00",
+   "motivo": "Feriado - Natal"
+  }
+ ]
+}
