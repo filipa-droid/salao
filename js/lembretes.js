@@ -24,9 +24,15 @@ export const porEnviar = d => doDia(d).filter(bs => temTel(bs) && !bs.every(b =>
 // número do aviso na agenda: só a partir das 08:00 da véspera
 export function avisoN() { return new Date().getHours() >= HORA ? porEnviar(addIso(todayIso(), 1)) : 0; }
 
+// nome dos serviços como a cliente os vê: o «Nome na mensagem à cliente» do serviço, se tiver; sem repetidos
+export function servCli(bs) {
+  const n = bs.flatMap(b => (b.items || []).map(i => { const sv = i.serviceId && M.service(i.serviceId); return (sv && sv.nomeCli) || i.nome; })).filter(Boolean);
+  return [...new Set(n)].join(' + ');
+}
+
 export function mensagem(bs, d, txt = texto()) {
   const x = parse(d), nome = M.whoName(bs[0]).trim().split(/\s+/)[0] || '';
-  const serv = bs.map(M.bServ).filter(Boolean).join(' + ');
+  const serv = servCli(bs);
   const fill = { nome, dia: DIAS[x.getDay()] + ' ' + String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'), hora: bs[0].inicio, servicos: serv };
   let t = txt.replace(/\{(nome|dia|hora|servicos)\}/g, (_, k) => fill[k]);
   if (!serv) t = t.replace(/\s*\(\s*\)/, ''); // sem serviços: tira os parênteses vazios
@@ -51,7 +57,7 @@ export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
     };
     box.innerHTML = `<div class="esp-nav"><button class="icon-btn bd sm" data-prev aria-label="Dia anterior">${icon('left', 18)}</button><b>${h(dWeek(d))}${d === addIso(todayIso(), 1) ? ' (amanhã)' : ''}</b><button class="icon-btn bd sm" data-next aria-label="Dia seguinte">${icon('right', 18)}</button></div>
       <p class="esp-livre">${G.length ? (falta ? `Faltam ${falta} de ${G.filter(temTel).length}` : 'Todas lembradas ✓') : 'Sem marcações neste dia'}</p>
-      ${editar ? `<label class="lemb-ed">Mensagem<textarea data-txt rows="4">${h(texto())}</textarea><small class="muted">Escreve {nome}, {dia}, {hora} e {servicos} onde queres que entrem.</small></label>
+      ${editar ? `<label class="lemb-ed">Mensagem<textarea data-txt rows="4">${h(texto())}</textarea><small class="muted">Escreve {nome}, {dia}, {hora} e {servicos} onde queres que entrem. O nome com que cada serviço aparece muda-se em Serviços › (serviço) › «Nome na mensagem à cliente».</small></label>
         <div class="row-btns"><button class="btn sm" data-repor>Repor a original</button><button class="btn sm primary" data-guardar>Guardar mensagem</button></div>`
         : `<button class="btn sm" data-editar>${icon('note', 16)} Mudar a mensagem</button>`}
       <div class="cards">${G.map(card).join('')}</div>`;
