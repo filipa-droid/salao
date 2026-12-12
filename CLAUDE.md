@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v109`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v110`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -35,7 +35,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 |---|---|
 | `index.html`, `css/app.css` | Casca da app e todo o estilo (cores em variáveis `:root`) |
 | `js/app.js` | Arranque, navegação entre ecrãs, migrações (`zappyhist.corrigeMatiza()`, `series.prolongar()`) |
-| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar, `applyRemote` (sincronização). `DB_VERSION = 4`. `del()` regista o apagado em `apagados` |
+| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar, `applyRemote` (sincronização). `DB_VERSION = 4` (se a base no aparelho tiver versão mais alta, abre-a sem versão, sem perder dados). `del()` regista o apagado em `apagados` |
 | `js/model.js` | Regras de negócio: marcações, preços, estados, cores (`stCls`, `isDesm`, `agendaDay`, `dayBlocks`, preços pessoais `priceFor`/`precosItens`, copiar/colar marcações) |
 | `js/agenda.js` | Vista de dia/semana, barra de topo (setas, Hoje, calendário), legenda |
 | `js/marcacao.js` | Formulário de marcação e de bloqueio, ficha da cliente dentro da marcação (`verFicha`) |

@@ -7,16 +7,28 @@ export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 
 let dbp = null;
 function open() {
   if (dbp) return dbp;
-  dbp = new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, DB_VERSION);
+  dbp = abrir(DB_VERSION).catch(e => {
+    // Base já aberta antes por uma versão mais recente da app: abre-a tal como está (sem perder dados)
+    if (e && e.name === 'VersionError') return abrir();
+    throw e;
+  }).then(db => {
+    // Se faltar alguma store, sobe a versão só o necessário para a criar
+    if (STORES.every(s => db.objectStoreNames.contains(s))) return db;
+    const v = db.version + 1; db.close(); return abrir(v);
+  });
+  return dbp;
+}
+function abrir(v) {
+  return new Promise((resolve, reject) => {
+    const r = v ? indexedDB.open(DB_NAME, v) : indexedDB.open(DB_NAME);
     r.onupgradeneeded = () => {
       const db = r.result;
       for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
     };
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => db.close(); resolve(db); };
     r.onerror = () => reject(r.error);
+    r.onblocked = () => {};
   });
-  return dbp;
 }
 
 function tx(store, mode, fn) {
