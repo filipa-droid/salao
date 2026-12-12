@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v108`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v109`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -79,6 +79,6 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - App nativa: links WhatsApp abrem por `WebController.openExternal` (no Mac `whatsapp-business://` e wa.me passam para `whatsapp://`, onde está o número do salão; sem a app → wa.me); `target=_blank` também abre fora. A página nunca rola: `keepPageAtTop()` repõe o `contentOffset` a zero fora do teclado (o cabeçalho ficava debaixo da barra de estado).
 
 ## Pendentes / ideias em aberto
-- Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades.
+- Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades; aceita também `q` (unidades que tem, fechadas + abertas) e `uso` (abertas): aplicam-se a produtos novos e a produtos ainda sem compras nem consumos.
 - Durações estimadas dos serviços Zappy podem precisar de correção.
 - Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas.

@@ -265,6 +265,18 @@ function patchProduto(p, x) {
   const muda = ['nome', 'cat', 'sub', 'tam', 'min', 'base', 'renov'].some(k => (p[k] ?? null) !== (n[k] ?? null)) || ((p.ini && p.ini.preco) || 0) !== ((n.ini && n.ini.preco) || 0);
   return muda ? n : null;
 }
+// quantidades no ficheiro: q = unidades que tens (fechadas + abertas), uso = abertas.
+// Só se aplicam a produtos novos ou a produtos ainda sem compras nem consumos (senão a contagem mexia no histórico).
+const temMov = id => db.all('purchases').some(c => (c.items || []).some(i => i.productId === id)) || db.all('consumptions').some(c => (c.items || []).some(i => i.productId === id));
+const temQ = x => x.q != null && x.q !== '' && !isNaN(+x.q);
+function patchQtd(p, x) {
+  if (!temQ(x) || temMov(p.id)) return null;
+  const q = Math.max(0, +x.q), uso = Math.max(0, Math.min(q, +x.uso || 0));
+  if (((p.ini && +p.ini.q) || 0) === q && (+p.uso || 0) === uso) return null;
+  const n = { ...p, ini: { ...(p.ini || { preco: 0 }), q } };
+  if (uso) n.uso = uso; else delete n.uso;
+  return n;
+}
 export function importarProdutos() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = async () => {
@@ -272,28 +284,30 @@ export function importarProdutos() {
     let d; try { d = JSON.parse(await f.text()); } catch (e) { toast('Este ficheiro não é uma lista de produtos'); return; }
     const L = Array.isArray(d) ? d : d && d.produtos;
     if (!Array.isArray(L) || !L.length || d.app === 'salao') { toast('Este ficheiro não é uma lista de produtos'); return; }
-    const vistos = new Set(), novos = [], muda = [];
+    const vistos = new Set(), novos = [], muda = []; let qtds = 0, semQ = 0;
     for (const x of L) {
       if (!x || !x.nome) continue;
       const nome = String(x.nome).trim(), k = norm(nome); if (vistos.has(k)) continue; vistos.add(k);
       const p = productByName(nome);
       if (!p) { novos.push(x); continue; }
-      if (!IMP_KEYS.some(c => c in x)) continue;
-      const n = patchProduto(p, x);
+      if (!IMP_KEYS.some(c => c in x) && !temQ(x)) continue;
+      let n = IMP_KEYS.some(c => c in x) ? patchProduto(p, x) : null;
       if (n && n.nome !== p.nome) { const dup = productByName(n.nome); if (dup && dup.id !== p.id) continue; }
+      const nq = patchQtd(n || p, x); if (nq) { n = nq; qtds++; } else if (temQ(x) && temMov(p.id)) semQ++;
       if (n) muda.push(n);
     }
     const iguais = vistos.size - novos.length - muda.length;
     if (!novos.length && !muda.length) { toast('Todos estes produtos já estão no Stock com estas informações'); return; }
     const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
     const partes = [novos.length && 'acrescentar ' + pl(novos.length, 'produto novo', 'produtos novos'), muda.length && 'atualizar ' + pl(muda.length, 'produto que já existe', 'produtos que já existem')].filter(Boolean);
-    const msg = partes.join(' e ').replace(/^./, c => c.toUpperCase()) + '?' + (muda.length ? ' Muda só as informações (categoria, preço, mínimo, stock base, renovável); as quantidades, compras e consumos ficam como estão.' : '') + (iguais ? ' (' + pl(iguais, 'já está igual', 'já estão iguais') + ')' : '');
+    const msg = partes.join(' e ').replace(/^./, c => c.toUpperCase()) + '?' + (muda.length ? (qtds ? ` Muda as informações (categoria, preço, mínimo, stock base, renovável) e a quantidade de ${pl(qtds, 'produto ainda sem compras nem consumos', 'produtos ainda sem compras nem consumos')}.` : ' Muda só as informações (categoria, preço, mínimo, stock base, renovável); as quantidades, compras e consumos ficam como estão.') : '') + (semQ ? ` ${pl(semQ, 'produto já tem', 'produtos já têm')} compras ou consumos: a quantidade desses não muda (usa Contar stock).` : '') + (novos.some(temQ) ? ' Os produtos novos entram com as quantidades do ficheiro.' : '') + (iguais ? ' (' + pl(iguais, 'já está igual', 'já estão iguais') + ')' : '');
     if (!(await confirmBox(msg, muda.length && !novos.length ? 'Atualizar' : 'Continuar'))) return;
     for (const n of muda) await db.put('products', n);
     const out = [];
-    for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ...(x.base ? { base: +x.base } : {}), ...(x.renov === false ? { renov: false } : {}), ini: { q: 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, criada: Date.now() }));
+    for (const x of novos) out.push(await db.put('products', { nome: String(x.nome).trim(), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', min: x.min == null ? 1 : +x.min, ...(x.base ? { base: +x.base } : {}), ...(x.renov === false ? { renov: false } : {}), ini: { q: temQ(x) ? Math.max(0, +x.q) : 0, preco: +((x.ini && x.ini.preco) ?? x.preco) || 0 }, ...(temQ(x) && +x.uso > 0 ? { uso: Math.min(+x.q, +x.uso) } : {}), criada: Date.now() }));
     toast([out.length && pl(out.length, 'produto acrescentado', 'produtos acrescentados'), muda.length && pl(muda.length, 'produto atualizado', 'produtos atualizados')].filter(Boolean).join(' · '));
-    if (out.length) contarSheet(out, 'produtos novos');
+    const contar = out.filter((p, i) => !temQ(novos[i])); // os que vieram com quantidade já estão contados
+    if (contar.length) contarSheet(contar, 'produtos novos');
   };
   inp.click();
 }
