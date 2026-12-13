@@ -68,8 +68,6 @@ async function start() {
     .map(([k, l, to]) => `<button data-tab="${k}" data-to="${to}">${icon(k)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = e => { const b = e.target.closest('[data-to]'); if (!b) return; if (b.dataset.tab === 'menu') menu.openDrawer(); else go(b.dataset.to); };
   try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
-  try { await (await import('./zappyhist.js')).corrigeMatiza(); } catch (e) { console.error(e); }
-  try { await series.prolongar(); } catch (e) { console.error(e); } // séries «para sempre» sempre com 12 meses à frente
   try { await (await import('./espera.js')).limpar(); } catch (e) { console.error(e); } // pedidos da lista de espera já fora de prazo
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
   db.onChange(route);
@@ -95,7 +93,10 @@ async function start() {
   let rz, lastW = innerWidth; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW) return; lastW = innerWidth; pintaLado(); if (/^#\/?agenda|^$/.test(location.hash) && !document.querySelector('.sheet')) { cur = ''; route(); } }, 250); });
   setInterval(tick, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
   route();
-  sync.iniciar(); // só nas apps do Mac e do iPhone
+  // Só nas apps do Mac e do iPhone. As séries «para sempre» prolongam-se (12 meses à frente) depois da primeira
+  // sincronização, para não criar no Mac e no iPhone as mesmas marcações.
+  const prolongar = () => series.prolongar().catch(e => console.error(e));
+  Promise.race([sync.iniciar(), new Promise(r => setTimeout(r, 20000))]).catch(() => {}).then(prolongar);
   // Atualizações: ao voltar à app procura versão nova; quando chega, recarrega sozinha (se não estiveres a meio de um formulário)
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const had = !!navigator.serviceWorker.controller;

@@ -125,7 +125,13 @@ export function settings() {
   const s = Object.assign({}, DEFAULTS, get('settings', 'main') || {});
   return s;
 }
-export function saveSettings(patch) { return put('settings', Object.assign(settings(), patch, { id: 'main' })); }
+// Cada campo guarda a hora em que mudou (_t), para a sincronização juntar as definições campo a campo
+// (um aparelho que muda o horário não apaga a mensagem do WhatsApp que o outro acabou de mudar).
+export function saveSettings(patch) {
+  const cur = settings(), now = Date.now(), tt = Object.assign({}, cur._t);
+  for (const k of Object.keys(patch)) if (k !== 'id' && k !== '_t' && JSON.stringify(cur[k]) !== JSON.stringify(patch[k])) tt[k] = now;
+  return put('settings', Object.assign(cur, patch, { id: 'main', _t: tt }));
+}
 
 // Cópia de segurança
 export function exportData() {

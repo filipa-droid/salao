@@ -209,8 +209,10 @@ async function restaurarNas() {
   let l;
   try { l = await nas('lista'); } catch (err) { pn.close(); toast(err.message); return; }
   if (!l.length) { pn.querySelector('.muted').textContent = 'Ainda não há cópias no servidor.'; return; }
-  pn.innerHTML = sheetHead('Cópias no servidor') + '<p class="muted">Escolhe a cópia que queres trazer para este iPhone.</p>' +
-    l.slice(0, 30).map(c => `<button class="li btn" data-nome="${h(c.nome)}"><span>${c.data ? quando(Date.parse(c.data)) : h(c.nome)}</span><span class="muted">${Math.max(1, Math.round(c.tamanho / 1024))} KB</span></button>`).join('');
+  // mais recentes primeiro, seja do Mac ou do iPhone (o nome do ficheiro punha as do Mac sempre por cima)
+  l.sort((x, y) => (Date.parse(y.data) || 0) - (Date.parse(x.data) || 0) || String(y.nome).localeCompare(String(x.nome)));
+  pn.innerHTML = sheetHead('Cópias no servidor') + '<p class="muted">Escolhe a cópia que queres trazer para este aparelho.</p>' +
+    l.slice(0, 30).map(c => `<button class="li btn" data-nome="${h(c.nome)}"><span>${c.data ? quando(Date.parse(c.data)) : h(c.nome)}${/^salao-mac-/.test(c.nome) ? ' · Mac' : /^salao-\d/.test(c.nome) ? ' · iPhone' : ''}</span><span class="muted">${Math.max(1, Math.round(c.tamanho / 1024))} KB</span></button>`).join('');
   pn.querySelectorAll('[data-nome]').forEach(b => (b.onclick = async () => {
     let data;
     try { data = JSON.parse(await nas('abrir', { nome: b.dataset.nome })); } catch (err) { toast(err.message || 'Esta cópia não é válida'); return; }

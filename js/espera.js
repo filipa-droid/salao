@@ -358,14 +358,6 @@ export async function depoisDeMarcar(b) {
 }
 // Pedidos cujo prazo já passou saem sozinhos
 export async function limpar() {
-  const t = todayIso(), st = db.settings(), A = st.horaIni * 60, F = st.horaFim * 60;
-  for (const e of lista()) {
-    if (fimDe(e) && fimDe(e) < t) { await db.del('espera', e.id); continue; }
-    // pedidos antigos com «depois das X» e «antes das Y» separados nos mesmos dias → uma janela só
-    const r = e.regras || [];
-    if (r.length === 2 && r.every(x => x.k === 'h') && String(r[0].wd) === String(r[1].wd) && String(r[0].datas) === String(r[1].datas)) {
-      const [p, q] = r[0].fim === F && r[1].ini === A ? r : r[1].fim === F && r[0].ini === A ? [r[1], r[0]] : [];
-      if (p && p.ini < q.fim) await db.put('espera', { ...e, regras: [{ ...p, ini: p.ini, fim: q.fim }] });
-    }
-  }
+  const t = todayIso();
+  for (const e of lista()) if (fimDe(e) && fimDe(e) < t) await db.del('espera', e.id);
 }

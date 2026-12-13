@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v110`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v111`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -34,8 +34,8 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | Ficheiro | O quê |
 |---|---|
 | `index.html`, `css/app.css` | Casca da app e todo o estilo (cores em variáveis `:root`) |
-| `js/app.js` | Arranque, navegação entre ecrãs, migrações (`zappyhist.corrigeMatiza()`, `series.prolongar()`) |
-| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)`, `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar, `applyRemote` (sincronização). `DB_VERSION = 4` (se a base no aparelho tiver versão mais alta, abre-a sem versão, sem perder dados). `del()` regista o apagado em `apagados` |
+| `js/app.js` | Arranque, navegação entre ecrãs. **Não gravar dados no arranque** (com dois aparelhos entra em conflito): `series.prolongar()` corre só depois da 1.ª sincronização |
+| `js/db.js` | IndexedDB: `put`, `del`, `all`, `get`, `settings()`, `saveSettings(patch)` (guarda a hora de cada campo em `settings._t`), `uid()`, `wipe()`, `onChange(fn)` → devolve função para cancelar, `applyRemote` (sincronização). `DB_VERSION = 4` (se a base no aparelho tiver versão mais alta, abre-a sem versão, sem perder dados). `del()` regista o apagado em `apagados` |
 | `js/model.js` | Regras de negócio: marcações, preços, estados, cores (`stCls`, `isDesm`, `agendaDay`, `dayBlocks`, preços pessoais `priceFor`/`precosItens`, copiar/colar marcações) |
 | `js/agenda.js` | Vista de dia/semana, barra de topo (setas, Hoje, calendário), legenda |
 | `js/marcacao.js` | Formulário de marcação e de bloqueio, ficha da cliente dentro da marcação (`verFicha`) |
@@ -44,7 +44,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/clientes.js` | Lista e ficha de clientes (`renderFicha`) |
 | `js/stock.js` | Produtos, compras, consumos, contagem de stock |
 | `js/contab.js`, `js/relatorios.js` | Despesas, contabilidade, relatórios |
-| `js/series.js` | Marcações em série (repetidas) |
+| `js/series.js` | Marcações em série (repetidas). Séries «para sempre» prolongam-se com id fixo `serie + '-' + data` (Mac e iPhone criam a mesma); `semRepetidas()` tira repetidas iguais e intactas (fica a lembrada, senão a de id menor) |
 | `js/vagas.js` | Vagas reais com sobreposições (regras abaixo): `forma(items)`, `primeiraVaga(d, items, ini, fim)`, `livres(d)` |
 | `js/espera.js` | Lista de espera: interpretar o texto («sábados de manhã ou quartas ao almoço, durante o mês»), ecrã por dia (botão ao lado do calendário), pergunta «tirar da lista?» ao marcar |
 | `js/lembretes.js` | Lembretes por WhatsApp (sino na barra da agenda): marcações de amanhã, botão que abre o WhatsApp com a mensagem escrita (`settings.lembreteTxt`, com {nome} {dia} {hora} {servicos}; os serviços usam `service.nomeCli` se existir; importam-se em Serviços com `{app:'salao-servicos-nomes', nomes:{nome: nomeCli}}`); marca `booking.lembrete = timestamp`. Ao tocar num link wa.me com `data-nome` copia o nome da cliente (para guardar o contacto só no WhatsApp Business). Todos os links wa.me (também na lista de espera) abrem primeiro pelo esquema `whatsapp-business://send` (ou `whatsapp://`; `settings.waApp` = business|normal|link). Sem recurso automático ao wa.me: um temporizador cortava o aviso «Abrir na app?» do iPhone. O número no sino só aparece a partir das 08:00 da véspera. Não envia sozinho |
@@ -72,7 +72,8 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 
 ### Sincronização (apps do Mac e do iPhone)
 - Ficheiro `agenda-sync.json` na pasta WebDAV da «Cópia no servidor» (NAS do Daniel). Lido/gravado pela ponte nativa (`syncLer`/`syncGravar` em `WebController.swift` → `NasBackup.swift`, com ETag; 412 = conflito → repete).
-- Junção registo a registo por `updatedAt` (mais recente ganha; empate fica o local); `apagados` (`{id:'store/id', at}`) ganha a alterações mais antigas e esquece-se ao fim de 1 ano. Importar/apagar tudo NÃO se propaga.
+- Junção registo a registo por `updatedAt` (mais recente ganha; empate fica o local). **Definições juntam-se campo a campo** por `settings._t[campo]`; aparelho que nunca sincronizou (`salao.sync` sem `ok`) → as definições do servidor ganham. `apagados` (`{id:'store/id', at}`) ganha a alterações mais antigas e esquece-se ao fim de 1 ano. Importar/apagar tudo NÃO se propaga.
+- O ficheiro tem `formato` (`FORMATO` em `sync.js`): subir quando os registos ganham campos novos; um aparelho com formato mais antigo não sincroniza e pede para atualizar a app. Ficheiro estragado → botão «Substituir pelo deste aparelho». 4 conflitos seguidos → aviso.
 - Sincroniza ao abrir, 3 s após cada alteração, de minuto a minuto (GET com If-None-Match) e ao sair/voltar. Falha → aviso no topo (Mac: com botão Exportar cópia).
 - Ecrã ≥ 1000 px: menu fixo à esquerda (`#side`), semana com 7 dias, folhas como painel à direita.
 - Meio ecrã do Mac / iPad (600–999 px): largura toda (sem faixas vazias), semana com 7 dias, listas numa coluna até 820 px, menu em baixo.
