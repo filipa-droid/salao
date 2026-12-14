@@ -6,7 +6,7 @@ import { bookingForm, blockForm, blockActions } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go } from './app.js';
 import { caixaSheet, fechada } from './fechocaixa.js';
-import { esperaSheet, doDia } from './espera.js';
+import { esperaSheet, cabemNoDia } from './espera.js';
 import { lembretesSheet, avisoN } from './lembretes.js';
 
 // Píxeis por hora: calculados para o horário de trabalho caber inteiro no ecrã ao abrir
@@ -38,7 +38,7 @@ function topBar(vista, d) {
 
 // lista de espera: na diária conta quem pode nesse dia; na semanal, no dia da caixa (hoje, se for esta semana)
 function espBt(vista, d) {
-  const n = doDia(vista === 'dia' ? d : cxDia(d)).length;
+  const n = cabemNoDia(vista === 'dia' ? d : cxDia(d)).length; // só quem cabe mesmo nesse dia
   return `<button class="icon-btn bd esp-bt" data-espera aria-label="Lista de espera${n ? ': ' + n : ''}" title="Lista de espera">${icon('espera', 22)}${n ? `<i class="esp-n">${n}</i>` : ''}</button>`;
 }
 

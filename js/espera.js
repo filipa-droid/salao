@@ -150,9 +150,20 @@ export function janelasDia(e, d) {
   }
   return out;
 }
-export const doDia = d => lista().filter(e => janelasDia(e, d).length && M.client(e.clientId));
-// próximo dia (a partir de hoje) em que a pessoa pode
-function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for (let i = 0; i < 400 && d <= fimDe(e); i++, d = addIso(d, 1)) if (janelasDia(e, d).length) return d; return null; }
+// quem já tem marcação e quer antecipar só serve em dias ANTES dessa marcação (no próprio dia ou depois não faz sentido)
+const antesDaMarcacao = (e, d) => { const b = ligada(e); return !b || d < b.data; };
+// quem pode neste dia (dias e horas que disse), haja vaga ou não
+export const doDia = d => lista().filter(e => M.client(e.clientId) && janelasDia(e, d).length && antesDaMarcacao(e, d));
+// a primeira hora em que cabe neste dia, dentro das horas que disse (regras das sobreposições em vagas.js), ou null
+export function vagaPara(e, d) {
+  if (!janelasDia(e, d).length || !antesDaMarcacao(e, d)) return null;
+  const b = ligada(e);
+  return janelasDia(e, d).map(w => primeiraVaga(d, itensDe(e), w.ini, w.fim, b && b.data === d ? b.id : null)).filter(Boolean).sort((x, y) => x.s - y.s)[0] || null;
+}
+// sugestões do dia: só quem cabe mesmo (é isto que conta no botão da agenda)
+export const cabemNoDia = d => doDia(d).filter(e => vagaPara(e, d));
+// próximo dia (a partir de hoje) em que a pessoa cabe
+function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for (let i = 0; i < 400 && d <= fimDe(e); i++, d = addIso(d, 1)) if (vagaPara(e, d)) return d; return null; }
 
 // marcação já feita que a cliente quer antecipar (se ainda estiver por fazer)
 const ligada = e => { const b = e.bk && db.get('bookings', e.bk); return b && !b.pago && M.active(b) && b.data >= todayIso() ? b : null; };
@@ -183,11 +194,11 @@ export function esperaSheet(d0) {
   const pn = sheet(sheetHead('Lista de espera') + '<div class="form esp" data-box></div>', { wide: true });
   const box = pn.querySelector('[data-box]');
   const draw = () => {
-    const gaps = livres(d), L = doDia(d), T = lista().filter(e => M.client(e.clientId));
+    const gaps = livres(d), P = doDia(d), L = P.filter(e => vagaPara(e, d)), semVaga = P.filter(e => !L.includes(e)), T = lista().filter(e => M.client(e.clientId));
     const card = (e, dia) => {
       const c = M.client(e.clientId), nome = M.whoName(e), bk = ligada(e);
       const ws = dia ? janelasDia(e, dia) : [];
-      const bk0 = ligada(e), v = dia ? ws.map(w => primeiraVaga(dia, itensDe(e), w.ini, w.fim, bk0 && bk0.data === dia ? bk0.id : null)).filter(Boolean).sort((x, y) => x.s - y.s)[0] : null, at = v ? v.s : null;
+      const v = dia ? vagaPara(e, dia) : null, at = v ? v.s : null;
       const hrs = dia ? (e.regras || []).filter(r => janelasDia({ de: e.de, ate: e.ate, regras: [r] }, dia).length).map(horTxt).join(' ou ') : '';
       const prox = !dia && proxDia(e);
       const tel = c && c.tel ? waNum(c.tel) : '';
@@ -210,7 +221,8 @@ export function esperaSheet(d0) {
       <p class="esp-livre">${gaps.length ? 'Livre: ' + gaps.map(g => toHM(g.a) + '–' + toHM(g.b) + (g.pausa ? ' (pausa)' : '')).join(' · ') : 'Sem horas livres neste dia'}</p>`}
       <button class="btn" data-add>${icon('plus', 18)} Pôr cliente em lista de espera</button>
       <div class="cards">${tudo ? (T.length ? T.map(e => ({ e, p: proxDia(e) || '9999' })).sort((a, b) => a.p.localeCompare(b.p)).map(x => card(x.e)).join('') : '<p class="empty">Ninguém em lista de espera.</p>')
-        : ord.length ? ord.map(x => card(x.e, d)).join('') : '<p class="empty">Ninguém à espera para este dia.</p>'}</div>`;
+        : (ord.length ? ord.map(x => card(x.e, d)).join('') : `<p class="empty">${semVaga.length ? 'Ninguém da lista de espera cabe neste dia.' : 'Ninguém à espera para este dia.'}</p>`)
+          + (semVaga.length ? `<details class="esp-sv"><summary>${semVaga.length} ${semVaga.length === 1 ? 'pode' : 'podem'} neste dia mas não ${semVaga.length === 1 ? 'cabe' : 'cabem'} (sem hora livre no horário ${semVaga.length === 1 ? 'dela' : 'delas'})</summary>${semVaga.map(e => card(e, d)).join('')}</details>` : '')}</div>`;
   };
   box.addEventListener('click', async e => {
     const x = e.target.closest('button'); if (!x) return;
