@@ -12,8 +12,15 @@ export const SERV_DEF = ['Coloração', 'Madeixas e descoloração', 'Tratamento
 // Renovável (por defeito): tem stock base (o confortável para o mês) e mínimo (alerta). Não renovável: gasta-se até ao fim
 // e, quando acaba, a app pergunta se fica na lista ou passa a inativo. Os inativos não aparecem nas listas.
 export const renov = p => p.renov !== false;
-export const inativos = () => db.all('products').filter(p => p.inativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-export const products = () => db.all('products').filter(p => !p.inativo).sort((a, b) => catKey(a).localeCompare(catKey(b)) || a.nome.localeCompare(b.nome, 'pt'));
+export const inativos = () => db.all('products').filter(p => p.inativo).sort((a, b) => catKey(a).localeCompare(catKey(b)) || ordemNome(a.nome, b.nome));
+export const products = () => db.all('products').filter(p => !p.inativo).sort((a, b) => catKey(a).localeCompare(catKey(b)) || ordemNome(a.nome, b.nome));
+// Ordem dos produtos dentro da marca: linha (o texto antes do número), depois o número da cor por ordem crescente
+// (6 < 6.0 < 6.01 < 6.1 < 6.11 < 6.3 < 7 < 10.5), depois o nome. «250ml» é tamanho, não conta; «20v», «9vol» e «Nº4C» contam.
+const corNum = n => { const m = String(n).match(/^(.*?)(?:Nº\s?)?(\d+)(?:[.,](\d+))?(?=\s|$|vol\b|v\b|[A-Z]\b)/); return m ? { linha: m[1].trim(), nivel: +m[2], reflexo: m[3] || '' } : { linha: String(n).trim(), nivel: -1, reflexo: '' }; };
+export function ordemNome(a, b) {
+  const x = corNum(a), y = corNum(b);
+  return x.linha.localeCompare(y.linha, 'pt', { sensitivity: 'base' }) || x.nivel - y.nivel || (x.reflexo < y.reflexo ? -1 : x.reflexo > y.reflexo ? 1 : 0) || a.localeCompare(b, 'pt');
+}
 export const product = id => db.get('products', id);
 export const catKey = p => [p.cat, p.sub].filter(Boolean).join(' · ') || 'Sem categoria';
 export const productByName = n => db.all('products').find(p => norm(p.nome) === norm(n)) || null;
