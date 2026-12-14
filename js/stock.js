@@ -170,13 +170,19 @@ function encomendaSheet() {
   const q = {}; L.forEach(p => (q[p.id] = faltaBase(p)));
   const marcas = [...new Set(L.map(p => p.sub || p.cat || 'Outros'))];
   const de = m => L.filter(p => (p.sub || p.cat || 'Outros') === m);
+  // Não renováveis que já se usaram: não se encomendam, mas ficam em nota (vão acabar e ser substituídos por outro)
+  const ultUso = {}; for (const c of consumptions()) for (const i of c.items || []) if (i.productId && !(ultUso[i.productId] >= c.data)) ultUso[i.productId] = c.data;
+  const NR = products().filter(p => !renov(p) && ultUso[p.id]).sort((a, b) => stockOf(a.id).q - stockOf(b.id).q || ordemNome(a.nome, b.nome));
+  const notaNR = NR.length ? `<div class="card enc-nr"><h3>Nota · não renováveis em uso</h3><p class="hint">Não entram na encomenda. Vão acabar: pensa no produto que os vai substituir.</p>${NR.map(p => `<button class="li btnli" data-nr="${p.id}"><span><b>${h(p.nome)}</b><small>${h(catKey(p))} · usado a ${h(dShort(ultUso[p.id]))}</small></span><span class="${stockOf(p.id).q ? '' : 'red'}">${stockOf(p.id).q ? qtxt(emStock(p)) + ' em stock' + (usoOf(p) ? ' + ' + qtxt(usoOf(p)) + ' a uso' : '') : 'acabou'}</span></button>`).join('')}</div>` : '';
   const pn = sheet(sheetHead('Encomenda') + `<div class="form">
     ${L.length ? `<p class="muted">O que falta para chegar ao stock base de cada produto (conta só as unidades fechadas). Podes mudar as quantidades.</p>
     ${marcas.map(m => `<div class="card"><div class="ghd">${h(m)}</div>${de(m).map(p => `<div class="li enc-row"><span><b>${h(p.nome)}</b><small>Tem ${qtxt(emStock(p))} · base ${qtxt(p.base)}${precoUn(p) ? ' · ' + eur(precoUn(p)) + '/un.' : ''}</small></span><input data-eq="${p.id}" inputmode="numeric" value="${q[p.id]}" aria-label="Quantidade de ${h(p.nome)}"></div>`).join('')}</div>`).join('')}
     <p class="enc-tot" data-etot></p>
     <div class="row-btns"><button class="btn primary big" data-ecp>Copiar lista</button>${navigator.share ? '<button class="btn big" data-esh>Partilhar</button>' : ''}</div>`
     : '<p class="ok-line">Todos os produtos estão no stock base. Não há nada para encomendar.</p>'}
+    ${notaNR}
     ${semBase ? `<p class="hint">${semBase} ${semBase === 1 ? 'produto não tem' : 'produtos não têm'} stock base definido e não ${semBase === 1 ? 'entra' : 'entram'} na encomenda (defines no produto › Editar).</p>` : ''}</div>`);
+  pn.querySelectorAll('[data-nr]').forEach(b => (b.onclick = () => { pn.close(); go('produto/' + b.dataset.nr); }));
   if (!L.length) return;
   const tot = () => { let n = 0, v = 0; L.forEach(p => { n += q[p.id]; v += q[p.id] * precoUn(p); }); pn.querySelector('[data-etot]').innerHTML = `<b>${n} ${n === 1 ? 'unidade' : 'unidades'}</b>${v ? ' · cerca de ' + eur(v) : ''}`; };
   pn.querySelectorAll('[data-eq]').forEach(i => (i.oninput = () => { q[i.dataset.eq] = Math.max(0, Math.round(num(i.value)) || 0); tot(); }));
