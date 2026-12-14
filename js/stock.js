@@ -224,8 +224,7 @@ export function productForm(p0, { nome, onSave, into } = {}) {
     <p class="hint" data-nrbox>Para gastar até ao fim. Quando acabar a última unidade, a app pergunta se fica na lista ou passa a inativo.</p>
     <div class="row2"><div class="fld"><label for="p-c">Categoria</label><input id="p-c" list="p-cats" value="${h(p.cat || '')}" placeholder="Ex.: Coloração"><datalist id="p-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
       <div class="fld"><label for="p-s">Subcategoria</label><input id="p-s" list="p-subs" value="${h(p.sub || '')}" placeholder="Ex.: Tintas"><datalist id="p-subs">${subs.map(c => `<option value="${h(c)}">`).join('')}</datalist></div></div>
-    <div class="row2"><div class="fld"><label for="p-q">Stock inicial (un.)</label><input id="p-q" inputmode="decimal" value="${qtxt((p.ini || {}).q || 0)}"></div><div class="fld"><label for="p-v">Valor por un. (€)</label><input id="p-v" inputmode="decimal" value="${money((p.ini || {}).preco || 0)}"></div></div>
-    <p class="hint">O stock inicial é o que tens agora, antes das compras que vais registar.</p>
+    <div class="row3"><div class="fld"><label for="p-em">Em stock</label><input id="p-em" inputmode="decimal" value="${p0 ? qtxt(emStock(p0)) : '0'}"><small class="hint">fechadas</small></div><div class="fld"><label for="p-uso">A uso</label><input id="p-uso" inputmode="decimal" value="${p0 ? qtxt(usoOf(p0)) : '0'}"><small class="hint">abertas</small></div><div class="fld"><label for="p-v">Valor por un. (€)</label><input id="p-v" inputmode="decimal" value="${money((p.ini || {}).preco || 0)}"></div></div>
     <button class="btn primary big" data-save>Guardar produto</button>${p0 ? '<button class="btn danger-ghost" data-del>Apagar produto</button>' : ''}</div>`;
   let pn;
   const foco = into && document.activeElement && into.contains(document.activeElement) ? document.activeElement.id : null;
@@ -246,11 +245,17 @@ export function productForm(p0, { nome, onSave, into } = {}) {
     if (!n) { toast('Escreve o nome do produto'); return; }
     const dup = productByName(n); if (dup && dup.id !== p.id) { toast(n + ' já existe no Stock'); return; }
     const t = q('#p-t').value.trim();
-    Object.assign(p, { nome: n, tam: t && !/\D/.test(t) ? t + ' ml' : t, cat: q('#p-c').value.trim(), sub: q('#p-s').value.trim(), min: Math.max(0, num(q('#p-min').value)), ini: { q: Math.max(0, num(q('#p-q').value)), preco: num(q('#p-v').value) } });
+    Object.assign(p, { nome: n, tam: t && !/\D/.test(t) ? t + ' ml' : t, cat: q('#p-c').value.trim(), sub: q('#p-s').value.trim(), min: Math.max(0, num(q('#p-min').value)) });
+    // Em stock / a uso: acerta o stock inicial pela diferença (como na contagem), sem mexer nas compras e consumos
+    const fech = Math.max(0, num(q('#p-em').value)), uso = Math.max(0, num(q('#p-uso').value));
+    const agora = p0 ? stockOf(p0.id).q : 0;
+    p.ini = Object.assign({ q: 0, preco: 0 }, p.ini, { preco: num(q('#p-v').value) });
+    const falta = acertaIni(p, fech + uso - agora);
+    if (uso > 0) p.uso = uso; else delete p.uso;
     if (rv) { delete p.renov; const bs = num(q('#p-base').value); if (bs > 0) p.base = bs; else delete p.base; } else p.renov = false;
     if (!p0) p.criada = Date.now();
     if (into) rascunho = null;
-    const saved = await db.put('products', p); toast('Produto guardado'); pn.close(); onSave && onSave(saved);
+    const saved = await db.put('products', p); await gastoAcerto(saved, falta); toast('Produto guardado'); pn.close(); onSave && onSave(saved);
     if (into) { if (history.length > 1 && sessionStorage.getItem('nav')) back(); else go('stock', true); } // na página do produto: volta logo à lista
   };
   const d = q('[data-del]');
@@ -367,6 +372,18 @@ export function importarProdutos() {
   inp.click();
 }
 // Contar stock: escreves quantas unidades tens de cada produto; a diferença acerta o stock inicial
+// Acerto de quantidades (edição do produto e contagem): muda o stock inicial pela diferença. Se for preciso tirar mais
+// do que o stock inicial tem (as unidades vieram de compras), o resto sai num consumo «Acerto de stock» com a data de hoje.
+function acertaIni(p, dif) {
+  const novo = Math.round(((+p.ini.q || 0) + dif) * 1000) / 1000;
+  p.ini.q = Math.max(0, novo);
+  return novo < 0 ? -novo : 0;
+}
+async function gastoAcerto(p, q) {
+  if (!(q > 0)) return;
+  await db.put('consumptions', { data: todayIso(), serv: 'Acerto de stock', items: [{ productId: p.id, nome: p.nome, q }], criada: Date.now() });
+}
+
 export function contarSheet(L, titulo) {
   if (!L.length) { toast('Sem produtos para contar'); return; }
   const pn = sheet(sheetHead('Contar stock' + (titulo ? ' · ' + titulo : '')) + `<div class="form">
@@ -383,9 +400,9 @@ export function contarSheet(L, titulo) {
       const fech = i.value.trim() ? Math.max(0, num(i.value)) : emStock(p), uso = u.value.trim() ? Math.max(0, num(u.value)) : usoOf(p);
       const agora = stockOf(p.id).q, novo = fech + uso;
       if (Math.abs(novo - agora) < 0.001 && Math.abs(uso - usoOf(p)) < 0.001) continue;
-      p.ini = Object.assign({ q: 0, preco: 0 }, p.ini); p.ini.q = Math.max(0, Math.round(((+p.ini.q || 0) + novo - agora) * 1000) / 1000);
+      p.ini = Object.assign({ q: 0, preco: 0 }, p.ini); const falta = acertaIni(p, novo - agora);
       if (uso > 0) p.uso = uso; else delete p.uso;
-      await db.put('products', p); n++;
+      await db.put('products', p); await gastoAcerto(p, falta); n++;
     }
     toast(n ? 'Stock atualizado em ' + n + (n === 1 ? ' produto' : ' produtos') : 'Nada mudou'); pn.close();
     fimDeStock(L.map(x => x.id));
