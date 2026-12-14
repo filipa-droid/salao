@@ -301,9 +301,6 @@ export function renderDefinicoes(el) {
       <p class="muted">Junta bloqueios a partir de um ficheiro (por exemplo, os feriados do ano). Não apaga nada; os que já existem não se repetem.</p>
       <label class="btn">${icon('upload', 18)} Importar bloqueios<input type="file" accept=".json,application/json" data-bimp hidden></label></section>
     ${NAS ? '<section class="card" data-nas><h3>Cópia no servidor</h3><p class="muted">A verificar…</p></section>' : ''}
-    <section class="card"><h3>Fichas provisórias da Zappy</h3>
-      <p class="muted">Junta clientes da Zappy a partir do ficheiro que te preparei. Ficam como fichas provisórias, com os dados e o histórico da Zappy em caixas à parte. Não apaga nada do que já tens: se o nº de cliente já existir, só junta as caixas da Zappy.</p>
-      <label class="btn">${icon('upload', 18)} Importar fichas da Zappy<input type="file" accept=".json,application/json" data-zimp hidden></label></section>
     <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
   const q = x => el.querySelector(x);
   q('[data-back]').onclick = back;
@@ -358,50 +355,10 @@ export function renderDefinicoes(el) {
     for (const x of novos) await db.put('blocks', { data: x.data, inicio: x.inicio, fim: x.fim, motivo: String(x.motivo || '').trim(), rep: '' });
     toast(novos.length + ' bloqueios juntados' + (ok.length > novos.length ? ` (${ok.length - novos.length} já existiam)` : ''));
   };
-  q('[data-zimp]').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
-    if (!data || data.app !== 'salao-zappy' || !Array.isArray(data.clientes)) { toast('Este ficheiro não é das fichas da Zappy'); return; }
-    if (!(await confirmBox(`Juntar ${data.clientes.length} fichas provisórias da Zappy?`, 'Juntar'))) return;
-    let novas = 0, juntas = 0; const falhas = [];
-    for (const z of data.clientes) {
-      const n = parseInt(z.num, 10); if (!n || !z.nome) { falhas.push(z.nome || '?'); continue; }
-      const zap = { obs: String(z.obs || '').trim(), hist: (z.hist || []).filter(x => x && (x.data || x.servico)) };
-      const ja = M.clients().find(c => +c.num === n);
-      if (ja) { await juntarZappy(ja, zap); juntas++; continue; }
-      if (M.clients().some(c => (c.familia || []).some(x => +x.num === n))) { falhas.push(n + ' ' + z.nome); continue; }
-      const datas = zap.hist.map(x => x.data).filter(Boolean).sort();
-      await db.put('clients', { num: n, nome: String(z.nome).trim(), tel: String(z.tel || '').trim(), disp: '', obs: '', formula: '', formulas: [], familia: [], precos: {}, criada: datas[0] || todayIso(), provisoria: true, zappy: zap });
-      novas++;
-    }
-    toast(`${novas} fichas novas${juntas ? ', ' + juntas + ' já existiam (juntei as marcações novas)' : ''}${falhas.length ? '. Não entraram: ' + falhas.join(', ') : ''}`);
-  };
   q('[data-wipe]').onclick = async () => {
     if (!(await confirmBox('Apagar TODOS os dados deste aparelho? Faz antes uma cópia se tiveres dúvidas.', 'Apagar tudo', true))) return;
     await db.wipe(); toast('Dados apagados'); go('agenda/dia', true);
   };
-}
-
-// Junta a Zappy a uma ficha que já existe sem apagar nada: as linhas que já lá estão (e as que já passaste
-// para a app) ficam; entram só as que faltam. Uma linha «Serviço por indicar» sai quando chega a visita real desse dia.
-// As observações só entram se a ficha não as tem e não as apagaste depois de as passar.
-async function juntarZappy(c, zap) {
-  const cur = c.zappy || {}, hist = (cur.hist || []).slice(), k = x => [x.data, x.hora, x.servico].join('|'), tem = new Set(hist.map(k));
-  const dias = new Set(M.clientBookings(c.id).filter(b => b.estado !== 'cancelada').map(b => b.data));
-  // linhas que já desdobraste (x.de = visita original) contam como já cá estando
-  const desd = new Set(hist.filter(x => x.de).map(x => x.data + '|' + x.de));
-  // as que já estavam ganham o detalhe dos serviços (itens), para as poderes desdobrar
-  zap.hist.forEach(x => { if (x.itens) { const o = hist.find(y => k(y) === k(x)); if (o && !o.itens) o.itens = x.itens; } });
-  const novas = zap.hist.filter(x => !tem.has(k(x)) && !desd.has(x.data + '|' + x.servico));
-  const reais = new Set(novas.filter(x => !/por indicar/.test(x.servico || '')).map(x => x.data));
-  const fica = hist.filter(x => x.feito || !/por indicar/.test(x.servico || '') || !reais.has(x.data));
-  novas.forEach(x => { if (dias.has(x.data)) x.feito = true; });
-  const obs = cur.obs || ((c.zappyApagado || {}).obs ? '' : zap.obs);
-  c.zappy = { obs, hist: fica.concat(novas) };
-  if (!c.zappy.obs) delete c.zappy.obs;
-  if (!c.zappy.hist.length) delete c.zappy.hist;
-  if (!c.zappy.obs && !c.zappy.hist) delete c.zappy;
-  await db.put('clients', c);
 }
 
 // Agenda para análise: sem dados das clientes (nem nome, telefone, notas, preços); a cliente é só um código

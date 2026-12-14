@@ -5,7 +5,6 @@ import { h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek,
 import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
-import * as ZH from './zappyhist.js';
 import * as SR from './series.js';
 
 let lastQ = '', vista = 'ativas';
@@ -28,7 +27,6 @@ export function renderList(el) {
     <div class="seg cl-seg" data-vista><button data-v="ativas">Ativas</button><button data-v="inativas">Inativas</button><button data-v="bl" hidden>Blacklist</button><button data-v="prov" hidden>Provisórias</button><button data-v="freq">Frequentes</button><button data-v="com">Com marcação</button><button data-v="sem">Sem marcação</button></div>
     <p class="muted cl-info" data-info hidden>Clientes sem marcações há mais de ${M.MESES_INATIVA} meses. Voltam a ativas sozinhas quando lhes fazes uma marcação.</p>
     <button class="btn sm cl-zobs" data-zobs hidden></button>
-    <button class="btn sm cl-zobs" data-zhall hidden></button>
     <button class="btn sm cl-zobs" data-provall hidden></button>
     <button class="btn sm cl-zobs" data-series hidden>Procurar marcações que se repetem</button>
     <div class="list" data-list></div>`;
@@ -44,14 +42,6 @@ export function renderList(el) {
       await db.put('clients', c);
     }
     toast('Observações passadas em ' + L.length + (L.length === 1 ? ' ficha' : ' fichas'));
-  };
-  // Provisórias: passar todo o histórico da Zappy para marcações (serviços Zappy escondidos)
-  el.querySelector('[data-zhall]').onclick = async e => {
-    const bt = e.currentTarget, L = ZH.pendentes(), nc = new Set(L.map(x => x.c.id)).size;
-    if (!L.length || !(await confirmBox(`Passar ${L.length} marcações da Zappy de ${nc} ${nc === 1 ? 'ficha provisória' : 'fichas provisórias'} para a app? As passadas vão para o histórico (as pagas ficam pagas, com pagamento «Zappy»), as futuras vão para a agenda. Os serviços ficam numa lista «Serviços Zappy» escondida, que não aparece nos teus serviços. Faz antes uma cópia de segurança: isto não se desfaz de uma vez.`, 'Passar tudo'))) return;
-    bt.disabled = true; bt.textContent = 'A passar… não feches a app';
-    try { const r = await ZH.passarTudo(); toast(r.marcacoes + ' marcações passadas para a app, em ' + r.fichas + ' fichas'); }
-    catch (err) { console.error(err); toast('Erro a passar: ' + err.message); bt.disabled = false; }
   };
   // Com marcação: encontrar marcações que se repetem sempre com o mesmo intervalo e pô-las em série «para sempre»
   el.querySelector('[data-series]').onclick = () => {
@@ -113,8 +103,6 @@ export function renderList(el) {
     const nZ = M.clients().filter(c => prov.has(c.id) && c.zappy && (c.zappy.obs || '').trim()).length, bz = el.querySelector('[data-zobs]');
     el.querySelector('[data-series]').hidden = lastQ || vista !== 'com';
     const bpa = el.querySelector('[data-provall]'); bpa.hidden = lastQ || vista !== 'prov' || !prov.size; bpa.textContent = `Passar todas para definitivas (${prov.size} fichas)`;
-    const nH = ZH.pendentes().length, bh = el.querySelector('[data-zhall]');
-    bh.hidden = lastQ || vista !== 'prov' || !nH; if (!bh.disabled) bh.textContent = `Passar todo o histórico da Zappy para a app (${nH} marcações)`;
     bz.hidden = lastQ || vista !== 'prov' || !nZ; bz.textContent = `Passar observações da Zappy para a app (${nZ} ${nZ === 1 ? 'ficha' : 'fichas'})`;
     inf.textContent = vista === 'freq' ? 'Clientes com mais de 3 marcações nos últimos 12 meses (sem contar faltas, desmarcadas e marcações de familiares).' : vista === 'com' ? 'Clientes que já têm uma marcação marcada para a frente.' : vista === 'sem' ? 'Clientes sem nenhuma marcação para a frente.' : vista === 'bl' ? 'Clientes que não queres voltar a atender. Têm uma bolinha vermelha ao lado do nome; ao marcar, a app avisa. Para tirar, abre a ficha.' : vista === 'prov' ? 'Fichas vindas da Zappy. Abre cada uma, passa os dados e o histórico para a ficha e toca em Guardar ficha: passa para a lista normal.' : 'Clientes sem marcações há mais de ' + M.MESES_INATIVA + ' meses, ou que passaste à mão para inativas na ficha. Voltam a ativas sozinhas quando lhes fazes uma marcação.';
     if (!lastQ && vista !== 'ativas' && !list.length) html = `<div class="empty"><p>${{ bl: 'Ninguém na blacklist.', freq: 'Nenhuma cliente frequente.', com: 'Nenhuma cliente com marcação.', sem: 'Todas as clientes têm marcação.' }[vista] || 'Nenhuma cliente inativa.'}</p></div>`;
