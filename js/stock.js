@@ -488,23 +488,20 @@ export function addSheet(kind, edit) {
   const state = { compras: k === 'compras' && st ? st : { data: todayIso(), desc: '', items: [] }, gastos: k === 'gastos' && st ? st : { data: todayIso(), items: [] } };
   const pn = sheet(`<div class="sh-hd">${edit ? `<h2>${k === 'compras' ? 'Editar compra' : 'Editar consumo'}</h2>` : `<div class="seg grow" role="tablist"><button role="tab" data-k="compras">Compras</button><button role="tab" data-k="gastos">Gastos</button></div>`}<button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div><div class="form" data-body></div>`);
   const body = pn.querySelector('[data-body]');
-  const names = () => products().map(p => `<option value="${h(p.nome)}">${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''}</option>`).join('');
+  // Pesquisa: todas as palavras têm de aparecer no nome (ou na marca/categoria); um toque num resultado junta-o logo
+  let busca = '';
+  const achar = t => { const w = norm(t).split(/\s+/).filter(Boolean); if (!w.length) return []; return products().filter(p => { const x = norm(p.nome + ' ' + catKey(p)); return w.every(v => x.includes(v)); }).slice(0, 15); };
   const draw = () => {
     pn.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     const s = state[k], C = k === 'compras';
-    const tot = C ? pTotal(s) : r2(s.items.reduce((t, i) => t + previewFifo(i.productId, +i.q).v, 0));
     body.innerHTML = `<div class="fld"><label for="a-d">Data <small>${C ? '' : '(em que foi gasto)'}</small></label><input type="date" id="a-d" value="${s.data}"></div>
       ${C ? `<div class="fld"><label for="a-desc">Descrição <small>(opcional)</small></label><input id="a-desc" value="${h(s.desc || '')}" placeholder="Ex.: Coloração permanente, Toalhas, Material de limpeza"></div>`
         : `<div class="fld"><label for="a-mes">Mês a considerar</label><select id="a-mes">${mesesOp(s)}</select></div>`}
-      <div class="card sub-card">
-        <div class="fld"><div class="lbl-row"><label for="a-p">Produto</label><button class="link" data-np>+ Novo produto</button></div><input id="a-p" list="a-pl" placeholder="${C ? 'Escreve o produto (ou outra coisa)' : 'Escreve o produto'}" autocomplete="off"><datalist id="a-pl">${names()}</datalist><small class="hint" data-pinfo></small></div>
-        <div class="row2"><div class="fld"><label for="a-q">${C ? 'Quantidade' : 'Quantidade usada'}</label><input id="a-q" inputmode="decimal" placeholder="1"></div>
-        ${C ? `<div class="fld"><label for="a-v">Preço <small>(sugerido: último)</small></label><input id="a-v" inputmode="decimal" placeholder="ex.: 6,50"></div>` : `<div class="fld"><label>Valor <small>(mais antigo primeiro)</small></label><div class="ro" data-gv>—</div></div>`}</div>
-        <button class="link" data-add>+ Adicionar produto</button>
-      </div>
-      <div class="fld"><label>Produtos</label>${s.items.length ? s.items.map((i, n) => { const pr = product(i.productId), v = C ? (+i.q || 0) * (+i.preco || 0) : previewFifo(i.productId, +i.q).v; return `<div class="li it-row"><span>${h(pr ? pr.nome : i.nome)}<small>${qtxt(i.q)} ${C ? '× ' + eur(i.preco) : 'un.'}${C && !i.productId ? ' · fora do stock' : ''}</small></span><span>${eur(v)}<button class="icon-btn sm" data-rm="${n}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('')
-        : `<p class="muted">Ainda sem produtos. Escreve o produto, a quantidade${C ? ' e o preço' : ''} e toca em "+ Adicionar produto".</p>`}</div>
-      <div class="li tot big"><span>${C ? 'Total' : 'Valor total'}</span><span>${eur(tot)}</span></div>
+      <div class="fld"><div class="lbl-row"><label for="a-p">Procurar produto</label><button class="link" data-np>+ Novo produto</button></div>
+        <label class="search">${icon('search', 18)}<input id="a-p" value="${h(busca)}" placeholder="Ex.: farma 8.3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>
+        <div class="card res-list" data-res></div></div>
+      <div class="fld"><label>${C ? 'Comprado' : 'Gasto'}</label><div data-items></div></div>
+      <div class="li tot big"><span>${C ? 'Total' : 'Valor total'}</span><span data-tot></span></div>
       <button class="btn primary big" data-save>${C ? 'Guardar compras' : 'Guardar gastos'}</button>
       ${edit ? `<button class="btn danger-ghost" data-del>${C ? 'Apagar compra' : 'Apagar consumo'}</button>` : ''}`;
     const q = x => body.querySelector(x);
@@ -518,33 +515,50 @@ export function addSheet(kind, edit) {
       // ao mudar a data, o mês acompanha (a não ser que o tenhas escolhido à mão)
       q('#a-d').onchange = e => { s.data = e.target.value || todayIso(); if (!s.mesMao) s.mes = periodOf(parse(s.data)).ym; q('#a-mes').innerHTML = mesesOp(s); };
     }
-    const info = () => {
-      const pr = productByName(q('#a-p').value), qq = num(q('#a-q').value) || 1, el = q('[data-pinfo]');
-      if (!q('#a-p').value.trim()) { el.textContent = ''; if (!C) q('[data-gv]').textContent = '—'; return; }
-      if (!pr) { el.textContent = C ? 'Não está no Stock: conta só como compra.' : 'Este produto não está no Stock. Cria-o em "+ Novo produto".'; if (!C) q('[data-gv]').textContent = '—'; return; }
-      const so = stockOf(pr.id);
-      el.textContent = `${catKey(pr)}${pr.tam ? ' · ' + pr.tam : ''} · em stock ${qtxt(so.q)} un.${so.last ? ' · último ' + eur(so.last) : ''}`;
-      if (C) { if (!q('#a-v').value && so.last) q('#a-v').placeholder = money(so.last); }
-      else { const f = previewFifo(pr.id, qq); q('[data-gv]').textContent = eur(f.v) + (f.falta ? ' (sem stock suficiente)' : ''); }
+    const tem = id => s.items.find(i => i.productId === id);
+    const juntar = (pr, nome) => {
+      const ja = pr && tem(pr.id);
+      if (ja) ja.q = r2((+ja.q || 0) + 1);
+      else if (pr) s.items.push(C ? { productId: pr.id, nome: pr.nome, q: 1, preco: stockOf(pr.id).last || (pr.ini && +pr.ini.preco) || 0 } : { productId: pr.id, nome: pr.nome, q: 1 });
+      else s.items.push({ productId: null, nome, q: 1, preco: 0 });
+      toast((pr ? pr.nome : nome) + (ja ? ' · ' + qtxt(ja.q) + ' un.' : ' junto'));
+      drawItems(); drawRes();
     };
-    q('#a-p').oninput = info; q('#a-q').oninput = info;
-    q('[data-np]').onclick = () => productForm(null, { nome: q('#a-p').value.trim(), onSave: pr => { draw(); body.querySelector('#a-p').value = pr.nome; info(); } });
-    q('[data-add]').onclick = () => {
-      const n = q('#a-p').value.trim(); if (!n) { toast('Escreve o produto'); return; }
-      const pr = productByName(n), qq = num(q('#a-q').value) || 1;
-      if (C) {
-        let pv = q('#a-v').value.trim() ? num(q('#a-v').value) : (pr ? stockOf(pr.id).last : 0);
-        if (!pv) { toast('Escreve o preço'); return; }
-        s.items.push({ productId: pr ? pr.id : null, nome: pr ? pr.nome : n, q: qq, preco: pv });
-      } else {
-        if (!pr) { toast('Este produto não está no Stock'); return; }
-        s.items.push({ productId: pr.id, nome: pr.nome, q: qq });
-      }
-      draw(); body.querySelector('#a-p').focus();
+    const drawRes = () => {
+      const t = busca.trim(), L = achar(t), el = q('[data-res]');
+      el.hidden = !t;
+      if (!t) { el.innerHTML = ''; return; }
+      el.innerHTML = (L.length ? L.map(p => { const so = stockOf(p.id), j = tem(p.id);
+        return `<button class="li btnli res" data-rp="${p.id}"><span><b>${h(p.nome)}</b><small>${h(catKey(p))} · ${qtxt(emStock(p))} em stock${usoOf(p) ? ' + ' + qtxt(usoOf(p)) + ' a uso' : ''}${C && so.last ? ' · último ' + eur(so.last) : ''}</small></span><span class="res-add">${j ? '<i class="res-n">' + qtxt(j.q) + '</i>' : ''}${icon('plus', 20)}</span></button>`; }).join('')
+        : `<p class="muted res-none">Nenhum produto com «${h(t)}».</p>`)
+        + (C ? `<button class="li btnli res" data-rfora><span><b>Juntar «${h(t)}»</b><small>Fora do stock (ex.: toalhas, material de limpeza)</small></span><span class="res-add">${icon('plus', 20)}</span></button>` : '');
+      el.querySelectorAll('[data-rp]').forEach(b => (b.onclick = () => juntar(product(b.dataset.rp))));
+      const fo = el.querySelector('[data-rfora]'); if (fo) fo.onclick = () => juntar(null, t);
     };
-    body.querySelectorAll('[data-rm]').forEach(b => (b.onclick = () => { s.items.splice(+b.dataset.rm, 1); draw(); }));
+    const valor = i => (C ? (+i.q || 0) * (+i.preco || 0) : previewFifo(i.productId, +i.q).v);
+    const drawItems = () => {
+      const el = q('[data-items]');
+      el.innerHTML = s.items.length ? `<div class="card it-list">${s.items.map((i, n) => { const pr = product(i.productId), f = !C && previewFifo(i.productId, +i.q).falta;
+        return `<div class="li it-row"><span><b>${h(pr ? pr.nome : i.nome)}</b><small><span>${eur(valor(i))}</span>${C && !i.productId ? ' · fora do stock' : ''}${f ? ' · sem stock suficiente' : ''}</small></span>
+          <span class="it-ctl"><button class="icon-btn sm bd" data-dec="${n}" aria-label="Menos">−</button><input data-iq="${n}" inputmode="decimal" value="${qtxt(i.q)}" aria-label="Quantidade"><button class="icon-btn sm bd" data-inc="${n}" aria-label="Mais">+</button>${C ? `<input class="it-pr" data-ip="${n}" inputmode="decimal" value="${money(i.preco || 0)}" aria-label="Preço por unidade"><small class="it-eu">€</small>` : ''}<button class="icon-btn sm" data-rm="${n}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('')}</div>`
+        : `<p class="muted">Ainda nada. Procura o produto e toca nele para o juntar (tocar outra vez soma mais 1).</p>`;
+      const tot = r2(s.items.reduce((t, i) => t + valor(i), 0));
+      q('[data-tot]').textContent = eur(tot);
+      const upd = () => { drawItems(); drawRes(); };
+      el.querySelectorAll('[data-dec]').forEach(b => (b.onclick = () => { const i = s.items[+b.dataset.dec]; i.q = r2((+i.q || 0) - 1); if (i.q <= 0) s.items.splice(+b.dataset.dec, 1); upd(); }));
+      el.querySelectorAll('[data-inc]').forEach(b => (b.onclick = () => { const i = s.items[+b.dataset.inc]; i.q = r2((+i.q || 0) + 1); upd(); }));
+      el.querySelectorAll('[data-rm]').forEach(b => (b.onclick = () => { s.items.splice(+b.dataset.rm, 1); upd(); }));
+      // escrever a quantidade ou o preço só atualiza os valores (sem redesenhar a lista enquanto se escreve)
+      const conta = () => { s.items.forEach((i, n) => { const r = el.querySelector(`[data-iq="${n}"]`); if (r) r.closest('.it-row').querySelector('small>span').textContent = eur(valor(i)); }); q('[data-tot]').textContent = eur(r2(s.items.reduce((t, i) => t + valor(i), 0))); };
+      el.querySelectorAll('[data-iq]').forEach(x => { x.onfocus = () => x.select(); x.oninput = () => { const v = num(x.value); if (v > 0) { s.items[+x.dataset.iq].q = v; conta(); } }; });
+      el.querySelectorAll('[data-ip]').forEach(x => { x.onfocus = () => x.select(); x.oninput = () => { s.items[+x.dataset.ip].preco = Math.max(0, num(x.value)); conta(); }; });
+    };
+    q('#a-p').oninput = e => { busca = e.target.value; drawRes(); };
+    q('[data-np]').onclick = () => productForm(null, { nome: busca.trim(), onSave: pr => { busca = ''; draw(); juntar(pr); } });
+    drawItems(); drawRes();
     q('[data-save]').onclick = async () => {
       if (!s.items.length) { toast('Junta pelo menos um produto'); return; }
+      if (C && s.items.some(i => !(+i.preco > 0))) { toast('Falta o preço de ' + s.items.find(i => !(+i.preco > 0)).nome); return; }
       if (!s.criada) s.criada = Date.now();
       delete s.mesMao;
       await db.put(C ? 'purchases' : 'consumptions', s);

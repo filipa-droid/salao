@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v120`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v121`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -67,7 +67,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - **Stock**: razão FIFO a partir de `product.ini {q, preco}` + compras + consumos.
   - `renov === false` → não renovável (ao chegar a 0 pergunta se passa a inativo); `inativo`; `base` (stock base), `min` (stock mínimo); `uso` (unidades abertas, "a uso").
   - `emStock = q − uso`. Baixo em stock = `emStock < min` (estritamente menos; só renováveis). O stock base não entra no aviso: serve para o botão «Fazer encomenda» (`faltaBase(p) = base − emStock`, por marca, copiar/partilhar a lista).
-- **Consumos** (`consumptions`): `{data, mes?, items:[{productId, nome, q}], serv?}`. `mes` ('AAAA-MM') = «Mês a considerar» (escolhido no formulário; por defeito o mês da data); os totais por mês usam `mesCons(c)`. Já não se escolhe serviço (registos antigos podem ter `serv`).
+- **Consumos** (`consumptions`): `{data, mes?, items:[{productId, nome, q}], serv?}`. `mes` ('AAAA-MM') = «Mês a considerar» (escolhido no formulário; por defeito o mês da data); os totais por mês usam `mesCons(c)`. Já não se escolhe serviço (registos antigos podem ter `serv`). Formulário de compras/gastos (`addSheet`): pesquisa própria (todas as palavras no nome/marca, sem datalist), um toque num resultado junta 1 un. (outro toque soma); quantidades com −/+ e preço editável na lista; nas compras «Juntar «texto»» para coisas fora do stock.
 - **Caixa** (`caixas`): `{id:'cx-AAAA-MM-DD', v:2, data, em, linhas, total, tips, a?, b?}`. Por defeito conta só pagamentos ainda não fechados noutra caixa; `CORTE = '2026-12-08'` (tudo pago até essa data conta como já recebido). `a`/`b` = período escolhido à mão. Marcações Zappy ficam de fora.
 
 ### Sincronização (apps do Mac e do iPhone)
