@@ -489,7 +489,7 @@ export function addSheet(kind, edit) {
   const pn = sheet(`<div class="sh-hd">${edit ? `<h2>${k === 'compras' ? 'Editar compra' : 'Editar consumo'}</h2>` : `<div class="seg grow" role="tablist"><button role="tab" data-k="compras">Compras</button><button role="tab" data-k="gastos">Gastos</button></div>`}<button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div><div class="form" data-body></div>`);
   const body = pn.querySelector('[data-body]');
   // Pesquisa: todas as palavras têm de aparecer no nome (ou na marca/categoria); um toque num resultado junta-o logo
-  let busca = '';
+  let busca = '', sel = 0; // sel: resultado escolhido com as setas (Enter junta-o)
   const achar = t => { const w = norm(t).split(/\s+/).filter(Boolean); if (!w.length) return []; return products().filter(p => { const x = norm(p.nome + ' ' + catKey(p)); return w.every(v => x.includes(v)); }).slice(0, 15); };
   const draw = () => {
     pn.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === k));
@@ -523,6 +523,8 @@ export function addSheet(kind, edit) {
       else s.items.push({ productId: null, nome, q: 1, preco: 0 });
       toast((pr ? pr.nome : nome) + (ja ? ' · ' + qtxt(ja.q) + ' un.' : ' junto'));
       drawItems(); drawRes();
+      // volta logo à pesquisa, com o texto e o cursor no fim (apagar o último número e escrever outro)
+      const i = q('#a-p'); i.focus(); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) {}
     };
     const drawRes = () => {
       const t = busca.trim(), L = achar(t), el = q('[data-res]');
@@ -532,8 +534,10 @@ export function addSheet(kind, edit) {
         return `<button class="li btnli res" data-rp="${p.id}"><span><b>${h(p.nome)}</b><small>${h(catKey(p))} · ${qtxt(emStock(p))} em stock${usoOf(p) ? ' + ' + qtxt(usoOf(p)) + ' a uso' : ''}${C && so.last ? ' · último ' + eur(so.last) : ''}</small></span><span class="res-add">${j ? '<i class="res-n">' + qtxt(j.q) + '</i>' : ''}${icon('plus', 20)}</span></button>`; }).join('')
         : `<p class="muted res-none">Nenhum produto com «${h(t)}».</p>`)
         + (C ? `<button class="li btnli res" data-rfora><span><b>Juntar «${h(t)}»</b><small>Fora do stock (ex.: toalhas, material de limpeza)</small></span><span class="res-add">${icon('plus', 20)}</span></button>` : '');
-      el.querySelectorAll('[data-rp]').forEach(b => (b.onclick = () => juntar(product(b.dataset.rp))));
-      const fo = el.querySelector('[data-rfora]'); if (fo) fo.onclick = () => juntar(null, t);
+      const bs = el.querySelectorAll('.res'); sel = Math.min(sel, bs.length - 1);
+      bs.forEach((b, n) => b.classList.toggle('sel', n === sel));
+      el.querySelectorAll('[data-rp]').forEach(b => { b.tabIndex = -1; b.onmousedown = e => e.preventDefault(); b.onclick = () => juntar(product(b.dataset.rp)); });
+      const fo = el.querySelector('[data-rfora]'); if (fo) { fo.tabIndex = -1; fo.onmousedown = e => e.preventDefault(); fo.onclick = () => juntar(null, t); }
     };
     const valor = i => (C ? (+i.q || 0) * (+i.preco || 0) : previewFifo(i.productId, +i.q).v);
     const drawItems = () => {
@@ -553,7 +557,17 @@ export function addSheet(kind, edit) {
       el.querySelectorAll('[data-iq]').forEach(x => { x.onfocus = () => x.select(); x.oninput = () => { const v = num(x.value); if (v > 0) { s.items[+x.dataset.iq].q = v; conta(); } }; });
       el.querySelectorAll('[data-ip]').forEach(x => { x.onfocus = () => x.select(); x.oninput = () => { s.items[+x.dataset.ip].preco = Math.max(0, num(x.value)); conta(); }; });
     };
-    q('#a-p').oninput = e => { busca = e.target.value; drawRes(); };
+    q('#a-p').oninput = e => { busca = e.target.value; sel = 0; drawRes(); };
+    // teclado (Mac): setas escolhem na lista, Enter junta o escolhido, Esc limpa a pesquisa
+    q('#a-p').onkeydown = e => {
+      const bs = [...body.querySelectorAll('[data-res] .res')];
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!bs.length) return; e.preventDefault();
+        sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
+        bs.forEach((b, n) => b.classList.toggle('sel', n === sel)); bs[sel].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') { e.preventDefault(); if (bs[sel]) bs[sel].click(); }
+      else if (e.key === 'Escape' && busca) { e.preventDefault(); e.stopPropagation(); busca = ''; e.target.value = ''; sel = 0; drawRes(); }
+    };
     q('[data-np]').onclick = () => productForm(null, { nome: busca.trim(), onSave: pr => { busca = ''; draw(); juntar(pr); } });
     drawItems(); drawRes();
     q('[data-save]').onclick = async () => {
