@@ -197,21 +197,23 @@ export function renderProduto(el, [id]) {
     <header class="scr-hd"><div class="ttl"><h1>${h(p.nome)}</h1><p class="sub">${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''} · ${qtxt(emStock(p))} em stock${usoTxt(p)} · ${eur(s.v)}</p></div></header>
     ${p.inativo ? `<p class="warn">Produto inativo: não aparece nas listas. <button class="link" data-reat>Reativar</button></p>` : ''}
     ${isLow(p) ? `<p class="warn">Baixo em stock: ${qtxt(emStock(p))} un. fechadas${usoTxt(p)} (mínimo ${p.min == null ? 1 : p.min})</p>` : ''}
-    <div class="card"><div class="li"><span><b>${renov(p) ? 'Stock renovável' : 'Stock não renovável'}</b><small>${renov(p) ? `Stock base ${p.base ? qtxt(p.base) + ' un.' : 'por definir'} · alerta abaixo de ${p.min == null ? 1 : p.min} un.` : 'Para gastar até ao fim, sem decidir ainda se voltas a comprar'}</small></span></div></div>
+    <div class="card prod-ed" data-ed></div>
     <div class="card"><div class="li"><span><b>Valor médio de compra</b><small>Média das ${qtxt(s.q)} un. em stock, ponderada pelo preço de cada compra</small></span><b>${eur(s.medio)}</b></div></div>
     <div class="card"><h3>Entradas</h3>${lots.length ? lots.map(l => `<div class="li"><span>${l.data ? h(dShort(l.data)) + ' ' + parse(l.data).getFullYear() : 'Stock inicial'}<small>${qtxt(l.q0)} un. · ${l.q <= 0 ? 'esgotada' : 'restam ' + qtxt(l.q)}${l === fifo && l.q > 0 && s.lots.length > 1 ? ' · sai primeiro' : ''}${l.data ? ' · ' + h(l.src) : ''}</small></span><span>${eur(l.preco)}</span></div>`).join('') : '<p class="muted">Sem entradas.</p>'}
-      <p class="hint">O consumo gasta primeiro a compra mais antiga.</p></div>
-    <button class="btn big" data-edit>Editar produto</button>`;
+      <p class="hint">O consumo gasta primeiro a compra mais antiga.</p></div>`;
   el.querySelector('[data-back]').onclick = back;
-  el.querySelector('[data-edit]').onclick = () => productForm(p);
+  productForm(p, { into: el.querySelector('[data-ed]') }); // edição logo à vista, sem abrir folha
   const ra = el.querySelector('[data-reat]'); if (ra) ra.onclick = async () => { delete p.inativo; await db.put('products', p); toast(p.nome + ' voltou à lista de produtos'); };
 }
 
-export function productForm(p0, { nome, onSave } = {}) {
+// into: desenha o formulário dentro da página (página do produto), em vez de numa folha.
+// A página volta a desenhar-se quando os dados mudam (ex.: sincronização): o que estava a ser escrito fica no rascunho.
+let rascunho = null;
+export function productForm(p0, { nome, onSave, into } = {}) {
   const p = p0 ? Object.assign({}, p0) : { nome: nome || '', tam: '', cat: '', sub: '', min: 1, ini: { q: 0, preco: 0 } };
   const all = db.all('products');
   const cats = [...new Set(all.map(x => x.cat).filter(Boolean))], subs = [...new Set(all.map(x => x.sub).filter(Boolean))];
-  const pn = sheet(sheetHead(p0 ? 'Editar produto' : 'Novo produto') + `<div class="form">
+  const html = `<div class="form">
     <div class="fld"><label for="p-n">Nome do produto</label><input id="p-n" value="${h(p.nome)}" placeholder="Ex.: Coloração n7" ${p0 ? '' : 'autofocus'}></div>
     <div class="fld"><label for="p-t">Tamanho</label><input id="p-t" value="${h(p.tam || '')}" placeholder="Ex.: 60 ml"></div>
     <div class="seg" data-rn><button data-r="1">Stock renovável</button><button data-r="0">Stock não renovável</button></div>
@@ -221,9 +223,19 @@ export function productForm(p0, { nome, onSave } = {}) {
       <div class="fld"><label for="p-s">Subcategoria</label><input id="p-s" list="p-subs" value="${h(p.sub || '')}" placeholder="Ex.: Tintas"><datalist id="p-subs">${subs.map(c => `<option value="${h(c)}">`).join('')}</datalist></div></div>
     <div class="row2"><div class="fld"><label for="p-q">Stock inicial (un.)</label><input id="p-q" inputmode="decimal" value="${qtxt((p.ini || {}).q || 0)}"></div><div class="fld"><label for="p-v">Valor por un. (€)</label><input id="p-v" inputmode="decimal" value="${money((p.ini || {}).preco || 0)}"></div></div>
     <p class="hint">O stock inicial é o que tens agora, antes das compras que vais registar.</p>
-    <button class="btn primary big" data-save>Guardar produto</button>${p0 ? '<button class="btn danger-ghost" data-del>Apagar produto</button>' : ''}</div>`);
+    <button class="btn primary big" data-save>Guardar produto</button>${p0 ? '<button class="btn danger-ghost" data-del>Apagar produto</button>' : ''}</div>`;
+  let pn;
+  const foco = into && document.activeElement && into.contains(document.activeElement) ? document.activeElement.id : null;
+  if (into) { into.innerHTML = html; pn = into; pn.close = () => {}; } else pn = sheet(sheetHead(p0 ? 'Editar produto' : 'Novo produto') + html);
   const q = x => pn.querySelector(x);
   let rv = renov(p);
+  if (into) {
+    if (rascunho && rascunho.id === p.id) { for (const [k, v] of Object.entries(rascunho.v)) { const i = q('#' + k); if (i) i.value = v; } rv = rascunho.rv; }
+    else rascunho = null;
+    const guarda = () => { rascunho = { id: p.id, rv, v: Object.fromEntries([...pn.querySelectorAll('input[id]')].map(i => [i.id, i.value])) }; };
+    pn.addEventListener('input', guarda); pn.addEventListener('click', e => { if (e.target.closest('[data-r]')) setTimeout(guarda); });
+    if (foco && q('#' + foco)) q('#' + foco).focus();
+  }
   const rUpd = () => { pn.querySelectorAll('[data-r]').forEach(b => b.classList.toggle('on', (b.dataset.r === '1') === rv)); q('[data-rbox]').hidden = !rv; q('[data-nrbox]').hidden = rv; };
   pn.querySelectorAll('[data-r]').forEach(b => (b.onclick = () => { rv = b.dataset.r === '1'; rUpd(); })); rUpd();
   q('[data-save]').onclick = async () => {
@@ -234,6 +246,7 @@ export function productForm(p0, { nome, onSave } = {}) {
     Object.assign(p, { nome: n, tam: t && !/\D/.test(t) ? t + ' ml' : t, cat: q('#p-c').value.trim(), sub: q('#p-s').value.trim(), min: Math.max(0, num(q('#p-min').value)), ini: { q: Math.max(0, num(q('#p-q').value)), preco: num(q('#p-v').value) } });
     if (rv) { delete p.renov; const bs = num(q('#p-base').value); if (bs > 0) p.base = bs; else delete p.base; } else p.renov = false;
     if (!p0) p.criada = Date.now();
+    if (into) rascunho = null;
     const saved = await db.put('products', p); toast('Produto guardado'); pn.close(); onSave && onSave(saved);
   };
   const d = q('[data-del]');
