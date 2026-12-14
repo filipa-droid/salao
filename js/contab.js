@@ -162,7 +162,7 @@ function buildFecho(p, keep = {}) {
   cs.filter(c => c !== INV).forEach(c => sec.push(cat(c)));
   const comp = S.purchases().filter(c => c.data >= a && c.data <= b), by = {};
   comp.forEach(c => { const n = S.pName(c); by[n] = by[n] || { v: 0, n: 0 }; by[n].v += S.pTotal(c); by[n].n++; });
-  const cons = S.consumptions().filter(c => c.data >= a && c.data <= b).reduce((t, c) => t + S.consValue(c).total, 0);
+  const cons = S.consumptions().filter(c => (keep.a || keep.b) && !c.mes ? c.data >= a && c.data <= b : S.mesCons(c) === p.ym).reduce((t, c) => t + S.consValue(c).total, 0);
   sec.push({ t: 'Despesas variáveis', k: 'var', it: Object.entries(by).sort((x, y) => y[1].v - x[1].v).map(([n, x]) => [n, r2(x.v), x.n + (x.n === 1 ? ' compra' : ' compras')]), info: ['Consumos', r2(cons), 'O que gastaste dos produtos. Não soma: já está nas compras'] });
   sec.push(cat(INV));
   sec.forEach(s => (s.v = r2(s.it.reduce((t, x) => t + x[1], 0))));

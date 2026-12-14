@@ -6,7 +6,6 @@ import { enhanceDates, h, icon, eur, num, money, sheet, sheetHead, toast, confir
 import { go, back } from './app.js';
 
 const r2 = v => Math.round((v || 0) * 100) / 100;
-export const SERV_DEF = ['Coloração', 'Madeixas e descoloração', 'Tratamento', 'Corte e brushing', 'Outros'];
 
 // ---------- Modelo ----------
 // Renovável (por defeito): tem stock base (o confortável para o mês) e mínimo (alerta). Não renovável: gasta-se até ao fim
@@ -89,14 +88,12 @@ export function previewFifo(productId, q, skipId) {
   if (left > 0) v += left * st.last;
   return { v: r2(v), falta: left > 0 };
 }
+// Mês em que um consumo conta: o escolhido em «Mês a considerar» (c.mes = 'AAAA-MM'), senão o mês da data
+export const mesCons = c => c.mes || periodOf(parse(c.data)).ym;
 export function monthTotals(p) {
   const comp = purchases().filter(c => c.data >= p.a && c.data <= p.b);
-  const cons = consumptions().filter(c => c.data >= p.a && c.data <= p.b);
+  const cons = consumptions().filter(c => mesCons(c) === p.ym);
   return { comp, cons, tComp: r2(comp.reduce((t, c) => t + pTotal(c), 0)), tCons: r2(cons.reduce((t, c) => t + consValue(c).total, 0)) };
-}
-function servCats() {
-  const c = [...new Set(db.all('services').filter(s => !s.zappy).map(s => s.cat).filter(Boolean))];
-  return c.length ? c.concat(c.includes('Outros') ? [] : ['Outros']) : SERV_DEF;
 }
 
 // ---------- Partes comuns ----------
@@ -454,14 +451,13 @@ export function renderConsumos(el) {
     }).join('')}</div>`;
   wireCommon(el);
 }
-let cmView = 'cat';
 export function renderConsumoMes(el, [ym]) {
   const p = periodYM(ym || periodOf(today()).ym), t = monthTotals(p);
   const groups = {};
   t.cons.forEach(c => {
     const cv = consValue(c);
     (c.items || []).forEach((i, k) => {
-      const pr = product(i.productId), key = cmView === 'cat' ? (pr ? catKey(pr) : 'Sem categoria') : (c.serv || 'Outros');
+      const pr = product(i.productId), key = pr ? catKey(pr) : 'Sem categoria';
       const g = groups[key] = groups[key] || { v: 0, q: 0, dias: new Set(), it: {} };
       const v = (cv.items[k] || {}).v || 0; g.v += v; g.q += +i.q || 0; g.dias.add(c.data);
       const nm = pr ? pr.nome : (i.nome || 'Produto apagado'); g.it[nm] = g.it[nm] || { q: 0, v: 0 }; g.it[nm].q += +i.q || 0; g.it[nm].v += v;
@@ -471,21 +467,25 @@ export function renderConsumoMes(el, [ym]) {
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
     <header class="scr-hd"><div class="ttl"><h1>Consumos · ${p.nome}</h1><p class="sub">${p.txt} · total ${eur(t.tCons)}</p></div><div class="hd-btns"><button class="btn sm" data-addg>+ Consumos</button></div></header>
     <div class="pager"><button class="icon-btn bd" data-m="${shiftPeriod(p, -1).ym}" aria-label="Mês anterior">${icon('left')}</button><span>${p.nome} ${p.y}</span><button class="icon-btn bd" data-m="${shiftPeriod(p, 1).ym}" aria-label="Mês seguinte">${icon('right')}</button></div>
-    <div class="seg" role="tablist"><button role="tab" class="${cmView === 'cat' ? 'on' : ''}" data-cv="cat">Por categoria</button><button role="tab" class="${cmView === 'serv' ? 'on' : ''}" data-cv="serv">Por serviço</button></div>
     ${keys.length ? keys.map(k => { const g = groups[k]; return `<div class="card"><div class="li"><b>${h(k)}</b><b>${eur(g.v)}</b></div><small class="muted">${[...g.dias].sort().reverse().map(dShort).join(', ')}</small>
       ${Object.entries(g.it).map(([n, x]) => `<div class="li sm"><span>${h(n)}</span><span class="muted">${qtxt(x.q)} un. · ${eur(x.v)}</span></div>`).join('')}</div>`; }).join('') : '<div class="empty"><p>Sem consumos neste mês.</p></div>'}
-    ${t.cons.length ? `<div class="card"><h3>Registos</h3>${t.cons.map(c => `<button class="li btnli" data-g="${c.id}"><span>${h(dShort(c.data))} · ${h(c.serv || 'Outros')}<small>${(c.items || []).map(i => { const pr = product(i.productId); return h(pr ? pr.nome : 'Produto apagado') + ' × ' + qtxt(i.q); }).join(', ')}</small></span><span>${eur(consValue(c).total)} ›</span></button>`).join('')}</div>` : ''}`;
+    ${t.cons.length ? `<div class="card"><h3>Registos</h3>${t.cons.map(c => `<button class="li btnli" data-g="${c.id}"><span>${h(dShort(c.data))}${c.serv === 'Acerto de stock' ? ' · Acerto de stock' : ''}${c.mes && c.mes !== periodOf(parse(c.data)).ym ? ' <small class="pill">conta em ' + periodYM(c.mes).nome + '</small>' : ''}<small>${(c.items || []).map(i => { const pr = product(i.productId); return h(pr ? pr.nome : 'Produto apagado') + ' × ' + qtxt(i.q); }).join(', ')}</small></span><span>${eur(consValue(c).total)} ›</span></button>`).join('')}</div>` : ''}`;
   wireCommon(el);
   el.querySelectorAll('[data-m]').forEach(b => (b.onclick = () => go('consumos/mes/' + b.dataset.m, true)));
-  el.querySelectorAll('[data-cv]').forEach(b => (b.onclick = () => { cmView = b.dataset.cv; renderConsumoMes(el, [p.ym]); }));
   el.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => addSheet('gastos', db.get('consumptions', b.dataset.g))));
 }
 
 // ---------- Adicionar compras / gastos ----------
+// opções do «Mês a considerar»: o mês da data, o anterior e o seguinte (e o já escolhido, se for outro)
+function mesesOp(s) {
+  const p0 = periodOf(parse(s.data || todayIso())), L = [shiftPeriod(p0, -1), p0, shiftPeriod(p0, 1)];
+  const cur = s.mes || p0.ym; if (!L.some(p => p.ym === cur)) L.push(periodYM(cur));
+  return L.map(p => `<option value="${p.ym}"${p.ym === cur ? ' selected' : ''}>${p.nome} ${p.y}</option>`).join('');
+}
 export function addSheet(kind, edit) {
   let k = kind;
   const st = edit ? JSON.parse(JSON.stringify(edit)) : null;
-  const state = { compras: k === 'compras' && st ? st : { data: todayIso(), desc: '', items: [] }, gastos: k === 'gastos' && st ? st : { data: todayIso(), serv: servCats()[0], items: [] } };
+  const state = { compras: k === 'compras' && st ? st : { data: todayIso(), desc: '', items: [] }, gastos: k === 'gastos' && st ? st : { data: todayIso(), items: [] } };
   const pn = sheet(`<div class="sh-hd">${edit ? `<h2>${k === 'compras' ? 'Editar compra' : 'Editar consumo'}</h2>` : `<div class="seg grow" role="tablist"><button role="tab" data-k="compras">Compras</button><button role="tab" data-k="gastos">Gastos</button></div>`}<button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div><div class="form" data-body></div>`);
   const body = pn.querySelector('[data-body]');
   const names = () => products().map(p => `<option value="${h(p.nome)}">${h(catKey(p))}${p.tam ? ' · ' + h(p.tam) : ''}</option>`).join('');
@@ -495,7 +495,7 @@ export function addSheet(kind, edit) {
     const tot = C ? pTotal(s) : r2(s.items.reduce((t, i) => t + previewFifo(i.productId, +i.q).v, 0));
     body.innerHTML = `<div class="fld"><label for="a-d">Data <small>${C ? '' : '(em que foi gasto)'}</small></label><input type="date" id="a-d" value="${s.data}"></div>
       ${C ? `<div class="fld"><label for="a-desc">Descrição <small>(opcional)</small></label><input id="a-desc" value="${h(s.desc || '')}" placeholder="Ex.: Coloração permanente, Toalhas, Material de limpeza"></div>`
-        : `<div class="fld"><label>Serviço</label><div class="chips">${servCats().map(c => `<button class="chip${s.serv === c ? ' on' : ''}" data-sv="${h(c)}">${h(c)}</button>`).join('')}</div></div>`}
+        : `<div class="fld"><label for="a-mes">Mês a considerar</label><select id="a-mes">${mesesOp(s)}</select></div>`}
       <div class="card sub-card">
         <div class="fld"><div class="lbl-row"><label for="a-p">Produto</label><button class="link" data-np>+ Novo produto</button></div><input id="a-p" list="a-pl" placeholder="${C ? 'Escreve o produto (ou outra coisa)' : 'Escreve o produto'}" autocomplete="off"><datalist id="a-pl">${names()}</datalist><small class="hint" data-pinfo></small></div>
         <div class="row2"><div class="fld"><label for="a-q">${C ? 'Quantidade' : 'Quantidade usada'}</label><input id="a-q" inputmode="decimal" placeholder="1"></div>
@@ -511,7 +511,13 @@ export function addSheet(kind, edit) {
     enhanceDates(body);
     q('#a-d').onchange = e => (s.data = e.target.value || todayIso());
     if (C) q('#a-desc').oninput = e => (s.desc = e.target.value);
-    body.querySelectorAll('[data-sv]').forEach(b => (b.onclick = () => { s.serv = b.dataset.sv; body.querySelectorAll('[data-sv]').forEach(x => x.classList.toggle('on', x === b)); }));
+    if (!C) {
+      if (!s.mes) s.mes = mesCons(s);
+      if (s.mesMao == null) s.mesMao = s.mes !== periodOf(parse(s.data)).ym; // ao editar: mês já escolhido à mão
+      q('#a-mes').onchange = e => { s.mes = e.target.value; s.mesMao = true; };
+      // ao mudar a data, o mês acompanha (a não ser que o tenhas escolhido à mão)
+      q('#a-d').onchange = e => { s.data = e.target.value || todayIso(); if (!s.mesMao) s.mes = periodOf(parse(s.data)).ym; q('#a-mes').innerHTML = mesesOp(s); };
+    }
     const info = () => {
       const pr = productByName(q('#a-p').value), qq = num(q('#a-q').value) || 1, el = q('[data-pinfo]');
       if (!q('#a-p').value.trim()) { el.textContent = ''; if (!C) q('[data-gv]').textContent = '—'; return; }
@@ -540,6 +546,7 @@ export function addSheet(kind, edit) {
     q('[data-save]').onclick = async () => {
       if (!s.items.length) { toast('Junta pelo menos um produto'); return; }
       if (!s.criada) s.criada = Date.now();
+      delete s.mesMao;
       await db.put(C ? 'purchases' : 'consumptions', s);
       toast(C ? 'Compras guardadas · ' + eur(pTotal(s)) : 'Gastos guardados'); pn.close();
       if (!C) fimDeStock(s.items.map(i => i.productId));
