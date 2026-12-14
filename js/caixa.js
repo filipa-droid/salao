@@ -5,6 +5,7 @@ import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, toMin, 
 import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
 import * as SR from './series.js';
+import { waNum } from './espera.js';
 
 export function bookingActions(b) {
   if (!b) return;
@@ -27,8 +28,9 @@ export function bookingActions(b) {
       <div class="grid2">
         <button class="btn" data-a="editar">Editar</button>
         <button class="btn" data-a="copiar">Copiar</button>
-        <button class="btn" data-a="cliente">Ver cliente</button>
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
+        ${c && c.tel ? `<a class="btn" data-nome="${h(M.whoUm(b).trim())}" href="https://wa.me/${waNum(c.tel)}" target="_blank" rel="noopener">${icon('chat', 18)} Mandar mensagem</a>` : ''}
+        <button class="btn" data-a="cliente">Ver cliente</button>
         ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
         ${b.pago || canc ? '' : '<button class="btn" data-a="desmarcou">Desmarcou</button>'}
       </div>

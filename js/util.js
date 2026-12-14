@@ -122,6 +122,7 @@ export function icon(name, size = 22) {
     plus: '<path d="M12 5v14M5 12h14"/>', caixa: '<rect x="2" y="4.5" width="14" height="8.5" rx="1.5"/><circle cx="9" cy="8.75" r="1.8"/><ellipse cx="17" cy="15.2" rx="4.3" ry="1.9"/><path d="M12.7 15.2v2.6c0 1 1.9 1.9 4.3 1.9s4.3-.9 4.3-1.9v-2.6"/><ellipse cx="9.5" cy="18.3" rx="3.6" ry="1.6"/><path d="M5.9 18.3v1.5c0 .9 1.6 1.6 3.6 1.6s3.6-.7 3.6-1.6v-1.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+    chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/>',
     phone: '<path d="M6.5 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A16.5 16.5 0 0 1 4.5 5.5a2 2 0 0 1 2-2z"/>',
     chart: '<path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/>', scissors: '<circle cx="6" cy="7" r="2.6"/><circle cx="6" cy="17" r="2.6"/><path d="M8.2 8.5L20 17M8.2 15.5L20 7"/>',
     box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', euro: '<path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/>',

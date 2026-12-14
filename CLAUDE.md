@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v125`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v126`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -39,7 +39,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/model.js` | Regras de negócio: marcações, preços, estados, cores (`stCls`, `isDesm`, `agendaDay`, `dayBlocks`, preços pessoais `priceFor`/`precosItens`, copiar/colar marcações) |
 | `js/agenda.js` | Vista de dia/semana, barra de topo (setas, Hoje, calendário), legenda |
 | `js/marcacao.js` | Formulário de marcação e de bloqueio, ficha da cliente dentro da marcação (`verFicha`) |
-| `js/caixa.js` | Pagamento de uma marcação e ações (falta, desmarcou, desmarcar, ocultar, repor) |
+| `js/caixa.js` | Pagamento de uma marcação e ações (falta, desmarcou, desmarcar, ocultar, repor; Ligar e «Mandar mensagem» → WhatsApp sem texto, pelo mesmo esquema dos lembretes) |
 | `js/fechocaixa.js` | Fecho de caixa diário |
 | `js/clientes.js` | Lista e ficha de clientes (`renderFicha`) |
 | `js/stock.js` | Produtos, compras, consumos, contagem de stock. Ordem: categoria › marca (`sub`) › linha › número da cor crescente (`ordemNome`). Página do produto já abre com a edição à vista (`productForm(p, {into})`, rascunho guardado se a página se redesenhar; ao guardar volta à lista, na mesma posição — `stPos`). Na edição muda-se «Em stock» e «A uso»: acerta `ini.q` pela diferença; se tiver de tirar mais do que `ini.q`, o resto vai para um consumo «Acerto de stock» com a data de hoje (igual na contagem) |
