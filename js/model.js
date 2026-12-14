@@ -1,6 +1,6 @@
 // Regras do negócio: marcações, clientes, pagamentos, contas.
 import * as db from './db.js';
-import { todayIso, toMin, inRange, norm } from './util.js';
+import { todayIso, toMin, toHM, inRange, norm } from './util.js';
 
 export const ESTADOS = { marcada: 'Marcação', pre: 'Pré-marcação', falta: 'Falta', cancelada: 'Cancelada' };
 export const METODOS = ['Dinheiro', 'MB Way', 'Cartão', 'Transferência'];
@@ -16,7 +16,64 @@ export const bl = c => !!(c && c.blacklist);
 export const blDot = c => (bl(c) ? '<i class="bl-dot" title="Blacklist" aria-label="Blacklist"></i>' : '');
 export function cabeca(c) { const h = c && c.agregado && client(c.agregado); return h && h.id !== c.id ? h : c; }
 export function completas(headId) { return headId ? clients().filter(x => x.agregado === headId && x.id !== headId) : []; }
+// Várias pessoas do agregado na mesma marcação: um serviço para outra pessoa que não a da marcação leva
+// «cid» (e «fid», se for familiar simples). Sem «cid», é para a pessoa da marcação (b.clientId / b.famId).
+export const pesItem = (b, i) => (i.cid ? { clientId: i.cid, famId: i.fid || null } : { clientId: b.clientId, famId: b.famId || null });
+const mesma = (p, q) => p.clientId === q.clientId && (p.famId || null) === (q.famId || null);
+export function pessoas(b) { // a da marcação primeiro, sem repetir
+  const R = [{ clientId: b.clientId, famId: b.famId || null }];
+  for (const i of b.items || []) if (i.cid) { const p = pesItem(b, i); if (!R.some(q => mesma(p, q))) R.push(p); }
+  return R;
+}
+export const temCli = (b, id) => b.clientId === id || (b.items || []).some(i => i.cid === id);
+// fid: id do familiar, ou null = a própria cliente
+export const ePessoa = (b, cid, fid) => pessoas(b).some(p => mesma(p, { clientId: cid, famId: fid }));
+export const nomeUm = p => { const c = client(p.clientId), f = famMember(c, p.famId); return f ? f.nome : c ? c.nome : '?'; };
+// põe a pessoa p num serviço
+export function poePessoa(b, i, p) { delete i.cid; delete i.fid; if (!mesma(p, { clientId: b.clientId, famId: b.famId })) { i.cid = p.clientId; if (p.famId) i.fid = p.famId; } }
+// Quem paga: um familiar simples (sem ficha completa) é pago pela pessoa principal do agregado; uma ficha completa paga o seu.
+// Com «Separar pagamento» (pago.proprio) cada pessoa pagou o seu, familiares incluídos.
+export const pagador = (b, p) => (b.pago && b.pago.proprio ? p : { clientId: p.clientId, famId: null });
+export function pagadores(b) { const R = []; for (const p of pessoas(b).map(p => pagador(b, p))) if (!R.some(q => mesma(p, q))) R.push(p); return R; }
+export const temFamSimples = b => pessoas(b).some(p => p.famId);
+// a pessoa da marcação tem sempre algum serviço; se ficou sem nenhum, passa a ser a do primeiro
+export function acertaPessoas(b) {
+  const P = (b.items || []).map(i => pesItem(b, i)); if (!P.length) return;
+  if (!P.some(p => mesma(p, { clientId: b.clientId, famId: b.famId }))) { b.clientId = P[0].clientId; b.famId = P[0].famId; }
+  // com a pessoa principal e um familiar dela, a marcação fica em nome da principal (é ela que paga)
+  if (b.famId && P.some(p => mesma(p, { clientId: b.clientId, famId: null }))) b.famId = null;
+  b.items.forEach((i, n) => poePessoa(b, i, P[n]));
+}
+// Separar pagamento: tira os serviços da pessoa p para uma marcação só dela, às mesmas horas. Não grava nada:
+// devolve { dela, resto }, cópias de b (resto fica com o id e a série)
+export function separa(b, p) {
+  const H = itemHoras(b.items), dela = JSON.parse(JSON.stringify(b)), resto = JSON.parse(JSON.stringify(b));
+  const eDela = b.items.map(i => mesma(pesItem(b, i), p));
+  for (const x of [dela, resto]) { x.items.forEach((i, n) => { i.desl = H[n][0]; }); x.items = x.items.filter((_, n) => eDela[n] === (x === dela)); acertaPessoas(x); acertaHoras(x); }
+  for (const k of ['id', 'updatedAt', 'serie']) delete dela[k];
+  resto.separado = true; // quem ficar por último também paga o seu
+  return { dela, resto };
+}
+// muda de pessoa (fundir fichas, passar a ficha completa…): «muda» recebe a pessoa e devolve a nova, ou nada se fica igual
+export function trocaPessoa(b, muda) {
+  const P = (b.items || []).map(i => { const p = pesItem(b, i); return muda(p) || p; }), eu = { clientId: b.clientId, famId: b.famId || null }, m = muda(eu) || eu;
+  b.clientId = m.clientId; b.famId = m.famId || null;
+  (b.items || []).forEach((i, n) => poePessoa(b, i, P[n]));
+}
+export const servDe = (b, quem) => (b.items || []).filter(i => quem(pesItem(b, i))).map(i => i.nome).join(' + ');
+// parte do valor (recebido, ou por receber) que é dos serviços de quem interessa
+export function valorDe(b, quem) {
+  const L = b.items || [], meu = L.map(i => quem(pesItem(b, i))), todo = b.pago ? paidValue(b) : bTotal(b);
+  if (meu.every(Boolean)) return todo;
+  const pi = b.pago && b.pago.itens && b.pago.itens.length === L.length ? b.pago.itens : L, v = pi.map(i => +i.preco || 0), t = v.reduce((x, y) => x + y, 0);
+  return t ? Math.round(todo * v.reduce((x, y, n) => x + (meu[n] ? y : 0), 0) / t * 100) / 100 : 0;
+}
+// nome na agenda: com várias pessoas, «Ana Silva + Rita»
 export function whoName(b) {
+  const P = pessoas(b);
+  return whoUm(b) + P.slice(1).map(p => ' + ' + nomeUm(p).split(' ')[0]).join('');
+}
+export function whoUm(b) {
   const c = client(b.clientId);
   if (!c) return b.nomeLivre || 'Cliente';
   const f = famMember(c, b.famId);
@@ -83,8 +140,10 @@ export function primeiras() {
   const first = {};
   for (const b of L) {
     if (!b.clientId || b.estado === 'falta' || b.estado === 'cancelada') continue;
-    const k = b.clientId + '|' + (b.famId || ''), o = first[k];
-    if (!o || (b.data + b.inicio) < (o.data + o.inicio)) first[k] = b;
+    for (const p of pessoas(b)) {
+      const k = p.clientId + '|' + (p.famId || ''), o = first[k];
+      if (!o || (b.data + b.inicio) < (o.data + o.inicio)) first[k] = b;
+    }
   }
   _prim = { n: L.length, t, s: new Set(Object.values(first).map(b => b.id)) };
   return _prim.s;
@@ -95,7 +154,7 @@ export function copiar(tipo, o) { clip.v = { tipo, o: JSON.parse(JSON.stringify(
 export async function colar(dia) {
   const c = clip.v; if (!c) return null;
   const n = JSON.parse(JSON.stringify(c.o));
-  for (const k of ['id', 'updatedAt', 'serie', 'oculta', 'rep', 'ate']) delete n[k];
+  for (const k of ['id', 'updatedAt', 'serie', 'separado', 'oculta', 'rep', 'ate']) delete n[k];
   n.data = dia;
   if (c.tipo === 'bk') { delete n.pago; delete n.manual; if (n.estado !== 'pre') n.estado = 'marcada'; return db.put('bookings', n); }
   n.rep = ''; return db.put('blocks', n);
@@ -126,7 +185,21 @@ export function horario(dIso) { const x = horarioSemana()[new Date(dIso + 'T12:0
 export const bookings = () => db.all('bookings');
 export const active = b => b.estado !== 'cancelada';
 export const bTotal = b => (b.items || []).reduce((t, i) => t + (+i.preco || 0), 0);
-export const bDur = b => (b.items || []).reduce((t, i) => t + (+i.dur || 0), 0) || 30;
+// Início e fim de cada serviço, em minutos desde o início da marcação. Normalmente seguem-se uns aos outros;
+// um serviço com hora própria tem «desl» (minutos desde o início da marcação) e pode ficar por cima de outro.
+export function itemHoras(items) {
+  let fim = 0;
+  return (items || []).map((i, n) => { const a = i.desl != null ? +i.desl : fim, z = a + (+i.dur || 0); fim = n ? Math.max(fim, z) : z; return [a, z]; });
+}
+// Depois de mexer nas horas: a marcação começa no serviço que começa primeiro, e «desl» só fica onde faz falta
+export function acertaHoras(b) {
+  const H = itemHoras(b.items); if (!H.length) return;
+  const min = Math.min(...H.map(x => x[0]));
+  if (min) { b.inicio = toHM(toMin(b.inicio) + min); b.items.forEach((i, n) => { if (i.desl != null || !n) i.desl = H[n][0] - min; }); }
+  let fim = 0;
+  b.items.forEach((i, n) => { if (i.desl === fim) delete i.desl; const z = H[n][1] - min; fim = n ? Math.max(fim, z) : z; });
+}
+export const bDur = b => Math.max(0, ...itemHoras(b.items).map(x => x[1])) || 30;
 export const bEnd = b => toMin(b.inicio) + bDur(b);
 export const bServ = b => (b.items || []).map(i => i.nome).join(' + ');
 export const paidValue = b => (b.pago ? +b.pago.total || 0 : 0);
@@ -139,16 +212,16 @@ export const agendaDay = d => bookings().filter(b => b.data === d && (active(b) 
 export const stCls = b => b.pago ? 'paga' : isDesm(b) ? 'desm' : b.estado;
 export function rangeBookings(a, b) { return bookings().filter(x => active(x) && inRange(x.data, a, b)); }
 export function clientBookings(id) {
-  return bookings().filter(b => b.clientId === id).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
+  return bookings().filter(b => temCli(b, id)).sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
 }
 export function nextBooking(id) {
   const t = todayIso(), now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-  return bookings().filter(b => b.clientId === id && active(b) && b.estado !== 'falta' && !b.pago && (b.data > t || (b.data === t && b.inicio >= hm)))
+  return bookings().filter(b => temCli(b, id) && active(b) && b.estado !== 'falta' && !b.pago && (b.data > t || (b.data === t && b.inicio >= hm)))
     .sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio))[0] || null;
 }
 export function lastVisit(id) {
   const t = todayIso();
-  return bookings().filter(b => b.clientId === id && active(b) && b.estado !== 'falta' && b.data <= t && (b.pago || b.data < t))
+  return bookings().filter(b => temCli(b, id) && active(b) && b.estado !== 'falta' && b.data <= t && (b.pago || b.data < t))
     .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio))[0] || null;
 }
 // Clientes inativas: sem marcações (que não foram desmarcadas) nos últimos 9 meses e sem nada marcado para a frente.
@@ -157,7 +230,7 @@ export const MESES_INATIVA = 9;
 export function corteInativa() { const d = new Date(); d.setMonth(d.getMonth() - MESES_INATIVA); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 export function ultimasMarcacoes() { // clientId -> data da marcação mais recente (inclui futuras)
   const m = {};
-  for (const b of bookings()) if (b.clientId && active(b) && (!m[b.clientId] || b.data > m[b.clientId])) m[b.clientId] = b.data;
+  for (const b of bookings()) if (b.clientId && active(b)) for (const { clientId: k } of pessoas(b)) if (!m[k] || b.data > m[k]) m[k] = b.data;
   return m;
 }
 export function inativa(c, ult, corte) {
@@ -169,7 +242,7 @@ export function inativa(c, ult, corte) {
   if (u) return u < corte;
   return (c.criada || '0000') < corte;
 }
-export const visits = id => bookings().filter(b => b.clientId === id && b.pago).length;
+export const visits = id => bookings().filter(b => temCli(b, id) && b.pago).length;
 
 // Lugares lado a lado quando há marcações sobrepostas
 export function layout(items, start, end) {

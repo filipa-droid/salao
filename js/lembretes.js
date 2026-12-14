@@ -56,7 +56,7 @@ export function servCli(bs) {
 }
 
 export function mensagem(bs, d, txt = texto()) {
-  const x = parse(d), nome = M.whoName(bs[0]).trim().split(/\s+/)[0] || '';
+  const x = parse(d), nome = M.whoUm(bs[0]).trim().split(/\s+/)[0] || '';
   const serv = servCli(bs);
   const fill = { nome, dia: DIAS[x.getDay()] + ' ' + String(x.getDate()).padStart(2, '0') + '/' + String(x.getMonth() + 1).padStart(2, '0'), hora: bs[0].inicio, servicos: serv };
   let t = txt.replace(/\{(nome|dia|hora|servicos)\}/g, (_, k) => fill[k]);
@@ -77,7 +77,7 @@ export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
         <div class="esp-top"><b>${M.blDot(c)}${h(M.whoName(bs[0]))}</b><span class="pill">${bs.map(b => b.inicio).join(' · ')}</span></div>
         <small class="muted">${h(bs.map(M.bServ).join(' + '))}</small>
         ${env ? `<small class="lemb-ok">${icon('check', 14)} Lembrete enviado ${quando.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' })} às ${quando.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}
-        <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" data-nome="${h(M.whoName(bs[0]).trim())}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
+        <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" data-nome="${h(M.whoUm(bs[0]).trim())}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
           ${env ? `<button class="btn sm" data-desf="${bs.map(b => b.id).join(',')}">Ainda não enviei</button>` : tel ? `<button class="btn sm" data-marca="${bs.map(b => b.id).join(',')}">Já lembrei</button>` : ''}</div></div>`;
     };
     box.innerHTML = `<div class="esp-nav"><button class="icon-btn bd sm" data-prev aria-label="Dia anterior">${icon('left', 18)}</button><b>${h(dWeek(d))}${d === addIso(todayIso(), 1) ? ' (amanhã)' : ''}</b><button class="icon-btn bd sm" data-next aria-label="Dia seguinte">${icon('right', 18)}</button></div>

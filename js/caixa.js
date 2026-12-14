@@ -1,7 +1,7 @@
 // Ações de uma marcação e caixa (receber pagamento)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, confirmBox, todayIso } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, toMin, confirmBox, todayIso } from './util.js';
 import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
 import * as SR from './series.js';
@@ -15,9 +15,10 @@ export function bookingActions(b) {
   const pn = sheet(sheetHead(M.whoName(b)) + `<div class="form">
     <div class="bk-sum"><span class="pill ${M.stCls(b)}">${h(st)}</span>
       <p><b>${h(dLong(b.data))} · ${b.inicio}–${toHM(M.bEnd(b))}</b></p>
-      ${b.items.map(i => `<div class="li"><span>${h(i.nome)}</span><span>${eur(b.pago ? ((b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
+      ${b.items.map((i, n) => `<div class="li"><span>${h(i.nome)}${M.pessoas(b).length > 1 ? `<small class="it-h">${h(M.nomeUm(M.pesItem(b, i)).split(' ')[0])}</small>` : ''}${b.items.some(x => x.desl != null) ? `<small class="it-h">${M.itemHoras(b.items)[n].map(m => toHM(toMin(b.inicio) + m)).join('–')}</small>` : ''}</span><span>${eur(b.pago ? (((b.pago.itens || [])[n] || {}).nome === i.nome ? b.pago.itens[n] : (b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
       ${b.pago && b.pago.desconto ? `<div class="li"><span>Desconto</span><span>−${eur(b.pago.desconto)}</span></div>` : ''}
       <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
+      ${M.temFamSimples(b) ? `<p class="hint">${b.pago ? 'Pago por' : 'Paga'}: ${h(M.pagadores(b).map(M.nomeUm).join(' e '))}</p>` : ''}
       ${b.notas ? `<p class="note">${h(b.notas)}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
     <div class="acts">
       ${canc ? '<button class="btn big" data-a="repor">Voltar a marcar</button>' : ''}
@@ -80,21 +81,36 @@ export function bookingActions(b) {
   });
 }
 
-export function caixa(b) {
+// Separar pagamento: escolher quem paga agora; os serviços dessa pessoa passam para uma marcação só dela quando recebes
+function separarPag(b) {
+  const P = M.pessoas(b);
+  const pn = sheet(sheetHead('Separar pagamento') + `<div class="form"><p class="muted">Quem paga agora? O resto fica por receber.</p>
+    ${P.map((p, n) => { const { dela } = M.separa(b, p); return `<button class="btn big sep-p" data-p="${n}"><span>${h(M.nomeUm(p))}<small>${h(M.bServ(dela))}</small></span><span>${eur(M.bTotal(dela))}</span></button>`; }).join('')}
+    <button class="link" data-junto>Afinal pagam tudo junto</button></div>`);
+  pn.querySelectorAll('[data-p]').forEach(x => (x.onclick = () => { const s = M.separa(b, P[+x.dataset.p]); pn.close(); caixa(s.dela, s.resto); }));
+  pn.querySelector('[data-junto]').onclick = () => { pn.close(); caixa(b); };
+}
+// resto: pagamento separado — o que fica por receber das outras pessoas (só se grava ao receber)
+export function caixa(b, resto) {
+  const so = !!resto || (!!b.separado && M.pessoas(b).length === 1); // esta pessoa paga só o seu
   const it = b.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 }));
   // serviço sem valor escrito na marcação: o campo fica vazio com o PVP em sombreado
   const pvp = b.items.map(i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; });
   const p = { metodo: 'Dinheiro', desconto: 0 };
   const pn = sheet(sheetHead('Caixa · ' + M.whoName(b)) + `<div class="form">
+    ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
+      : M.temFamSimples(b) ? `<p class="hint">Paga: <b>${h((so ? M.pessoas(b) : M.pagadores(b)).map(M.nomeUm).join(' e '))}</b></p>` : ''}
     <div data-its></div>
     <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="0,00"> €</span></div>
     <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
     <div class="li tot big"><span>Total</span><span data-tot></span></div>
-    <button class="btn primary big" data-pay></button></div>`);
+    <button class="btn primary big" data-pay></button>
+    ${!resto && M.pessoas(b).length > 1 ? '<button class="btn big" data-separar>Separar pagamento</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
+  if (q('[data-separar]')) q('[data-separar]').onclick = () => { pn.close(); separarPag(b); };
   const tot = () => Math.max(0, it.reduce((t, i) => t + i.preco, 0) - p.desconto);
   const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = 'Receber ' + eur(tot()); };
-  q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
+  q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
   q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
@@ -102,9 +118,12 @@ export function caixa(b) {
     const falta = [...pn.querySelectorAll('[data-k]')].find(x => !x.value.trim());
     if (falta) { toast('Escreve o valor de ' + it[+falta.dataset.k].nome); falta.focus(); return; }
     b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100, em: new Date().toISOString() };
+    if (so) b.pago.proprio = true;
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
     await db.put('bookings', b);
+    if (resto) await db.put('bookings', resto);
     toast('Recebido ' + eur(b.pago.total) + ' · ' + p.metodo); pn.close();
+    if (resto) caixa(resto); // segue para quem falta pagar
   };
   upd();
 }

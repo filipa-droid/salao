@@ -158,12 +158,12 @@ function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for
 const ligada = e => { const b = e.bk && db.get('bookings', e.bk); return b && !b.pago && M.active(b) && b.data >= todayIso() ? b : null; };
 // o que vai fazer: o da marcação que quer antecipar; senão, 30 min de mãos ocupadas (não sabemos o serviço)
 const itensDe = e => { const b = ligada(e); return b ? b.items : e.items && e.items.length ? e.items : [{ nome: '', dur: 30 }]; };
-const itensTxt = L => L.map(i => i.nome).join(' + ') + ' (' + L.reduce((t, i) => t + (+i.dur || 0), 0) + ' min)';
+const itensTxt = L => L.map(i => i.nome).join(' + ') + ' (' + M.bDur({ items: L }) + ' min)';
 // serviço que costuma fazer: o da última marcação dela (sem os serviços escondidos da Zappy)
 function ultimoServico(clientId, famId) {
   for (const b of M.clientBookings(clientId)) {
-    if ((b.famId || null) !== (famId || null) || b.estado === 'cancelada') continue;
-    const it = (b.items || []).filter(i => { const s = i.serviceId && M.service(i.serviceId); return s && !s.zappy; });
+    if (!M.ePessoa(b, clientId, famId) || b.estado === 'cancelada') continue;
+    const it = (b.items || []).filter(i => { const p = M.pesItem(b, i); if (p.clientId !== clientId || p.famId !== (famId || null)) return false; const s = i.serviceId && M.service(i.serviceId); return s && !s.zappy; });
     if (it.length) return it.map(i => { const s = M.service(i.serviceId); return { serviceId: s.id, nome: s.nome, dur: +s.dur || +i.dur || 30 }; });
   }
   return [];
@@ -274,7 +274,7 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
   }
   // marcação já feita: a lista de espera serve para a antecipar (ao passar para outro dia, é essa que muda)
   function bkBox() {
-    const L = e.clientId ? M.bookings().filter(b => b.clientId === e.clientId && (b.famId || null) === (e.famId || null) && M.active(b) && !b.pago && b.data >= todayIso()).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio)) : [];
+    const L = e.clientId ? M.bookings().filter(b => M.ePessoa(b, e.clientId, e.famId) && M.active(b) && !b.pago && b.data >= todayIso()).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio)) : [];
     if (!edit && e.bk === null && L.length) e.bk = L[0].id;
     q('[data-bkbox]').innerHTML = L.length ? `<div class="fld"><label>Já tem marcação</label><div class="chips">${L.slice(0, 4).map(b => `<button class="chip${e.bk === b.id ? ' on' : ''}" data-bk="${b.id}">${h(dShort(b.data))} · ${b.inicio}</button>`).join('')}<button class="chip${!e.bk ? ' on' : ''}" data-bk="">É outra marcação</button></div>
       <p class="hint">${e.bk ? 'Quer antecipar esta marcação: ao escolher uma vaga, é ela que muda de dia.' : 'Fica como pedido à parte (marcação nova).'}</p></div>` : '';
@@ -350,7 +350,7 @@ export function esperaForm({ edit, dia, clientId, famId } = {}) {
 
 // Depois de marcar (ou mudar o dia de) uma cliente que está em lista de espera: perguntar se sai da lista
 export async function depoisDeMarcar(b) {
-  const L = lista().filter(e => e.clientId === b.clientId && (e.famId || null) === (b.famId || null));
+  const L = lista().filter(e => M.ePessoa(b, e.clientId, e.famId));
   for (const e of L) {
     const ok = await confirmBox(`${M.whoName(e)} está em lista de espera (${resumo(e)}). Tirar da lista?`, 'Tirar da lista', false, 'Manter na lista');
     if (ok) { await db.del('espera', e.id); toast('Tirada da lista de espera'); }

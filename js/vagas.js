@@ -47,10 +47,11 @@ function pausaItem(it) { const s = it.serviceId && M.service(it.serviceId); retu
 
 // forma de uma marcação a partir do minuto 0: duração, bocados de mãos ocupadas e se só aceita uma cliente na pausa
 export function forma(items) {
-  let t = 0, uma = false, so = false, leve = true, esp = false, cor = null; const seg = [];
-  for (const it of items || []) {
-    const d = +it.dur || 30, p = pausaItem(it);
-    if (leveItem(it)) { t += d; continue; }
+  let uma = false, so = false, leve = true, esp = false, cor = null; const seg = [];
+  const L = (items || []).map(i => Object.assign({}, i, { dur: +i.dur || 30 })), H = M.itemHoras(L); // com as horas próprias de cada serviço
+  for (const [n, it] of L.entries()) {
+    const d = it.dur, p = pausaItem(it), t = H[n][0];
+    if (leveItem(it)) continue;
     leve = false;
     if (p && d > p.ini + p.fim) {
       if (p.ini) seg.push([t, t + p.ini]); if (p.fim) seg.push([t + d - p.fim, t + d]); if (p.uma) uma = true;
@@ -58,10 +59,13 @@ export function forma(items) {
     }
     else seg.push([t, t + d]);
     if (sozinhoItem(it)) so = true;
-    t += d;
   }
-  leve = leve && !!(items || []).length;
-  return { dur: t || 30, seg: leve ? [] : seg.length ? seg : [[0, t || 30]], uma, so, leve, esp, cor };
+  leve = leve && !!L.length;
+  const dur = Math.max(0, ...H.map(x => x[1])) || 30;
+  // serviços da mesma cliente em sobreposição: as mãos contam uma vez só
+  const maos = [];
+  for (const [x, y] of seg.sort((u, v) => u[0] - v[0])) { const u = maos[maos.length - 1]; if (u && x < u[1]) u[1] = Math.max(u[1], y); else maos.push([x, y]); }
+  return { dur, seg: leve ? [] : maos.length ? maos : [[0, dur]], uma, so, leve, esp, cor };
 }
 const desloca = (f, s) => ({ a: s, b: s + f.dur, b0: s + f.dur, seg: f.seg.map(([x, y]) => [x + s, y + s]), uma: f.uma, so: f.so, leve: f.leve, esp: f.esp, cor: f.cor });
 const cruza = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
@@ -92,9 +96,20 @@ function maosJuntas(D, u, v) {
   }
   return sobre(u.seg, v.seg);
 }
+// várias pessoas do agregado na mesma marcação: cada uma ocupa a sua cadeira, no tempo dos serviços dela
+function porPessoa(b) {
+  const ini = toMin(b.inicio), P = M.pessoas(b); if (P.length < 2) return [desloca(forma(b.items), ini)];
+  const L = b.items.map(i => Object.assign({}, i, { dur: +i.dur || 30 })), H = M.itemHoras(L);
+  return P.map(p => {
+    const ns = L.map((_, n) => n).filter(n => { const q = M.pesItem(b, L[n]); return q.clientId === p.clientId && q.famId === p.famId; });
+    if (!ns.length) return null;
+    const a = Math.min(...ns.map(n => H[n][0]));
+    return desloca(forma(ns.map(n => Object.assign({}, L[n], { desl: H[n][0] - a }))), ini + a);
+  }).filter(Boolean);
+}
 // o dia: marcações (ativas, menos faltas) já com a forma, e bloqueios
 function dia(d, sem) {
-  const bks = M.dayBookings(d).filter(b => b.estado !== 'falta' && b.id !== sem).map(b => desloca(forma(b.items), toMin(b.inicio)));
+  const bks = M.dayBookings(d).filter(b => b.estado !== 'falta' && b.id !== sem).flatMap(porPessoa);
   // regras da cor já marcadas: os minutos a seguir que ficam fechados (a cliente continua na cadeira)
   const mais = new Map();
   const junta = (z, m) => { if (m > (mais.get(z) || 0)) mais.set(z, m); };

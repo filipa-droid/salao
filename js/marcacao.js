@@ -12,6 +12,8 @@ function timeOpts(sel, incEnd) {
   if (sel && !o.includes(`>${sel}<`)) o = `<option selected>${sel}</option>` + o;
   return o;
 }
+// põe uma hora na lista, mesmo que não seja de 5 em 5 minutos
+function poeHora(s, hm) { if (![...s.options].some(o => o.value === hm)) s.add(new Option(hm), 0); s.value = hm; }
 // Lista de serviços: primeiro os preços personalizados da cliente (se tiver), depois a tabela normal
 function servOpts(sel, clientId, famId) {
   const c = clientId && M.client(clientId), pr = M.precosDe(clientId, famId), quem = famId ? M.famMember(c, famId) : c;
@@ -41,7 +43,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   if (copia) { const c = JSON.parse(JSON.stringify(copia)); data = data || c.data; inicio = inicio || c.inicio; clientId = c.clientId; famId = c.famId || null; notas = c.notas || ''; copia = c.items || []; }
   // passada: adicionar à mão uma marcação que já aconteceu (fica logo concluída, faltou ou desmarcada)
   const b = edit ? JSON.parse(JSON.stringify(edit)) : { data: data || (passada ? addIso(todayIso(), -1) : todayIso()), inicio: inicio || '', clientId: clientId || null, famId: famId || null, items: [], estado: 'marcada', notas: notas || '' };
-  if (copia) b.items = copia.map(i => ({ serviceId: i.serviceId || '', pk: i.pk, nome: i.nome, dur: i.dur, preco: i.preco })).map(i => { if (!i.pk) delete i.pk; return i; });
+  if (copia) b.items = copia.map(i => ({ serviceId: i.serviceId || '', pk: i.pk, nome: i.nome, dur: i.dur, preco: i.preco, desl: i.desl, cid: i.cid, fid: i.fid })).map(i => { for (const k of ['pk', 'desl', 'cid', 'fid']) if (i[k] == null || i[k] === '') delete i[k]; return i; });
   // itens: serviços já escolhidos (ex.: o que a cliente da lista de espera quer); o valor entra ao abrir, com os preços dela
   if (itens && itens.length && !edit && !copia) b.items = itens.map(i => ({ serviceId: i.serviceId || '', nome: i.nome, dur: +i.dur || 30, preco: 0 }));
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
@@ -73,12 +75,13 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
 
   const q = s => pn.querySelector(s);
   // --- cliente ---
+  const soUma = () => b.items.forEach(i => { delete i.cid; delete i.fid; }); // outra cliente: as pessoas do agregado anterior já não servem
   function cliBox() {
     const c = M.client(b.clientId);
     if (c) {
       q('[data-clibox]').innerHTML = `<div class="chosen"><span><b>${M.blDot(c)}${h(c.nome)}</b>${M.bl(c) ? `<small class="bl-aviso">Está na blacklist${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small>` : ''}${c.tel ? `<small>${h(c.tel)}</small>` : ''}${c.obs ? `<small class="obs">${h(c.obs)}</small>` : ''}</span><button class="link" data-chg>Trocar</button></div><button class="btn sm ficha-bt" data-ficha>${icon('clientes', 16)} Ficha de cliente</button>`;
       q('[data-ficha]').onclick = () => verFicha(b.clientId, b.famId);
-      q('[data-chg]').onclick = () => { b.clientId = null; b.famId = null; cliBox(); famBox(); setTimeout(() => q('#f-cli') && q('#f-cli').focus(), 0); };
+      q('[data-chg]').onclick = () => { b.clientId = null; b.famId = null; soUma(); cliBox(); famBox(); setTimeout(() => q('#f-cli') && q('#f-cli').focus(), 0); };
     } else {
       q('[data-clibox]').innerHTML = `<input id="f-cli" autocomplete="off" placeholder="Nome, telemóvel ou nº" ${edit ? '' : 'autofocus'}><div class="sugs" data-sugs></div>`;
       const inp = q('#f-cli');
@@ -103,36 +106,43 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       };
     }
   }
-  function famBox() {
-    // «Para quem»: todo o agregado — a cliente principal, os familiares dela e as fichas completas juntas a ela
+  // «Para quem»: todo o agregado — a cliente principal, os familiares dela e as fichas completas juntas a ela
+  function agregado() {
     const c = M.client(b.clientId), hd = c && M.cabeca(c);
-    const ops = hd ? [{ cid: hd.id, fid: '', nome: hd.nome.split(' ')[0] + (hd.id === c.id && !c.agregado ? ' (a própria)' : '') },
+    return hd ? [{ cid: hd.id, fid: '', nome: hd.nome.split(' ')[0] + (hd.id === c.id && !c.agregado ? ' (a própria)' : '') },
       ...(hd.familia || []).map(f => ({ cid: hd.id, fid: f.id, nome: f.nome })), ...M.completas(hd.id).map(x => ({ cid: x.id, fid: '', nome: x.nome.split(' ')[0] }))] : [];
+  }
+  function famBox() {
+    const ops = agregado();
     q('[data-fam]').innerHTML = ops.length > 1 ? `<div class="fld"><label>Para quem</label><div class="chips">${ops.map(x => `<button class="chip${b.clientId === x.cid && (b.famId || '') === x.fid ? ' on' : ''}" data-famcid="${x.cid}" data-famid="${x.fid}">${h(x.nome)}</button>`).join('')}</div></div>` : '';
-    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; const mudou = b.clientId !== x.dataset.famcid; b.clientId = x.dataset.famcid; b.famId = x.dataset.famid || null; if (mudou) cliBox(); famBox(); refreshItems(); };
+    q('[data-fam]').onclick = e => { const x = e.target.closest('[data-famid]'); if (!x) return; const mudou = b.clientId !== x.dataset.famcid; b.clientId = x.dataset.famcid; b.famId = x.dataset.famid || null; b.items.forEach(i => M.poePessoa(b, i, M.pesItem(b, i))); if (mudou) cliBox(); famBox(); refreshItems(); };
   }
   // --- serviços ---
   // Ao escolher o serviço entra logo o valor: o preço próprio da cliente, senão o valor standard do serviço.
   // Só fica vazio (com o PVP em sombreado) se o serviço não tem valor standard mas tem PVP.
   const pvpOf = it => { const sv = it.serviceId && M.service(it.serviceId), v = sv && sv.pvp; return v == null || v === '' ? '' : typeof v === 'number' ? money(v) : String(v); };
   function aplicar(it) {
-    const pr = M.precosDe(b.clientId, b.famId); if (it.pk && !pr[it.pk]) delete it.pk; // outra pessoa: o preço extra dela não existe
+    const p = M.pesItem(b, it), pr = M.precosDe(p.clientId, p.famId); if (it.pk && !pr[it.pk]) delete it.pk; // outra pessoa: o preço extra dela não existe
     const proprio = !it.normal && pr[it.pk || it.serviceId];
-    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(b.clientId, it.serviceId, b.famId, it.pk));
+    Object.assign(it, it.normal ? M.priceFor(null, it.serviceId) : M.priceFor(p.clientId, it.serviceId, p.famId, it.pk));
     // nome: o que lhe deste no preço personalizado, senão o do serviço
     const sv = M.service(it.serviceId); if (sv && !it.outro) it.nome = (proprio && proprio.nome) || sv.nome;
     it.semValor = !proprio && !(+it.preco) && !!pvpOf(it);
     if (it.semValor) it.preco = 0;
   }
   function itemsBox() {
-    q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">
-      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.pk || (it.serviceId + (it.normal ? '|n' : '')), b.clientId, b.famId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
+    const ops = b.items.length > 1 ? agregado() : [];
+    // com vários serviços, cada um pode ser para uma pessoa diferente do agregado
+    const para = it => { const p = M.pesItem(b, it), v = p.clientId + '|' + (p.famId || ''), L = ops.map(x => [x.cid + '|' + x.fid, x.nome]); if (!L.some(x => x[0] === v)) L.push([v, M.nomeUm(p)]);
+      return L.length > 1 ? `<label class="mini">Para quem<span><select data-k="quem">${L.map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${h(n)}</option>`).join('')}</select></span></label>` : ''; };
+    q('[data-items]').innerHTML = b.items.map((it, i) => `<div class="item" data-i="${i}">${ops.length ? para(it) : ''}
+      <div class="item-top"><select data-k="serviceId" aria-label="Serviço">${servOpts(it.outro || (!it.serviceId && it.nome) ? '_outro' : it.pk || (it.serviceId + (it.normal ? '|n' : '')), M.pesItem(b, it).clientId, M.pesItem(b, it).famId)}</select>${b.items.length > 1 ? `<button class="icon-btn" data-rm aria-label="Tirar serviço">${icon('x', 18)}</button>` : ''}</div>
       ${it.outro || (!it.serviceId && it.nome) ? `<input data-k="nome" placeholder="Nome do serviço" value="${h(it.nome)}">` : ''}
-      <div class="row2"><label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
+      <div class="${b.items.length > 1 ? 'row3' : 'row2'}">${b.items.length > 1 ? `<label class="mini">Hora<span><select data-k="ini">${timeOpts('')}</select></span></label>` : ''}<label class="mini">Duração<span><input data-k="dur" inputmode="numeric" value="${it.dur}"> min</span></label><label class="mini">Valor<span><input data-k="preco" inputmode="decimal" value="${it.semValor ? '' : money(it.preco)}"${pvpOf(it) ? ` placeholder="${h(pvpOf(it))}"` : ''}> €</span></label></div></div>`).join('');
     fim();
   }
   function refreshItems() { // ao trocar de cliente, aplica os preços dela
-    b.items.forEach(it => { if (it.serviceId) { it.normal = false; aplicar(it); } });
+    b.items.forEach(it => { if (it.serviceId && !it.cid) { it.normal = false; aplicar(it); } });
     itemsBox();
   }
   q('[data-items]').addEventListener('change', e => {
@@ -143,15 +153,23 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       else { const [k, n] = e.target.value.split('|'), id = M.pkSid(k), s = M.service(id); it.serviceId = id; it.normal = n === 'n'; if (k !== id) it.pk = k; else delete it.pk; it.outro = false; it.nome = s ? s.nome : ''; aplicar(it); }
       itemsBox();
       if (it.outro) { const f = q(`[data-i="${row.dataset.i}"] [data-k=nome]`); if (f) f.focus(); }
+    } else if (k === 'quem') { // este serviço é para outra pessoa do agregado: entram os preços dela
+      const [cid, fid] = e.target.value.split('|'); M.poePessoa(b, it, { clientId: cid, famId: fid || null });
+      if (it.serviceId) { it.normal = false; aplicar(it); } itemsBox();
+    } else if (k === 'ini') { // hora própria deste serviço: pode ficar por cima de outro
+      b.inicio = q('#f-hora').value; it.desl = toMin(e.target.value) - toMin(b.inicio);
+      M.acertaHoras(b); poeHora(q('#f-hora'), b.inicio); fim();
     } else if (k === 'nome') it.nome = e.target.value.trim();
     else if (k === 'dur') { it.dur = Math.max(5, parseInt(e.target.value, 10) || 30); fim(); }
     else if (k === 'preco') { it.preco = num(e.target.value); it.semValor = !e.target.value.trim(); }
   });
-  q('[data-items]').addEventListener('click', e => { const r = e.target.closest('[data-rm]'); if (!r) return; b.items.splice(+r.closest('[data-i]').dataset.i, 1); itemsBox(); });
+  q('[data-items]').addEventListener('click', e => { const r = e.target.closest('[data-rm]'); if (!r) return; b.items.splice(+r.closest('[data-i]').dataset.i, 1); b.inicio = q('#f-hora').value; M.acertaHoras(b); poeHora(q('#f-hora'), b.inicio);
+    if (b.items.length === 1 && b.items[0].cid) { M.acertaPessoas(b); cliBox(); famBox(); } itemsBox(); });
   q('[data-additem]').onclick = () => { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); };
 
   function fim() {
-    const ini = q('#f-hora').value, d = q('#f-data').value, dur = b.items.reduce((t, i) => t + (+i.dur || 0), 0) || 30, end = toMin(ini) + dur;
+    const ini = q('#f-hora').value, d = q('#f-data').value, dur = M.bDur(b), end = toMin(ini) + dur;
+    M.itemHoras(b.items).forEach(([a], n) => { const s = q(`[data-i="${n}"] [data-k=ini]`); if (s) poeHora(s, toHM(toMin(ini) + a)); });
     q('[data-fim]').textContent = `${dLong(d)} · ${ini} às ${toHM(end)} (${durTxt(dur)})`;
     const clash = M.dayBookings(d).filter(x => x.id !== b.id && !x.oculta && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
     const blk = M.dayBlocks(d).filter(k => toMin(k.inicio) < end && toMin(k.fim) > toMin(ini));
@@ -166,6 +184,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   q('#f-hora').onchange = fim; q('#f-data').onchange = fim;
   q('[data-items]').addEventListener('input', e => {
     const row = e.target.closest('[data-i]');
+    if (e.target.dataset.k === 'ini') return; // trata-se no «change»
     if (row && e.target.dataset.k === 'preco') { const it = b.items[+row.dataset.i]; it.preco = num(e.target.value); it.semValor = !e.target.value.trim(); }
     setTimeout(fim, 0);
   });
@@ -183,7 +202,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     b.items = b.items.filter(i => i.serviceId || i.nome);
     if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
     b.items.forEach(i => { delete i.outro; delete i.semValor; delete i.normal; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
-    b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value;
+    b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value; M.acertaHoras(b); M.acertaPessoas(b);
     if (passada) {
       const e = est.value;
       if (b.data > todayIso() && !(await confirmBox('Este dia ainda não passou. Adicionar mesmo assim?', 'Adicionar'))) return;
@@ -220,8 +239,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       } else toast(edit ? 'Marcação alterada' : passada ? 'Adicionada ao histórico' : 'Marcação guardada');
     }
     // cliente posta à mão nas inativas volta às ativas quando lhe fazes uma marcação nova (não ao pôr histórico antigo)
-    const cl = !edit && !passada && b.clientId && M.client(b.clientId);
-    if (cl && cl.inativaManual) { delete cl.inativaManual; await db.put('clients', cl); toast(cl.nome + ' voltou às clientes ativas'); }
+    if (!edit && !passada) for (const cl of new Set(M.pessoas(b).map(p => M.client(p.clientId)))) if (cl && cl.inativaManual) { delete cl.inativaManual; await db.put('clients', cl); toast(cl.nome + ' voltou às clientes ativas'); }
     pn.close();
     if (onSave) onSave(b);
     if (mudouDia && b.estado !== 'cancelada') depoisDeMarcar(b);

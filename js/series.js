@@ -65,7 +65,7 @@ export async function prolongar() {
 // se forem iguais e ninguém mexeu nelas (marcadas, sem pagamento), fica só uma: a que já foi lembrada,
 // senão a de id mais pequeno, para os dois aparelhos apagarem a mesma.
 export async function semRepetidas() {
-  const chave = b => [b.serie, b.data, b.inicio, b.clientId, b.famId || '', b.notas || '', JSON.stringify((b.items || []).map(i => [i.serviceId, i.nome, i.dur, i.preco]))].join('|');
+  const chave = b => [b.serie, b.data, b.inicio, b.clientId, b.famId || '', b.notas || '', JSON.stringify((b.items || []).map(i => [i.serviceId, i.nome, i.dur, i.preco, i.desl, i.cid, i.fid]))].join('|');
   const por = {};
   for (const b of db.all('bookings')) {
     if (!b.serie || b.pago || b.estado !== 'marcada') continue;
