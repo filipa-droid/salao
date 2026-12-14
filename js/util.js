@@ -212,3 +212,45 @@ export function sortable(box, itemSel, handleSel, done) {
     hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
   });
 }
+
+// ---------- Listas de horas no Mac ----------
+// No Mac (rato/trackpad) a lista do sistema abre sempre no topo (00:00). Para listas só de horas («10:30»),
+// abre-se uma lista própria já centrada na hora escolhida; setas e Enter também funcionam. No iPhone fica a roda do sistema.
+const soHoras = s => s.options.length > 3 && [...s.options].every(o => /^\d{2}:\d{2}$/.test(o.value || o.textContent));
+function listaHoras(s) {
+  document.querySelectorAll('.tpop').forEach(x => x.remove());
+  const r = s.getBoundingClientRect(), pop = document.createElement('div');
+  pop.className = 'tpop'; pop.setAttribute('role', 'listbox');
+  const alto = Math.min(280, innerHeight - 20), cima = r.bottom + 4 + alto > innerHeight ? Math.max(10, r.top - 4 - alto) : r.bottom + 4;
+  pop.style.cssText = `left:${Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 110) - 8))}px;top:${cima}px;width:${Math.max(r.width, 110)}px;max-height:${alto}px`;
+  const ops = [...s.options];
+  pop.innerHTML = ops.map((o, i) => `<button type="button" data-i="${i}" class="${i === s.selectedIndex ? 'on' : ''}">${h(o.textContent)}</button>`).join('');
+  document.body.appendChild(pop);
+  let cur = Math.max(0, s.selectedIndex);
+  const marca = (c = 'center') => { pop.querySelectorAll('button').forEach((b, i) => b.classList.toggle('kb', i === cur)); const b = pop.children[cur]; if (b) pop.scrollTop = b.offsetTop - (c === 'center' ? (pop.clientHeight - b.offsetHeight) / 2 : 0); };
+  const fecha = () => { pop.remove(); document.removeEventListener('pointerdown', fora, true); window.removeEventListener('keydown', tec, true); };
+  const escolhe = i => { fecha(); if (i !== s.selectedIndex) { s.selectedIndex = i; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); } s.focus(); };
+  const fora = e => { if (!pop.contains(e.target)) { fecha(); if (e.target === s) e.preventDefault(); } };
+  const tec = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = Math.max(0, Math.min(ops.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1))); const b = pop.children[cur]; marca(); if (b) b.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); escolhe(cur); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); fecha(); s.focus(); }
+  };
+  pop.onclick = e => { const b = e.target.closest('[data-i]'); if (b) escolhe(+b.dataset.i); };
+  marca();
+  window.addEventListener('keydown', tec, true);
+  setTimeout(() => document.addEventListener('pointerdown', fora, true));
+}
+// Mac: rato/trackpad, ou app nativa do Mac (que pode dizer-se «iPad»: Macintosh sem ecrã tátil)
+const ehMac = () => matchMedia('(hover: hover) and (pointer: fine)').matches || (/Macintosh/.test(navigator.userAgent) && !navigator.maxTouchPoints);
+if (typeof window !== 'undefined' && ehMac()) {
+  document.addEventListener('mousedown', e => {
+    const s = e.target.closest && e.target.closest('select');
+    if (!s || s.disabled || e.button !== 0 || !soHoras(s)) return;
+    e.preventDefault(); s.focus(); listaHoras(s);
+  }, true);
+  document.addEventListener('keydown', e => {
+    const s = document.activeElement;
+    if (s && s.tagName === 'SELECT' && (e.key === ' ' || e.key === 'Enter') && soHoras(s) && !document.querySelector('.tpop')) { e.preventDefault(); listaHoras(s); }
+  });
+}

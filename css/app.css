@@ -677,3 +677,6 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .it-row>span:first-child{flex:1 1 140px;min-width:0}.it-ctl{display:flex;align-items:center;gap:4px}
 .it-row .it-ctl input{width:48px;min-width:0;flex:0 0 48px;min-height:34px;text-align:center;padding:4px}.it-row .it-ctl input.it-pr{width:66px;flex-basis:66px;margin-left:6px}.it-row .it-ctl .icon-btn{flex:0 0 auto}.it-eu{margin-right:2px}
 .res-list .res.sel{background:var(--lav);box-shadow:inset 4px 0 0 var(--lav-t)}
+.tpop{position:fixed;z-index:1000;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column}
+.tpop button{border:0;background:none;text-align:left;padding:7px 12px;border-radius:8px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer;flex:0 0 auto}
+.tpop button:hover,.tpop button.kb{background:var(--field)}.tpop button.on{background:var(--lav);color:var(--lav-t);font-weight:700}
