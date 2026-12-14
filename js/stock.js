@@ -248,6 +248,7 @@ export function productForm(p0, { nome, onSave, into } = {}) {
     if (!p0) p.criada = Date.now();
     if (into) rascunho = null;
     const saved = await db.put('products', p); toast('Produto guardado'); pn.close(); onSave && onSave(saved);
+    if (into) { if (history.length > 1 && sessionStorage.getItem('nav')) back(); else go('stock', true); } // na página do produto: volta logo à lista
   };
   const d = q('[data-del]');
   if (d) d.onclick = async () => {
