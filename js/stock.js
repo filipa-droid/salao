@@ -119,7 +119,7 @@ function lowBox(cls) {
 const qtxt = q => String(r2(q)).replace('.', ',');
 
 // ---------- Stock ----------
-let stCat = 'Tudo', stQ = '';
+let stCat = 'Tudo', stQ = '', stPos = null;
 export function renderStock(el) {
   const list = products(), cats = ['Tudo', ...new Set(list.map(p => p.cat || 'Sem categoria'))];
   if (!cats.includes(stCat)) stCat = 'Tudo';
@@ -153,12 +153,15 @@ export function renderStock(el) {
     f.forEach(p => {
       const k = catKey(p), s = stockOf(p.id);
       if (k !== cur) { cur = k; out += `<div class="ghd">${h(k)}</div>`; }
-      out += `<button class="tr" data-p="${p.id}"><span><b>${h(p.nome)}</b><small>${h(p.tam || '')}</small></span><span class="${isLow(p) ? 'red' : ''}">${qtxt(emStock(p))}${usoOf(p) ? `<small>+${qtxt(usoOf(p))} a uso</small>` : ''}</span><span>${eur(s.v)}</span></button>`;
+      out += `<button class="tr" data-p="${p.id}"><span><b>${h(p.nome)}</b><small>${h(p.tam || '')}</small></span><span class="${isLow(p) ? 'red' : ''}">${usoOf(p) ? `<small>+${qtxt(usoOf(p))} a uso</small>` : ''}${qtxt(emStock(p))}</span><span>${eur(s.v)}</span></button>`;
     });
     tbl.innerHTML = f.length ? out : '<p class="muted">Nenhum produto encontrado.</p>';
-    tbl.querySelectorAll('[data-p]').forEach(b => (b.onclick = () => go('produto/' + b.dataset.p)));
+    tbl.querySelectorAll('[data-p]').forEach(b => (b.onclick = () => { stPos = { id: b.dataset.p, top: document.getElementById('screen').scrollTop }; go('produto/' + b.dataset.p); }));
   };
   draw();
+  // ao voltar de um produto, a lista fica onde estava (o ecrã é posto no topo depois de desenhar, por isso espera um frame)
+  if (stPos) { const pos = stPos; stPos = null; requestAnimationFrame(() => { const sc = document.getElementById('screen'), r = tbl.querySelector(`[data-p="${pos.id}"]`); sc.scrollTop = pos.top;
+    if (r) { const b = r.getBoundingClientRect(), v = sc.getBoundingClientRect(); if (b.top < v.top || b.bottom > v.bottom) r.scrollIntoView({ block: 'center' }); } }); }
   el.querySelector('[data-q]').oninput = e => { stQ = e.target.value; draw(); };
   el.querySelectorAll('[data-cat]').forEach(b => (b.onclick = () => { stCat = b.dataset.cat; el.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
 }
