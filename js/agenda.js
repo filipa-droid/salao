@@ -45,7 +45,7 @@ function espBt(vista, d) {
 // lembretes por WhatsApp: a partir das 08:00 mostra quantas clientes de amanhã faltam lembrar
 function lembBt() {
   const n = avisoN();
-  return `<button class="icon-btn bd esp-bt" data-lemb aria-label="Lembretes de amanhã${n ? ': faltam ' + n : ''}" title="Lembretes por WhatsApp">${icon('bell', 21)}${n ? `<i class="esp-n lemb-n">${n}</i>` : ''}</button>`;
+  return `<button class="icon-btn bd esp-bt lemb-bt" data-lemb aria-label="Lembretes de amanhã${n ? ': faltam ' + n : ''}" title="Lembretes por WhatsApp">${icon('bell', 21)}${n ? `<i class="esp-n lemb-n">${n}</i>` : ''}</button>`;
 }
 
 function wireTop(el, vista, d) {
