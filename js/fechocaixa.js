@@ -2,13 +2,14 @@
 // Os fechos ficam na tabela «caixas» (id = 'cx-AAAA-MM-DD').
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox, addIso, enhanceDates } from './util.js';
+import { bookingActions } from './caixa.js';
+import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox, enhanceDates } from './util.js';
 
 const cid = d => 'cx-' + d;
 export const fechada = d => db.get('caixas', cid(d));
 
-// A caixa de um dia junta todos os pagamentos que ainda não estão noutra caixa fechada (os dias sem caixa entram no fecho seguinte).
-// Os pagos até CORTE contam como já recebidos. As marcações importadas da Zappy não contam.
+// A caixa de um dia = as marcações pagas desse dia (todas, também as que vieram da Zappy), como nos relatórios.
+// Um pagamento que já está noutra caixa fechada não entra outra vez.
 // «Desde» escolhido à mão numa caixa (fica guardado no fecho; antes de fechar fica em rascDesde)
 // «Até» à mão: f.b / rascAte (por defeito, o próprio dia)
 const rascDesde = {}, rascAte = {};
@@ -16,12 +17,9 @@ export function fim(d) { const f = fechada(d); return (f && f.b) || rascAte[d] |
 export function inicio(d) {
   const f = fechada(d), man = (f && f.a) || rascDesde[d];
   if (man && man <= fim(d)) return man;
-  // por defeito: tudo o que ainda não está em nenhuma caixa fechada (os já fechados saem em recebidos())
-  return CORTE < d ? addIso(CORTE, 1) : d;
+  return d; // por defeito: só o próprio dia (a caixa fecha-se todos os dias)
 }
-// tudo o que foi pago até 8 dez 2026 conta como já recebido no dia da marcação: não entra em nenhuma caixa
-const CORTE = '2026-12-08';
-const doPeriodo = d => { const a = inicio(d), z = fim(d); return M.bookings().filter(b => b.data >= a && b.data <= z && !b.zappy).sort((x, y) => (x.data + x.inicio).localeCompare(y.data + y.inicio)); };
+const doPeriodo = d => { const a = inicio(d), z = fim(d); return M.bookings().filter(b => b.data >= a && b.data <= z).sort((x, y) => (x.data + x.inicio).localeCompare(y.data + y.inicio)); };
 // pagamentos que já estão noutra caixa fechada não voltam a entrar (mesmo que as datas se sobreponham)
 const jaFechados = d => new Set(db.all('caixas').filter(c => c.data !== d).flatMap(c => (c.linhas || []).map(x => x.id)));
 function recebidos(d) {
@@ -37,28 +35,28 @@ const rascTips = {}; // ao reabrir uma caixa, as tips que lá estavam ficam no c
 function relatorio(L, d, tips) {
   const tot = L.reduce((t, x) => t + x.valor, 0) + (tips || 0), met = {};
   L.forEach(x => { met[x.metodo] = (met[x.metodo] || 0) + x.valor; });
-  return `<div class="card cx-rel">${L.length ? L.map(x => `<div class="li"><span>${h(x.nome)}<small>${h(quando(x, d))} · ${h(x.metodo)}</small></span><span>${eur(x.valor)}</span></div>`).join('') : '<p class="muted">Nenhum pagamento recebido neste dia.</p>'}
+  return `<div class="card cx-rel">${L.length ? L.map(x => `<button class="li btnli" data-cxbk="${h(x.id)}"><span>${h(x.nome)}<small>${h(quando(x, d))} · ${h(x.metodo)}</small></span><span>${eur(x.valor)}</span></button>`).join('') : '<p class="muted">Nenhum pagamento recebido neste dia.</p>'}
     <div class="li cx-tips"><label for="cx-tips">Tips</label><span><input id="cx-tips" inputmode="decimal" placeholder="0,00" value="${tips ? money(tips) : ''}"> €</span></div>
     <div class="li tot"><span>Total do dia</span><span data-cxtot>${eur(tot)}</span></div>
     ${Object.keys(met).length > 1 ? Object.entries(met).map(([k, v]) => `<div class="li cx-met"><span>${h(k)}</span><span>${eur(v)}</span></div>`).join('') : ''}</div>`;
 }
 
 export function caixaSheet(d, onChange) {
-  const pn = sheet(sheetHead('Caixa') + '<div class="form" data-cx></div>');
+  let sair = null;
+  const pn = sheet(sheetHead('Caixa') + '<div class="form" data-cx></div>', { onClose: () => sair && sair() });
   const box = pn.querySelector('[data-cx]');
   const draw = async () => {
-    let f = fechada(d); const L = recebidos(d), pend = porFechar(d);
-    // fechos feitos antes desta regra: refaz com os dias anteriores ainda não fechados
-    if (f && f.v !== 2) { f = Object.assign(f, { v: 2, linhas: L, total: L.reduce((t, x) => t + x.valor, 0) }); await db.put('caixas', f); if (onChange) onChange(); }
+    // um fecho nunca se refaz sozinho: se os pagamentos mudaram, aparece o aviso com «Atualizar fecho»
+    const f = fechada(d), L = recebidos(d), pend = porFechar(d);
     const a = inicio(d);
     const tot = L.reduce((t, x) => t + x.valor, 0);
     let html = `<label class="cx-dia date-pick"><b>${h(dWeek(d))} ▾</b><input type="date" data-cxd value="${d}" aria-label="Escolher dia"></label>
       <p class="hint cx-dh">Conta os pagamentos:</p><div class="row2 cx-desde"><div class="fld"><label for="cx-a">Desde</label><input type="date" class="compact" id="cx-a" value="${a}" max="${fim(d)}"></div><div class="fld"><label for="cx-b">Até</label><input type="date" class="compact" id="cx-b" value="${fim(d)}" min="${a}"></div></div>
-      ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (tudo o que ainda não está fechado)</button>' : ''}`;
+      ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (só este dia)</button>' : ''}`;
     if (f) {
-      const mud = Math.abs(f.total - tot) > 0.005 || f.linhas.length !== L.length;
-      html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(f.linhas, d, f.tips)}
-        ${mud ? `<p class="warn">Os pagamentos deste dia mudaram depois do fecho (agora: ${eur(tot)}).</p><button class="btn" data-cxup>Atualizar fecho</button>` : ''}
+      const fl = f.linhas || [], mud = Math.abs((+f.total || 0) - tot) > 0.005 || fl.length !== L.length || fl.some((x, i) => x.id !== L[i].id || Math.abs(x.valor - L[i].valor) > 0.005 || x.metodo !== L[i].metodo);
+      html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(fl, d, f.tips)}
+        ${mud ? `<p class="warn">Os pagamentos deste dia mudaram depois do fecho (agora: ${L.length} ${L.length === 1 ? 'pagamento' : 'pagamentos'}, ${eur(tot)}).</p><button class="btn" data-cxup>Atualizar fecho</button>` : ''}
         <button class="btn danger-ghost" data-cxreab>Reabrir caixa</button>`;
     } else {
       html += `<h3 class="cx-h">Recebido até agora</h3>${relatorio(L, d, rascTips[d])}
@@ -78,7 +76,13 @@ export function caixaSheet(d, onChange) {
     const mudou = () => { const v = ia.value || a, w = ib.value || d; if (v > w) { toast('O «desde» tem de ser antes do «até»'); draw(); return; } setDesde(v, w); };
     ia.onchange = mudou; ib.onchange = mudou;
     const au = q('[data-cxauto]'); if (au) au.onclick = () => setDesde('', '');
-    const ti = q('#cx-tips'), lin = f ? f.linhas : L, tipsV = () => Math.max(0, Math.round(num(ti.value) * 100) / 100);
+    // tocar num pagamento abre a marcação (para corrigir o pagamento); ao voltar, a caixa redesenha-se
+    box.querySelectorAll('[data-cxbk]').forEach(x => (x.onclick = () => {
+      const b = db.get('bookings', x.dataset.cxbk); if (!b) return toast('Esta marcação já não existe');
+      if (!sair) sair = db.onChange(() => { if (pn.isConnected) draw(); });
+      bookingActions(b);
+    }));
+    const ti = q('#cx-tips'), lin = f ? (f.linhas || []) : L, tipsV = () => Math.max(0, Math.round(num(ti.value) * 100) / 100);
     ti.oninput = () => { rascTips[d] = tipsV(); q('[data-cxtot]').textContent = eur(lin.reduce((t, x) => t + x.valor, 0) + tipsV()); };
     if (f) ti.onchange = async () => { f.tips = tipsV(); await db.put('caixas', f); toast('Tips guardadas'); };
     const guardar = async () => { const R = recebidos(d); const a = (f && f.a) || rascDesde[d], z = (f && f.b) || rascAte[d]; await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: R, total: R.reduce((t, x) => t + x.valor, 0), tips: tipsV(), ...(a ? { a } : {}), ...(z ? { b: z } : {}) }); delete rascTips[d]; delete rascDesde[d]; delete rascAte[d]; if (onChange) onChange(); };

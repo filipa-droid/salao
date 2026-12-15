@@ -31,7 +31,7 @@ export function bookingActions(b) {
         ${c && c.tel ? `<a class="btn" href="tel:${h(c.tel.replace(/\s/g, ''))}">${icon('phone', 18)} Ligar</a>` : ''}
         ${c && c.tel ? `<a class="btn" data-nome="${h(M.whoUm(b).trim())}" href="https://wa.me/${waNum(c.tel)}" target="_blank" rel="noopener">${icon('chat', 18)} Mandar mensagem</a>` : ''}
         <button class="btn" data-a="cliente">Ver cliente</button>
-        ${b.pago ? '<button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
+        ${b.pago ? '<button class="btn" data-a="editpag">Editar pagamento</button><button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
         ${b.pago || canc ? '' : '<button class="btn" data-a="desmarcou">Desmarcou</button>'}
       </div>
       ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar (tirar da agenda)</button>'}
@@ -41,6 +41,7 @@ export function bookingActions(b) {
     const a = e.target.closest('[data-a]'); if (!a) return;
     const k = a.dataset.a;
     if (k === 'caixa') { pn.close(); caixa(b); }
+    else if (k === 'editpag') { pn.close(); caixa(b, null, true); }
     else if (k === 'confirmar') { b.estado = 'marcada'; await db.put('bookings', b); toast('Marcação confirmada'); pn.close(); }
     else if (k === 'editar') {
       pn.close();
@@ -93,25 +94,30 @@ function separarPag(b) {
   pn.querySelector('[data-junto]').onclick = () => { pn.close(); caixa(b); };
 }
 // resto: pagamento separado — o que fica por receber das outras pessoas (só se grava ao receber)
-export function caixa(b, resto) {
+// editar = corrigir um pagamento já feito (valores e método), sem o anular
+export function caixa(b, resto, editar) {
+  const ant = editar && b.pago ? b.pago : null; if (ant) resto = null;
   const so = !!resto || (!!b.separado && M.pessoas(b).length === 1); // esta pessoa paga só o seu
-  const it = b.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 }));
+  const pi = ant && ant.itens && ant.itens.length ? ant.itens : null;
+  const it = pi ? pi.map(i => ({ nome: i.nome, preco: +i.preco || 0 })) : b.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 }));
+  if (ant && !pi) it.forEach((i, k) => { if (k) i.preco = 0; else i.preco = (+ant.total || 0) + (+ant.desconto || 0); });
   // serviço sem valor escrito na marcação: o campo fica vazio com o PVP em sombreado
-  const pvp = b.items.map(i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; });
-  const p = { metodo: 'Dinheiro', desconto: 0 };
-  const pn = sheet(sheetHead('Caixa · ' + M.whoName(b)) + `<div class="form">
+  const pvp = ant ? it.map(() => '') : b.items.map(i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; });
+  const p = ant ? { metodo: ant.metodo || 'Dinheiro', desconto: +ant.desconto || 0 } : { metodo: 'Dinheiro', desconto: 0 };
+  const pn = sheet(sheetHead((ant ? 'Editar pagamento · ' : 'Caixa · ') + M.whoName(b)) + `<div class="form">
+    ${ant && !M.METODOS.includes(p.metodo) ? `<p class="hint">Estava como «${h(p.metodo)}». Escolhe como foi pago.</p>` : ''}
     ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
       : M.temFamSimples(b) ? `<p class="hint">Paga: <b>${h((so ? M.pessoas(b) : M.pagadores(b)).map(M.nomeUm).join(' e '))}</b></p>` : ''}
     <div data-its></div>
-    <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="0,00"> €</span></div>
+    <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="${money(p.desconto)}"> €</span></div>
     <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
     <div class="li tot big"><span>Total</span><span data-tot></span></div>
     <button class="btn primary big" data-pay></button>
-    ${!resto && M.pessoas(b).length > 1 ? '<button class="btn big" data-separar>Separar pagamento</button>' : ''}</div>`);
+    ${!ant && !resto && M.pessoas(b).length > 1 ? '<button class="btn big" data-separar>Separar pagamento</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
   if (q('[data-separar]')) q('[data-separar]').onclick = () => { pn.close(); separarPag(b); };
   const tot = () => Math.max(0, it.reduce((t, i) => t + i.preco, 0) - p.desconto);
-  const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = 'Receber ' + eur(tot()); };
+  const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = (ant ? 'Guardar · ' : 'Receber ') + eur(tot()); };
   q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
@@ -119,6 +125,12 @@ export function caixa(b, resto) {
   q('[data-pay]').onclick = async () => {
     const falta = [...pn.querySelectorAll('[data-k]')].find(x => !x.value.trim());
     if (falta) { toast('Escreve o valor de ' + it[+falta.dataset.k].nome); falta.focus(); return; }
+    if (ant) {
+      if (!M.METODOS.includes(p.metodo) && !(await confirmBox('Fica como «' + p.metodo + '»?', 'Fica assim'))) return;
+      const n = Object.assign({}, ant, { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100 });
+      b.pago = n; await db.put('bookings', b);
+      toast('Pagamento corrigido · ' + eur(n.total) + ' · ' + p.metodo); pn.close(); return;
+    }
     b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100, em: new Date().toISOString() };
     if (so) b.pago.proprio = true;
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
