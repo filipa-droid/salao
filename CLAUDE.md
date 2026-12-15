@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v129`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v130`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -59,7 +59,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 ### Modelo de dados (resumo)
 - **Marcação** (`bookings`): `{data, inicio, clientId, famId, items:[{serviceId, pk?, nome, dur, preco, desl?, cid?, fid?}], estado: marcada|pre|falta|cancelada, desm?, pago:{metodo, itens, desconto, total, em, manual}, notas, serie, oculta, zappy}`.
   - `desl`: hora própria de um serviço, em minutos desde `inicio` (editável com 2 ou mais serviços; permite sobrepô-los). Sem `desl`, o serviço começa quando acabam os anteriores. Ler sempre com `M.itemHoras`/`M.bDur`, nunca somar durações; `M.acertaHoras(b)` normaliza.
-  - `cid`/`fid`: serviço para outra pessoa do agregado (ficha `cid`, familiar simples `fid`); sem `cid` é para a pessoa da marcação. Usar `M.pessoas(b)`, `M.pesItem(b, i)`, `M.ePessoa`, `M.temCli`, e `M.valorDe(b, quem)` para a parte do valor de cada uma (não `b.clientId === id`). Quem paga (`M.pagador`): o familiar simples é sempre pago pela pessoa principal (`clientId`); a ficha completa paga o seu. Na caixa, com várias pessoas, há sempre «Separar pagamento»: ao receber, `M.separa` tira os serviços dessa pessoa para uma marcação à parte, com `pago.proprio` (aí o familiar simples conta como tendo pago o seu). Para mudar pessoas: `M.trocaPessoa`. Nas vagas cada pessoa conta uma cadeira. `whoName` junta os nomes; `whoUm` é só a principal (lembretes).
+  - `cid`/`fid`: serviço para outra pessoa do agregado (ficha `cid`, familiar simples `fid`); sem `cid` é para a pessoa da marcação. Usar `M.pessoas(b)`, `M.pesItem(b, i)`, `M.ePessoa`, `M.temCli`, e `M.valorDe(b, quem)` para a parte do valor de cada uma (não `b.clientId === id`). Quem paga (`M.pagador`): o familiar simples é sempre pago pela pessoa principal (`clientId`); a ficha completa paga o seu. Na caixa, com várias pessoas, há sempre «Separar pagamento»: ao receber, `M.separa` tira os serviços dessa pessoa para uma marcação à parte, com `pago.proprio` (aí o familiar simples conta como tendo pago o seu). Para mudar pessoas: `M.trocaPessoa`. Marcações à parte do mesmo agregado no mesmo dia (ex.: mãe e filha) pagam-se juntas na caixa de uma delas («Pagar também», `juntaveis(b)`): cada marcação fica com o seu `pago` (o desconto fica na que se abriu), ligadas por `pago.junto` (ids) e `pago.com` (id da que pagou); anular a principal anula as juntas. Nas vagas cada pessoa conta uma cadeira. `whoName` junta os nomes; `whoUm` é só a principal (lembretes).
   - `desm`: a cliente desmarcou mas a marcação fica visível na agenda (lilás). `isDesm(b) = estado==='cancelada' && desm && !pago`.
   - `zappy`: veio do histórico antigo; serviços Zappy ocultos têm `zappy:true`, `cat:'Serviços Zappy'`.
 - **Preços pessoais**: `cliente.precos[chave]` (ver `M.pkSid`, `M.novaPk`, `M.priceFor`).

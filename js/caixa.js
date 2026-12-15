@@ -19,6 +19,7 @@ export function bookingActions(b) {
       ${b.items.map((i, n) => `<div class="li"><span>${h(i.nome)}${M.pessoas(b).length > 1 ? `<small class="it-h">${h(M.nomeUm(M.pesItem(b, i)).split(' ')[0])}</small>` : ''}${b.items.some(x => x.desl != null) ? `<small class="it-h">${M.itemHoras(b.items)[n].map(m => toHM(toMin(b.inicio) + m)).join('–')}</small>` : ''}</span><span>${eur(b.pago ? (((b.pago.itens || [])[n] || {}).nome === i.nome ? b.pago.itens[n] : (b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
       ${b.pago && b.pago.desconto ? `<div class="li"><span>Desconto</span><span>−${eur(b.pago.desconto)}</span></div>` : ''}
       <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
+      ${b.pago && b.pago.com && db.get('bookings', b.pago.com) ? `<p class="hint">Pago junto com ${h(M.whoName(db.get('bookings', b.pago.com)))}</p>` : ''}
       ${M.temFamSimples(b) ? `<p class="hint">${b.pago ? 'Pago por' : 'Paga'}: ${h(M.pagadores(b).map(M.nomeUm).join(' e '))}</p>` : ''}
       ${b.notas ? `<p class="note">${h(b.notas)}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
     <div class="acts">
@@ -55,7 +56,9 @@ export function bookingActions(b) {
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
     else if (k === 'ocultar') { if (b.oculta) delete b.oculta; else b.oculta = true; await db.put('bookings', b); toast(b.oculta ? 'Escondida da agenda (continua no histórico da cliente)' : 'Volta a aparecer na agenda'); pn.close(); }
-    else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '? A marcação volta a ficar por receber.', 'Anular', true)) { b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
+    else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '?' + ((b.pago.junto || []).length ? ' As marcações pagas juntas também voltam a ficar por receber.' : ' A marcação volta a ficar por receber.'), 'Anular', true)) {
+      for (const id of b.pago.junto || []) { const x = db.get('bookings', id); if (x && x.pago && x.pago.com === b.id) { x.pago = null; await db.put('bookings', x); } }
+      b.pago = null; await db.put('bookings', b); toast('Pagamento anulado'); pn.close(); } }
     else if (k === 'repor') { b.estado = 'marcada'; delete b.desm; delete b.oculta; await db.put('bookings', b); toast('Marcação reposta'); pn.close(); }
     else if (k === 'apagar') {
       // apaga de vez (não fica como desmarcada); se estava paga, o valor sai dos relatórios
@@ -93,6 +96,10 @@ function separarPag(b) {
   pn.querySelectorAll('[data-p]').forEach(x => (x.onclick = () => { const s = M.separa(b, P[+x.dataset.p]); pn.close(); caixa(s.dela, s.resto); }));
   pn.querySelector('[data-junto]').onclick = () => { pn.close(); caixa(b); };
 }
+const pvpDe = i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; };
+const casa = id => { const c = M.client(id); return c ? M.cabeca(c).id : id; };
+// marcações do mesmo agregado (a mesma cliente com familiares, ou fichas ligadas pela cabeça) no mesmo dia, ainda por receber
+export const juntaveis = b => !b.clientId ? [] : M.bookings().filter(x => x.id !== b.id && x.data === b.data && !x.pago && M.active(x) && x.estado !== 'falta' && x.clientId && casa(x.clientId) === casa(b.clientId)).sort((x, y) => x.inicio.localeCompare(y.inicio));
 // resto: pagamento separado — o que fica por receber das outras pessoas (só se grava ao receber)
 // editar = corrigir um pagamento já feito (valores e método), sem o anular
 export function caixa(b, resto, editar) {
@@ -104,11 +111,14 @@ export function caixa(b, resto, editar) {
   // serviço sem valor escrito na marcação: o campo fica vazio com o PVP em sombreado
   const pvp = ant ? it.map(() => '') : b.items.map(i => { const s = i.serviceId && M.service(i.serviceId), v = s && s.pvp; return !(+i.preco) && v != null && v !== '' ? (typeof v === 'number' ? money(v) : String(v)) : ''; });
   const p = ant ? { metodo: ant.metodo || 'Dinheiro', desconto: +ant.desconto || 0 } : { metodo: 'Dinheiro', desconto: 0 };
+  // outras marcações do mesmo agregado nesse dia, por receber (ex.: mãe e filha marcadas à parte): pagam-se juntas aqui
+  const J = ant || resto ? [] : juntaveis(b).map(x => ({ b: x, on: true, it: x.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 })), pvp: x.items.map(pvpDe) }));
   const pn = sheet(sheetHead((ant ? 'Editar pagamento · ' : 'Caixa · ') + M.whoName(b)) + `<div class="form">
     ${ant && !M.METODOS.includes(p.metodo) ? `<p class="hint">Estava como «${h(p.metodo)}». Escolhe como foi pago.</p>` : ''}
     ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
       : M.temFamSimples(b) ? `<p class="hint">Paga: <b>${h((so ? M.pessoas(b) : M.pagadores(b)).map(M.nomeUm).join(' e '))}</b></p>` : ''}
     <div data-its></div>
+    ${J.length ? `<div class="fld"><label>Pagar também (mesma família, neste dia)</label><div class="chips" data-jun>${J.map((x, j) => `<button class="chip on" data-j="${j}">${h(M.whoName(x.b))} · ${x.b.inicio}</button>`).join('')}</div></div><div data-jits></div>` : ''}
     <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="${money(p.desconto)}"> €</span></div>
     <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
     <div class="li tot big"><span>Total</span><span data-tot></span></div>
@@ -116,27 +126,43 @@ export function caixa(b, resto, editar) {
     ${!ant && !resto && M.pessoas(b).length > 1 ? '<button class="btn big" data-separar>Separar pagamento</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
   if (q('[data-separar]')) q('[data-separar]').onclick = () => { pn.close(); separarPag(b); };
-  const tot = () => Math.max(0, it.reduce((t, i) => t + i.preco, 0) - p.desconto);
+  const soma = L => L.reduce((t, i) => t + i.preco, 0);
+  const extra = () => J.filter(x => x.on).reduce((t, x) => t + soma(x.it), 0);
+  const tot = () => Math.max(0, soma(it) + extra() - p.desconto);
+  const jits = () => { const e = q('[data-jits]'); if (e) e.innerHTML = J.map((x, j) => x.on ? x.it.map((i, k) => `<div class="li in"><label for="cx-j${j}-${k}">${h(i.nome)} <small class="muted">${h(M.whoName(x.b).split(' ')[0])}</small></label><span><input id="cx-j${j}-${k}" data-jx="${j}:${k}" inputmode="decimal" value="${x.pvp[k] && !i.preco ? '' : money(i.preco)}"${x.pvp[k] && !i.preco ? ` placeholder="${h(x.pvp[k])}"` : ''}> €</span></div>`).join('') : '').join(''); };
+  if (J.length) {
+    jits();
+    q('[data-jun]').onclick = e => { const c = e.target.closest('[data-j]'); if (!c) return; const x = J[+c.dataset.j]; x.on = !x.on; c.classList.toggle('on', x.on); jits(); upd(); };
+    q('[data-jits]').addEventListener('input', e => { const v = e.target.dataset.jx; if (!v) return; const [j, k] = v.split(':').map(Number); J[j].it[k].preco = num(e.target.value); upd(); });
+  }
   const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = (ant ? 'Guardar · ' : 'Receber ') + eur(tot()); };
   q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
   q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
   q('[data-pay]').onclick = async () => {
-    const falta = [...pn.querySelectorAll('[data-k]')].find(x => !x.value.trim());
-    if (falta) { toast('Escreve o valor de ' + it[+falta.dataset.k].nome); falta.focus(); return; }
+    const falta = [...pn.querySelectorAll('[data-k],[data-jx]')].find(x => !x.value.trim());
+    if (falta) { toast('Escreve o valor de ' + (falta.dataset.k != null ? it[+falta.dataset.k].nome : (([j, k]) => J[j].it[k].nome)(falta.dataset.jx.split(':').map(Number)))); falta.focus(); return; }
     if (ant) {
       if (!M.METODOS.includes(p.metodo) && !(await confirmBox('Fica como «' + p.metodo + '»?', 'Fica assim'))) return;
       const n = Object.assign({}, ant, { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100 });
       b.pago = n; await db.put('bookings', b);
       toast('Pagamento corrigido · ' + eur(n.total) + ' · ' + p.metodo); pn.close(); return;
     }
-    b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100, em: new Date().toISOString() };
+    const em = new Date().toISOString(), Jon = J.filter(x => x.on), r2 = v => Math.round(v * 100) / 100;
+    // cada marcação fica com o seu valor (o desconto fica na que abriste); juntas ficam ligadas por pago.com / pago.junto
+    b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: r2(Math.max(0, tot() - extra())), em };
     if (so) b.pago.proprio = true;
+    if (Jon.length) b.pago.junto = Jon.map(x => x.b.id);
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
     await db.put('bookings', b);
+    for (const x of Jon) {
+      x.b.pago = { metodo: p.metodo, itens: x.it, desconto: 0, total: r2(soma(x.it)), em, com: b.id };
+      if (x.b.estado === 'pre' || x.b.estado === 'falta') x.b.estado = 'marcada';
+      await db.put('bookings', x.b);
+    }
     if (resto) await db.put('bookings', resto);
-    toast('Recebido ' + eur(b.pago.total) + ' · ' + p.metodo); pn.close();
+    toast('Recebido ' + eur(tot()) + ' · ' + p.metodo + (Jon.length ? ' (' + (Jon.length + 1) + ' marcações)' : '')); pn.close();
     if (resto) caixa(resto); // segue para quem falta pagar
   };
   upd();
