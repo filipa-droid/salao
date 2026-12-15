@@ -2,7 +2,7 @@
 // Os fechos ficam na tabela «caixas» (id = 'cx-AAAA-MM-DD').
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox, addIso } from './util.js';
+import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox, addIso, enhanceDates } from './util.js';
 
 const cid = d => 'cx-' + d;
 export const fechada = d => db.get('caixas', cid(d));
@@ -53,7 +53,7 @@ export function caixaSheet(d, onChange) {
     const a = inicio(d);
     const tot = L.reduce((t, x) => t + x.valor, 0);
     let html = `<label class="cx-dia date-pick"><b>${h(dWeek(d))} ▾</b><input type="date" data-cxd value="${d}" aria-label="Escolher dia"></label>
-      <p class="hint cx-dh">Conta os pagamentos:</p><div class="row2 cx-desde"><div class="fld"><label for="cx-a">Desde</label><input type="date" class="dnative" id="cx-a" value="${a}" max="${fim(d)}"></div><div class="fld"><label for="cx-b">Até</label><input type="date" class="dnative" id="cx-b" value="${fim(d)}" min="${a}"></div></div>
+      <p class="hint cx-dh">Conta os pagamentos:</p><div class="row2 cx-desde"><div class="fld"><label for="cx-a">Desde</label><input type="date" class="compact" id="cx-a" value="${a}" max="${fim(d)}"></div><div class="fld"><label for="cx-b">Até</label><input type="date" class="compact" id="cx-b" value="${fim(d)}" min="${a}"></div></div>
       ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (tudo o que ainda não está fechado)</button>' : ''}`;
     if (f) {
       const mud = Math.abs(f.total - tot) > 0.005 || f.linhas.length !== L.length;
@@ -66,6 +66,7 @@ export function caixaSheet(d, onChange) {
         <button class="btn primary big" data-cxfe>Fechar caixa</button>`;
     }
     box.innerHTML = html;
+    enhanceDates(box.querySelector('.cx-desde')); // como os outros campos de data (no iPhone o campo nativo saía do ecrã e em inglês)
     const q = s => box.querySelector(s);
     q('[data-cxd]').onchange = e => { if (e.target.value) { d = e.target.value; draw(); } };
     const setDesde = async (v, w) => {

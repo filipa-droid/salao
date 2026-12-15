@@ -574,7 +574,7 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .nav-arrows > *{position:relative;z-index:1}
 .btn.hoje-on{background:var(--lav);border-color:var(--lav-b);color:var(--ink)}
 .cx-dh{margin:0 0 -6px}
-.form .cx-desde input{width:100%!important;min-width:0;font-size:15px}
+.cx-desde .fld{min-width:0}.cx-desde .dfield{min-height:44px}
 
 /* Aviso de sincronização (apps do Mac e do iPhone) */
 #syncbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;font-size:12.5px;line-height:1.4;background:var(--save);border-bottom:1px solid var(--save-b);color:var(--ink)}
