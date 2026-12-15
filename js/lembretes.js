@@ -10,10 +10,10 @@ export const TXT0 = 'Olá {nome}! Lembramos a sua marcação amanhã, {dia}, às
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const texto = () => db.settings().lembreteTxt || TXT0;
 
-// marcações a lembrar num dia: marcadas/pré-marcadas, sem faltas, desmarcadas nem histórico da Zappy
+// marcações a lembrar num dia: marcadas/pré-marcadas, sem faltas nem desmarcadas
 // juntam-se as da mesma pessoa (cliente + familiar) nesse dia numa só mensagem
 export function doDia(d) {
-  const L = M.agendaDay(d).filter(b => M.active(b) && !M.isDesm(b) && b.estado !== 'falta' && !b.zappy && b.clientId);
+  const L = M.agendaDay(d).filter(b => M.active(b) && !M.isDesm(b) && b.estado !== 'falta' && b.clientId); // também as que vieram da Zappy (as futuras são marcações reais)
   const g = new Map();
   for (const b of L) { const k = b.clientId + '|' + (b.famId || ''); g.has(k) ? g.get(k).push(b) : g.set(k, [b]); }
   return [...g.values()];
@@ -49,9 +49,11 @@ document.addEventListener('click', e => {
 
 export function avisoN() { return new Date().getHours() >= HORA ? porEnviar(addIso(todayIso(), 1)) : 0; }
 
+// nome de serviço da Zappy sem «NEW» nem preços («NEW Coloração Raiz 50€ -65€» → «Coloração Raiz»)
+const limpaZ = n => String(n || '').replace(/^\s*NEW\s+/i, '').replace(/[-–+]?\s*\d+(?:[.,]\d+)?\s*€/g, '').replace(/[\s·\-–]+$/, '').replace(/\s{2,}/g, ' ').trim();
 // nome dos serviços como a cliente os vê: o «Nome na mensagem à cliente» do serviço, se tiver; sem repetidos
 export function servCli(bs) {
-  const n = bs.flatMap(b => (b.items || []).map(i => { const sv = i.serviceId && M.service(i.serviceId); return (sv && sv.nomeCli) || i.nome; })).filter(Boolean);
+  const n = bs.flatMap(b => (b.items || []).map(i => { const sv = i.serviceId && M.service(i.serviceId); return (sv && sv.nomeCli) || (sv && sv.zappy ? limpaZ(i.nome) : i.nome); })).filter(Boolean);
   return [...new Set(n)].join(' + ');
 }
 
