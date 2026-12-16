@@ -19,13 +19,16 @@ export function render(el, [vista = 'dia', dIso]) {
 }
 
 // A agenda mostra sempre as 24 horas; o horário de trabalho só sombreia o resto e decide onde a agenda abre
-// vIni..vFim: o que se vê ao abrir (do início do horário até uma hora depois do fim: 09:00–21:00)
+// vIni..vFim: o que se vê ao abrir (do início do horário até uma hora depois do fim: 09:00–21:00), alargado para caberem as marcações desses dias
 // hours(dias): sombreado do horário do 1.º dia; a janela que se vê ao abrir cobre o horário de todos os dias pedidos
 function hours(dias) {
   const hs = dias.map(M.horario), ab = hs.filter(x => x.aberto), s = db.settings();
   const vIni = ab.length ? Math.floor(Math.min(...ab.map(x => x.ini)) / 60) : s.horaIni, vFim = ab.length ? Math.min(24, Math.ceil(Math.max(...ab.map(x => x.fim)) / 60) + 1) : Math.min(24, s.horaFim + 1);
   const h0 = hs[0];
-  return { ini: 0, fim: 24, abre: h0.aberto ? h0.ini / 60 : 24, fecha: h0.aberto ? h0.fim / 60 : 24, vIni, vFim };
+  // marcações fora do horário (ex.: 08:45 com o salão a abrir às 09:00): a janela alarga para se verem inteiras
+  const bk = dias.flatMap(d => M.agendaDay(d).filter(b => M.active(b) && !b.oculta));
+  const bIni = bk.length ? Math.floor(Math.min(...bk.map(b => toMin(b.inicio))) / 60) : 24, bFim = bk.length ? Math.ceil(Math.max(...bk.map(M.bEnd)) / 60) : 0;
+  return { ini: 0, fim: 24, abre: h0.aberto ? h0.ini / 60 : 24, fecha: h0.aberto ? h0.fim / 60 : 24, vIni: Math.min(vIni, bIni), vFim: Math.min(24, Math.max(vFim, bFim)) };
 }
 const offHtml = (abre, fecha, px, pad) => (abre > 0 ? `<div class="off" style="top:${pad}px;height:${abre * px}px"></div>` : '') + (fecha < 24 ? `<div class="off" style="top:${fecha * px + pad}px;height:${(24 - fecha) * px}px"></div>` : '');
 
