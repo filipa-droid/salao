@@ -194,14 +194,17 @@ export function itemHoras(items) {
 // Na agenda, uma marcação com várias pessoas mostra-se como um bloco por pessoa, nas horas dos serviços dela
 // (sobrepostos como marcações separadas). Cada bloco abre a mesma marcação.
 export function partes(b) {
-  const i0 = toMin(b.inicio), P = pessoas(b);
-  if (P.length < 2) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), um: true }];
-  const H = itemHoras(b.items);
-  return P.map((p, n) => {
-    const k = (b.items || []).map((it, j) => [it, H[j]]).filter(([it]) => mesma(pesItem(b, it), p));
-    if (!k.length) return null;
-    return { b, ini: i0 + Math.min(...k.map(x => x[1][0])), fim: i0 + Math.max(...k.map(x => x[1][1])), nome: nomeUm(p), serv: k.map(x => x[0].nome).join(' + '), cli: client(p.clientId), um: !n };
-  }).filter(Boolean);
+  const i0 = toMin(b.inicio), P = pessoas(b), H = itemHoras(b.items), R = [];
+  P.forEach(p => {
+    const its = (b.items || []).map((it, n) => ({ it, a: H[n][0], z: H[n][1] })).filter(x => P.length < 2 || mesma(pesItem(b, x.it), p)).sort((x, y) => x.a - y.a);
+    // serviços da mesma pessoa que se sobrepõem (ou com intervalo entre eles) vão para blocos diferentes; os seguidos ficam juntos
+    const L = [];
+    for (const x of its) { const l = L.find(l => l[l.length - 1].z === x.a) || null; l ? l.push(x) : L.push([x]); }
+    L.forEach(l => R.push({ b, ini: i0 + l[0].a, fim: i0 + l[l.length - 1].z, nome: P.length < 2 ? whoName(b) : nomeUm(p), serv: l.map(x => x.it.nome).join(' + '), cli: client(p.clientId) }));
+  });
+  if (!R.length) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), um: true }];
+  R.sort((x, y) => x.ini - y.ini)[0].um = true; // as notas vão só no primeiro bloco
+  return R;
 }
 // Depois de mexer nas horas: a marcação começa no serviço que começa primeiro, e «desl» só fica onde faz falta
 export function acertaHoras(b) {
