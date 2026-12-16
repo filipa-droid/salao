@@ -191,6 +191,18 @@ export function itemHoras(items) {
   let fim = 0;
   return (items || []).map((i, n) => { const a = i.desl != null ? +i.desl : fim, z = a + (+i.dur || 0); fim = n ? Math.max(fim, z) : z; return [a, z]; });
 }
+// Na agenda, uma marcação com várias pessoas mostra-se como um bloco por pessoa, nas horas dos serviços dela
+// (sobrepostos como marcações separadas). Cada bloco abre a mesma marcação.
+export function partes(b) {
+  const i0 = toMin(b.inicio), P = pessoas(b);
+  if (P.length < 2) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), um: true }];
+  const H = itemHoras(b.items);
+  return P.map((p, n) => {
+    const k = (b.items || []).map((it, j) => [it, H[j]]).filter(([it]) => mesma(pesItem(b, it), p));
+    if (!k.length) return null;
+    return { b, ini: i0 + Math.min(...k.map(x => x[1][0])), fim: i0 + Math.max(...k.map(x => x[1][1])), nome: nomeUm(p), serv: k.map(x => x[0].nome).join(' + '), cli: client(p.clientId), um: !n };
+  }).filter(Boolean);
+}
 // Depois de mexer nas horas: a marcação começa no serviço que começa primeiro, e «desl» só fica onde faz falta
 export function acertaHoras(b) {
   const H = itemHoras(b.items); if (!H.length) return;
