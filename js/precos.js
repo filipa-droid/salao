@@ -8,7 +8,7 @@ import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
 import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin } from './util.js';
 
-const DEF = { acerto: 0, lucroModo: 'base', lucroHora: 25 };
+const DEF = { despesas: false, acerto: 0, lucroModo: 'base', lucroHora: 25 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
 const guarda = patch => db.saveSettings({ precif: Object.assign({}, db.settings().precif || {}, patch) });
 const r2 = v => Math.round(v * 100) / 100;
@@ -51,7 +51,7 @@ export function base() {
   const ocupAuto = ag ? ag.ocup : 80, ocup = c.ocup > 0 ? +c.ocup : ocupAuto;
   const horas = c.horas > 0 ? +c.horas : abertas * (ocup / 100);
   const custos = d.tot + (+c.acerto || 0);
-  const custoMin = horas > 0 ? custos / (horas * 60) : 0;
+  const custoMin = c.despesas && horas > 0 ? custos / (horas * 60) : 0; // por agora, por defeito, sem despesas do salão
   const B = { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin };
   // lucro por hora que se quer: o do serviço base (por defeito o «corte normal») ao preço atual, ou um valor escrito
   const sv = M.services();
@@ -78,8 +78,10 @@ export function renderPrecos(el) {
   const B = base(), c = B.c;
   const sv = M.services(), byCat = {};
   sv.forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">Quanto deve custar cada serviço</p></div></header>
-    <div class="card pr-base">
+  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">Os serviços estão consistentes? Lucro por hora de cada um</p></div></header>
+    <div class="card pr-base"><div class="fld"><label>Despesas do salão</label><div class="chips" data-dp><button class="chip${c.despesas ? '' : ' on'}" data-v="0">Não contar</button><button class="chip${c.despesas ? ' on' : ''}" data-v="1">Contar</button></div></div>
+      <small class="muted">${c.despesas ? 'Conta o custo por hora do salão (renda, luz…) em cada serviço.' : 'Só conta o preço, o tempo e os produtos de cada serviço.'}</small></div>
+    ${c.despesas ? `<div class="card pr-base">
       <div class="li"><span><b>Custos gerais por mês</b><small>Despesas gerais de ${h(B.d.mes)}${B.d.L.length ? '' : ' · ainda sem despesas'} · <a href="#/despesas">ver</a></small></span><span>${eur(B.d.tot)}</span></div>
       ${B.d.L.length ? `<details class="pr-det"><summary>${B.d.L.length} ${B.d.L.length === 1 ? 'despesa' : 'despesas'}</summary>${B.d.L.map(x => `<div class="li"><span>${h(x.nome)}<small>${h(x.cat)}</small></span><span>${eur(x.v)}</span></div>`).join('')}</details>` : ''}
       <div class="li in"><label for="pr-ac">Outros custos por mês<small>que não estão nas despesas (ex.: o teu ordenado)</small></label><span><input id="pr-ac" inputmode="decimal" value="${c.acerto ? money(c.acerto) : ''}" placeholder="0,00"> €</span></div>
@@ -90,13 +92,13 @@ export function renderPrecos(el) {
       <div class="li in"><label for="pr-oc">Ocupação<small>${c.ocup > 0 ? `escrita à mão · ${B.ag ? 'pela agenda: ' + B.ocupAuto + ' % · ' : ''}apaga para usar a ${B.ag ? 'da agenda' : 'de 80 %'}` : B.ag ? `pela agenda: tempo com clientes ÷ horas abertas (${B.ag.nb} marcações)` : 'ainda sem dados da agenda: 80 %'}</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup > 0 ? c.ocup : ''}" placeholder="${B.ocupAuto}"> %</span></div>
       <div class="li in"><label for="pr-hr">Horas com clientes por mês<small>${c.horas > 0 ? 'escrito à mão · apaga para usar a ocupação' : 'calculado; podes escrever outro valor'}</small></label><span><input id="pr-hr" inputmode="decimal" value="${c.horas > 0 ? money(c.horas).replace(',00', '') : ''}" placeholder="${money(B.horas).replace(',00', '')}"> h</span></div>
       <div class="li tot"><span>Custo por hora</span><span>${eur(B.custoMin * 60)}</span></div>
-    </div>
+    </div>` : ''}
     <div class="card pr-base">
       <div class="fld"><label>Lucro por hora de referência</label><div class="chips" data-lm><button class="chip${c.lucroModo !== 'hora' ? ' on' : ''}" data-m="base">Igual a um serviço</button><button class="chip${c.lucroModo === 'hora' ? ' on' : ''}" data-m="hora">Escrevo o valor</button></div></div>
       ${c.lucroModo === 'hora'
         ? `<div class="li in"><label for="pr-lh">Lucro que queres por hora</label><span><input id="pr-lh" inputmode="decimal" value="${money(c.lucroHora)}"> €</span></div>`
         : `<div class="fld"><label for="pr-bs">Serviço base</label><select id="pr-bs">${sv.map(x => `<option value="${x.id}"${B.base && x.id === B.base.id ? ' selected' : ''}>${h(x.nome)} · ${eur(x.preco)} · ${minutos(x)} min</option>`).join('')}</select></div>
-          ${B.base ? (r => `<div class="li"><span><small>${h(B.base.nome)}: ${eur(r.atual)} − tempo ${eur(r.tempo)} − produtos ${eur(r.prod)} = ${eur(r.lucro)} em ${r.min} min</small></span></div>`)(calcula(B.base, B)) : ''}`}
+          ${B.base ? (r => `<div class="li"><span><small>${h(B.base.nome)}: ${eur(r.atual)}${c.despesas ? ' − tempo ' + eur(r.tempo) : ''} − produtos ${eur(r.prod)} = ${eur(r.lucro)} em ${r.min} min</small></span></div>`)(calcula(B.base, B)) : ''}`}
       <div class="li tot"><span>Lucro por hora</span><span>${eur(B.alvoH)}</span></div>
     </div>
     <p class="hint">Em cada serviço: o lucro por hora que dá ao preço atual (verde = igual ou acima da referência, vermelho = abaixo) e o preço que daria o mesmo lucro por hora (arredondado a 0,50 €, sem IVA). Toca num serviço para escolher os produtos que gasta e os minutos a contar.</p>
@@ -111,6 +113,7 @@ export function renderPrecos(el) {
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
   ao('#pr-lh', 'lucroHora', v => Math.max(0, num(v)));
   ao('#pr-bs', 'base', v => v);
+  q('[data-dp]').onclick = e => { const b = e.target.closest('[data-v]'); if (b) guarda({ despesas: b.dataset.v === '1' }); };
   q('[data-lm]').onclick = e => { const b = e.target.closest('[data-m]'); if (b) guarda({ lucroModo: b.dataset.m }); };
   el.querySelectorAll('[data-s]').forEach(b => (b.onclick = () => servSheet(db.get('services', b.dataset.s))));
 }
@@ -128,8 +131,8 @@ function servSheet(s0) {
   const conta = () => {
     s.minCusto = num(q('#ps-m').value) || 0;
     const B = base(), r = calcula(s, B);
-    q('[data-tot]').innerHTML = `<div class="li"><span>Tempo (${r.min} min)</span><span>${eur(r.tempo)}</span></div><div class="li"><span>Produtos</span><span>${eur(r.prod)}</span></div>
-      <div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div><div class="li"><span>Preço atual</span><span>${eur(r.atual)}</span></div>
+    q('[data-tot]').innerHTML = `${B.c.despesas ? `<div class="li"><span>Despesas do salão (${r.min} min)</span><span>${eur(r.tempo)}</span></div>` : `<div class="li"><span>Tempo</span><span>${r.min} min</span></div>`}<div class="li"><span>Produtos</span><span>${eur(r.prod)}</span></div>
+      ${B.c.despesas ? `<div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div>` : ''}<div class="li"><span>Preço atual</span><span>${eur(r.atual)}</span></div>
       <div class="li"><span>Lucro a este preço</span><span>${eur(r.lucro)} · <b class="${r.lucroH >= B.alvoH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b></span></div>
       <div class="li tot"><span>Preço para ${eur(B.alvoH)}/h</span><span>${eur(r.sug)}</span></div>`;
   };
