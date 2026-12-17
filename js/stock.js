@@ -79,7 +79,7 @@ const usoTxt = p => usoOf(p) ? ` + ${qtxt(usoOf(p))} a uso` : '';
 export const isLow = p => renov(p) && emStock(p) < (p.min == null ? 1 : +p.min);
 // Encomenda: o que falta para chegar ao stock base (só produtos renováveis com stock base)
 export const faltaBase = p => (renov(p) && +p.base > 0 ? Math.max(0, Math.ceil(+p.base - emStock(p))) : 0);
-const precoUn = p => { const s = stockOf(p.id); return s.last || (p.ini && +p.ini.preco) || s.medio || 0; };
+export const precoUn = p => { const s = stockOf(p.id); return s.last || (p.ini && +p.ini.preco) || s.medio || 0; };
 export const lowList = () => products().filter(isLow);
 // Valor que um consumo vai gastar agora (FIFO), para a pré-visualização no formulário
 export function previewFifo(productId, q, skipId) {

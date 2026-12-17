@@ -16,6 +16,7 @@ export function menuHtml() {
       ${it('agenda', 'agenda', 'Agenda', 'agenda/dia')}
       ${it('clientes', 'clientes', 'Clientes', 'clientes')}
       ${it('servicos', 'scissors', 'Serviços', 'servicos')}
+      ${it('precos', '', 'Precificação', 'precos', { sub: 1 })}
       ${it('contabilidade', 'wallet', 'Contabilidade', 'contabilidade')}
       ${it('relatorios', '', 'Relatórios', 'relatorios/mes', { sub: 1 })}
       ${it('despesas', '', 'Despesas gerais', 'despesas', { sub: 1 })}

@@ -9,6 +9,7 @@ import * as rel from './relatorios.js';
 import * as stock from './stock.js';
 import * as contab from './contab.js';
 import * as series from './series.js';
+import * as precos from './precos.js';
 
 const ROUTES = {
   agenda: (el, p) => agenda.render(el, p),
@@ -16,6 +17,7 @@ const ROUTES = {
   cliente: (el, p) => clientes.renderFicha(el, p),
   menu: () => { go('agenda/dia', true); menu.openDrawer(); },
   servicos: el => menu.renderServicos(el),
+  precos: el => precos.renderPrecos(el),
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
   relatorios: (el, p) => rel.render(el, p),

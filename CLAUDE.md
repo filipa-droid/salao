@@ -16,7 +16,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v134`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v135`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -44,6 +44,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 | `js/clientes.js` | Lista e ficha de clientes (`renderFicha`) |
 | `js/stock.js` | Produtos, compras, consumos, contagem de stock. Ordem: categoria › marca (`sub`) › linha › número da cor crescente (`ordemNome`). Página do produto já abre com a edição à vista (`productForm(p, {into})`, rascunho guardado se a página se redesenhar; ao guardar volta à lista, na mesma posição — `stPos`). Na edição muda-se «Em stock» e «A uso»: acerta `ini.q` pela diferença; se tiver de tirar mais do que `ini.q`, o resto vai para um consumo «Acerto de stock» com a data de hoje (igual na contagem) |
 | `js/contab.js`, `js/relatorios.js` | Despesas, contabilidade, relatórios |
+| `js/precos.js` | Precificação (Menu › Serviços › Precificação): custos gerais = despesas gerais do mês atual (`dIn`) + «outros custos» à mão; horas com clientes = horário × 52/12 × ocupação % (ou à mão); lucro em % do preço ou € por mês (`settings.precif`). Por serviço: `service.custoProd = [{productId, q}]` (custo pelo `S.precoUn`) e `service.minCusto` (minutos a contar; por defeito a duração). Sugerido arredondado para cima a 0,50 €, sem IVA. Não muda os preços sozinho |
 | `js/series.js` | Marcações em série (repetidas). Séries «para sempre» prolongam-se com id fixo `serie + '-' + data` (Mac e iPhone criam a mesma); `semRepetidas()` tira repetidas iguais e intactas (fica a lembrada, senão a de id menor) |
 | `js/vagas.js` | Vagas reais com sobreposições (regras abaixo): `forma(items)`, `primeiraVaga(d, items, ini, fim)`, `livres(d)` |
 | `js/espera.js` | Lista de espera: interpretar o texto («sábados de manhã ou quartas ao almoço, durante o mês»), ecrã por dia (botão ao lado do calendário), pergunta «tirar da lista?» ao marcar |

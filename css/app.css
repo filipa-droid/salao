@@ -683,3 +683,12 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .tpop{position:fixed;z-index:1000;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:4px;display:flex;flex-direction:column}
 .tpop button{border:0;background:none;text-align:left;padding:7px 12px;border-radius:8px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer;flex:0 0 auto}
 .tpop button:hover,.tpop button.kb{background:var(--field)}.tpop button.on{background:var(--lav);color:var(--lav-t);font-weight:700}
+
+/* Precificação */
+.pr-base .li small,.pr-row small{display:block}
+.pr-base .li.in label small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.pr-base .li.in input{width:80px;text-align:right}
+.pr-det summary{cursor:pointer;color:var(--lav-t);font-size:13px;padding:4px 0}
+.pr-v{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.pr-up{color:#25A244;font-style:normal;font-weight:700}.pr-dn{color:#B23A3A;font-style:normal;font-weight:700}
+.pr-res{gap:0}
