@@ -1,14 +1,14 @@
 // Precificação: preço que cada serviço deve ter, a partir dos custos gerais (despesas da app), das horas de trabalho,
 // dos produtos gastos (do stock) e do lucro que se quer.
-// settings.precif = { ocup, horas?, acerto, lucroModo: 'pct'|'mes', lucroPct, lucroMes }
+// settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'pct'|'mes', lucroPct, lucroMes }
 // service.custoProd = [{ productId, q }] (q em unidades do produto, pode ser 0,5); service.minCusto = minutos a contar (por defeito a duração)
 import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
-import { h, icon, eur, num, money, sheet, sheetHead, toast, today, periodOf, MS, toMin } from './util.js';
+import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin } from './util.js';
 
-const DEF = { ocup: 80, acerto: 0, lucroModo: 'pct', lucroPct: 30, lucroMes: 1500 };
+const DEF = { acerto: 0, lucroModo: 'pct', lucroPct: 30, lucroMes: 1500 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
 const guarda = patch => db.saveSettings({ precif: Object.assign({}, db.settings().precif || {}, patch) });
 const r2 = v => Math.round(v * 100) / 100;
@@ -24,13 +24,36 @@ function horasAbertas() {
   const min = M.horarioSemana().reduce((t, x) => t + (x ? Math.max(0, toMin(x.fim) - toMin(x.ini)) : 0), 0);
   return min / 60 * 52 / 12;
 }
+// Pela agenda dos últimos 90 dias (até ontem): horas abertas reais (horário do dia sem dias fechados, feriados e bloqueios)
+// e ocupação = tempo com clientes (sem faltas nem desmarcações; sobrepostas contam uma vez) ÷ horas abertas reais
+export const DIAS = 90;
+const junta = L => { L.sort((a, b) => a[0] - b[0]); const R = []; for (const x of L) { const u = R[R.length - 1]; if (u && x[0] <= u[1]) u[1] = Math.max(u[1], x[1]); else R.push(x.slice()); } return R; };
+const soma = L => L.reduce((t, x) => t + x[1] - x[0], 0);
+export function daAgenda() {
+  const fim = addIso(todayIso(), -1), ini = addIso(fim, -(DIAS - 1)), porDia = {};
+  for (const b of M.bookings()) if (b.data >= ini && b.data <= fim && M.active(b) && b.estado !== 'falta') (porDia[b.data] = porDia[b.data] || []).push(b);
+  let aberto = 0, ocup = 0, nb = 0;
+  for (let d = ini; d <= fim; d = addIso(d, 1)) {
+    const hr = M.horario(d); if (!hr.aberto) continue;
+    const blq = junta(M.dayBlocks(d).map(k => [Math.max(hr.ini, toMin(k.inicio)), Math.min(hr.fim, toMin(k.fim))]).filter(x => x[1] > x[0]));
+    const ab = hr.fim - hr.ini - soma(blq); if (ab <= 0) continue;
+    aberto += ab;
+    const bs = porDia[d] || []; nb += bs.length;
+    // tempo com clientes dentro do horário aberto (fora dos bloqueios)
+    let oc = junta(bs.flatMap(M.partes).map(x => [Math.max(hr.ini, x.ini), Math.min(hr.fim, x.fim)]).filter(x => x[1] > x[0]));
+    ocup += soma(oc) - soma(junta(oc.flatMap(o => blq.map(k => [Math.max(o[0], k[0]), Math.min(o[1], k[1])]).filter(x => x[1] > x[0]))));
+  }
+  if (!aberto || !nb) return null;
+  return { horasMes: aberto / 60 * (365 / 12) / DIAS, ocup: Math.min(100, Math.round(ocup / aberto * 100)), nb, ini, fim };
+}
 export function base() {
-  const c = conf(), d = despesasMes(), abertas = horasAbertas();
-  const horas = c.horas > 0 ? +c.horas : abertas * (c.ocup / 100);
+  const c = conf(), d = despesasMes(), ag = daAgenda(), horario = horasAbertas(), abertas = ag ? ag.horasMes : horario;
+  const ocupAuto = ag ? ag.ocup : 80, ocup = c.ocup > 0 ? +c.ocup : ocupAuto;
+  const horas = c.horas > 0 ? +c.horas : abertas * (ocup / 100);
   const custos = d.tot + (+c.acerto || 0);
   const custoMin = horas > 0 ? custos / (horas * 60) : 0;
   const lucroMin = c.lucroModo === 'mes' && horas > 0 ? (+c.lucroMes || 0) / (horas * 60) : 0;
-  return { c, d, abertas, horas, custos, custoMin, lucroMin };
+  return { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin, lucroMin };
 }
 export const precoUnProd = p => S.precoUn(p);
 export function prodCusto(s) {
@@ -57,8 +80,8 @@ export function renderPrecos(el) {
       <div class="li tot"><span>Total de custos</span><span>${eur(B.custos)}</span></div>
     </div>
     <div class="card pr-base">
-      <div class="li"><span><b>Horas abertas por mês</b><small>Pelo horário de trabalho (Definições)</small></span><span>${money(B.abertas).replace(',00', '')} h</span></div>
-      <div class="li in"><label for="pr-oc">Ocupação<small>parte das horas com clientes</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup}"> %</span></div>
+      <div class="li"><span><b>Horas abertas por mês</b><small>${B.ag ? `Pela agenda dos últimos ${DIAS} dias: horário sem dias fechados, feriados e bloqueios (só pelo horário seriam ${money(B.horario).replace(',00', '')} h)` : 'Pelo horário de trabalho (ainda sem marcações nos últimos ' + DIAS + ' dias)'}</small></span><span>${money(B.abertas).replace(',00', '')} h</span></div>
+      <div class="li in"><label for="pr-oc">Ocupação<small>${c.ocup > 0 ? `escrita à mão · ${B.ag ? 'pela agenda: ' + B.ocupAuto + ' % · ' : ''}apaga para usar a ${B.ag ? 'da agenda' : 'de 80 %'}` : B.ag ? `pela agenda: tempo com clientes ÷ horas abertas (${B.ag.nb} marcações)` : 'ainda sem dados da agenda: 80 %'}</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup > 0 ? c.ocup : ''}" placeholder="${B.ocupAuto}"> %</span></div>
       <div class="li in"><label for="pr-hr">Horas com clientes por mês<small>${c.horas > 0 ? 'escrito à mão · apaga para usar a ocupação' : 'calculado; podes escrever outro valor'}</small></label><span><input id="pr-hr" inputmode="decimal" value="${c.horas > 0 ? money(c.horas).replace(',00', '') : ''}" placeholder="${money(B.horas).replace(',00', '')}"> h</span></div>
       <div class="li tot"><span>Custo por hora</span><span>${eur(B.custoMin * 60)}</span></div>
     </div>
@@ -76,7 +99,7 @@ export function renderPrecos(el) {
   const q = s => el.querySelector(s);
   const ao = (sel, k, f) => { const i = q(sel); if (i) i.onchange = () => guarda({ [k]: f(i.value) }); };
   ao('#pr-ac', 'acerto', v => Math.max(0, num(v)));
-  ao('#pr-oc', 'ocup', v => Math.min(100, Math.max(1, Math.round(num(v)) || DEF.ocup)));
+  ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0)); // vazio = o da agenda
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
   ao('#pr-lm', 'lucroMes', v => Math.max(0, num(v)));
   ao('#pr-lp', 'lucroPct', v => Math.min(95, Math.max(0, num(v))));
