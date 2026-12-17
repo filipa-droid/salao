@@ -1,6 +1,6 @@
 // Precificação: preço que cada serviço deve ter, a partir dos custos gerais (despesas da app), das horas de trabalho,
 // dos produtos gastos (do stock) e do lucro que se quer.
-// settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'pct'|'mes', lucroPct, lucroMes }
+// settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'base'|'hora', base (id do serviço de referência), lucroHora }
 // service.custoProd = [{ productId, q }] (q em unidades do produto, pode ser 0,5); service.minCusto = minutos a contar (por defeito a duração)
 import * as db from './db.js';
 import * as M from './model.js';
@@ -8,7 +8,7 @@ import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
 import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin } from './util.js';
 
-const DEF = { acerto: 0, lucroModo: 'pct', lucroPct: 30, lucroMes: 1500 };
+const DEF = { acerto: 0, lucroModo: 'base', lucroHora: 25 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
 const guarda = patch => db.saveSettings({ precif: Object.assign({}, db.settings().precif || {}, patch) });
 const r2 = v => Math.round(v * 100) / 100;
@@ -52,8 +52,12 @@ export function base() {
   const horas = c.horas > 0 ? +c.horas : abertas * (ocup / 100);
   const custos = d.tot + (+c.acerto || 0);
   const custoMin = horas > 0 ? custos / (horas * 60) : 0;
-  const lucroMin = c.lucroModo === 'mes' && horas > 0 ? (+c.lucroMes || 0) / (horas * 60) : 0;
-  return { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin, lucroMin };
+  const B = { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin };
+  // lucro por hora que se quer: o do serviço base (por defeito o «corte normal») ao preço atual, ou um valor escrito
+  const sv = M.services();
+  B.base = (c.base && sv.find(x => x.id === c.base)) || sv.find(x => /corte\s+normal/i.test(x.nome)) || sv[0] || null;
+  B.alvoH = c.lucroModo === 'hora' ? (+c.lucroHora || 0) : B.base ? lucroHora(B.base, B) : 0;
+  return B;
 }
 export const precoUnProd = p => S.precoUn(p);
 export function prodCusto(s) {
@@ -61,11 +65,13 @@ export function prodCusto(s) {
 }
 export const minutos = s => (s.minCusto > 0 ? +s.minCusto : +s.dur || 0);
 // preço sem arredondar e sugerido (arredondado para cima a 0,50 €)
+// lucro por hora de um serviço ao preço atual: (preço − custo do tempo − produtos) ÷ horas
+function lucroHora(s, B) { const min = minutos(s); return min > 0 ? ((+s.preco || 0) - min * B.custoMin - prodCusto(s)) / (min / 60) : 0; }
+// preço para dar o mesmo lucro por hora que o alvo (arredondado para cima a 0,50 €)
 export function calcula(s, B = base()) {
   const min = minutos(s), prod = prodCusto(s), tempo = min * B.custoMin, custo = tempo + prod;
-  const pct = Math.min(95, Math.max(0, +B.c.lucroPct || 0)) / 100;
-  const preco = B.c.lucroModo === 'mes' ? custo + min * B.lucroMin : custo / (1 - pct);
-  return { min, prod, tempo, custo, lucro: preco - custo, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
+  const preco = custo + B.alvoH * min / 60, atual = +s.preco || 0;
+  return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: lucroHora(s, B), preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
 
 export function renderPrecos(el) {
@@ -86,23 +92,25 @@ export function renderPrecos(el) {
       <div class="li tot"><span>Custo por hora</span><span>${eur(B.custoMin * 60)}</span></div>
     </div>
     <div class="card pr-base">
-      <div class="fld"><label>Lucro</label><div class="chips" data-lm><button class="chip${c.lucroModo === 'pct' ? ' on' : ''}" data-m="pct">% do preço</button><button class="chip${c.lucroModo === 'mes' ? ' on' : ''}" data-m="mes">€ por mês</button></div></div>
-      ${c.lucroModo === 'mes'
-        ? `<div class="li in"><label for="pr-lm">Lucro que queres por mês<small>reparte-se pelas horas com clientes: ${eur(B.lucroMin * 60)} por hora</small></label><span><input id="pr-lm" inputmode="decimal" value="${money(c.lucroMes)}"> €</span></div>`
-        : `<div class="li in"><label for="pr-lp">Margem de lucro<small>parte do preço que fica de lucro</small></label><span><input id="pr-lp" inputmode="decimal" value="${c.lucroPct}"> %</span></div>`}
+      <div class="fld"><label>Lucro por hora de referência</label><div class="chips" data-lm><button class="chip${c.lucroModo !== 'hora' ? ' on' : ''}" data-m="base">Igual a um serviço</button><button class="chip${c.lucroModo === 'hora' ? ' on' : ''}" data-m="hora">Escrevo o valor</button></div></div>
+      ${c.lucroModo === 'hora'
+        ? `<div class="li in"><label for="pr-lh">Lucro que queres por hora</label><span><input id="pr-lh" inputmode="decimal" value="${money(c.lucroHora)}"> €</span></div>`
+        : `<div class="fld"><label for="pr-bs">Serviço base</label><select id="pr-bs">${sv.map(x => `<option value="${x.id}"${B.base && x.id === B.base.id ? ' selected' : ''}>${h(x.nome)} · ${eur(x.preco)} · ${minutos(x)} min</option>`).join('')}</select></div>
+          ${B.base ? (r => `<div class="li"><span><small>${h(B.base.nome)}: ${eur(r.atual)} − tempo ${eur(r.tempo)} − produtos ${eur(r.prod)} = ${eur(r.lucro)} em ${r.min} min</small></span></div>`)(calcula(B.base, B)) : ''}`}
+      <div class="li tot"><span>Lucro por hora</span><span>${eur(B.alvoH)}</span></div>
     </div>
-    <p class="hint">Preço sugerido = (minutos × custo por minuto + produtos) + lucro, arredondado para cima a 0,50 €. Sem IVA. Toca num serviço para escolher os produtos que gasta e os minutos a contar.</p>
+    <p class="hint">Em cada serviço: o lucro por hora que dá ao preço atual (verde = igual ou acima da referência, vermelho = abaixo) e o preço que daria o mesmo lucro por hora (arredondado a 0,50 €, sem IVA). Toca num serviço para escolher os produtos que gasta e os minutos a contar.</p>
     ${Object.keys(byCat).map(cat => `<div class="card"><div class="ghd">${h(cat)}</div>${byCat[cat].map(s => {
-      const r = calcula(s, B), dif = r.sug - (+s.preco || 0), semP = !(s.custoProd || []).length;
-      return `<button class="li btnli pr-row" data-s="${s.id}"><span><b>${h(s.nome)}</b><small>${r.min} min · custo ${eur(r.custo)}${semP ? ' · <i>sem produtos</i>' : ' · produtos ' + eur(r.prod)}</small></span><span class="pr-v"><b>${eur(r.sug)}</b><small>agora ${eur(s.preco)}${Math.abs(dif) >= 0.5 ? ` <i class="${dif > 0 ? 'pr-up' : 'pr-dn'}">${dif > 0 ? '+' : '−'}${eur(Math.abs(dif))}</i>` : ''}</small></span></button>`;
+      const r = calcula(s, B), dif = r.sug - r.atual, semP = !(s.custoProd || []).length, ok = r.lucroH >= B.alvoH - 0.5;
+      return `<button class="li btnli pr-row" data-s="${s.id}"><span><b>${h(s.nome)}${B.base && s.id === B.base.id && c.lucroModo !== 'hora' ? ' <small class="pill">base</small>' : ''}</b><small>${eur(r.atual)} · ${r.min} min${semP ? ' · <i>sem produtos</i>' : ' · produtos ' + eur(r.prod)}</small></span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b><small>${Math.abs(dif) >= 0.5 ? `para igualar: ${eur(r.sug)}` : 'consistente ✓'}</small></span></button>`;
     }).join('')}</div>`).join('') || '<p class="muted">Ainda não tens serviços.</p>'}`;
   const q = s => el.querySelector(s);
   const ao = (sel, k, f) => { const i = q(sel); if (i) i.onchange = () => guarda({ [k]: f(i.value) }); };
   ao('#pr-ac', 'acerto', v => Math.max(0, num(v)));
   ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0)); // vazio = o da agenda
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
-  ao('#pr-lm', 'lucroMes', v => Math.max(0, num(v)));
-  ao('#pr-lp', 'lucroPct', v => Math.min(95, Math.max(0, num(v))));
+  ao('#pr-lh', 'lucroHora', v => Math.max(0, num(v)));
+  ao('#pr-bs', 'base', v => v);
   q('[data-lm]').onclick = e => { const b = e.target.closest('[data-m]'); if (b) guarda({ lucroModo: b.dataset.m }); };
   el.querySelectorAll('[data-s]').forEach(b => (b.onclick = () => servSheet(db.get('services', b.dataset.s))));
 }
@@ -119,10 +127,11 @@ function servSheet(s0) {
   const q = x => pn.querySelector(x), res = q('[data-res]'), its = q('[data-its]');
   const conta = () => {
     s.minCusto = num(q('#ps-m').value) || 0;
-    const r = calcula(s);
+    const B = base(), r = calcula(s, B);
     q('[data-tot]').innerHTML = `<div class="li"><span>Tempo (${r.min} min)</span><span>${eur(r.tempo)}</span></div><div class="li"><span>Produtos</span><span>${eur(r.prod)}</span></div>
-      <div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div><div class="li"><span>Lucro</span><span>${eur(r.lucro)}</span></div>
-      <div class="li tot"><span>Preço sugerido</span><span>${eur(r.sug)}</span></div><small class="muted">Preço atual: ${eur(s0.preco)}</small>`;
+      <div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div><div class="li"><span>Preço atual</span><span>${eur(r.atual)}</span></div>
+      <div class="li"><span>Lucro a este preço</span><span>${eur(r.lucro)} · <b class="${r.lucroH >= B.alvoH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b></span></div>
+      <div class="li tot"><span>Preço para ${eur(B.alvoH)}/h</span><span>${eur(r.sug)}</span></div>`;
   };
   const lista = () => {
     its.innerHTML = s.custoProd.map((x, k) => { const p = db.get('products', x.productId), un = p ? precoUnProd(p) : 0;
