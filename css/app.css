@@ -704,3 +704,4 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .pr-pc{min-width:52px;text-align:right;font-size:13px}
 .pr-ps{margin-top:8px;font-size:14px}
 .pr-ft{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+.pr-av{background:var(--field);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:0}.pr-av .li{padding:4px 0;font-size:13.5px}.pr-av .li.tot{font-size:14px}.pr-av>b{font-size:14px;margin-bottom:4px}
