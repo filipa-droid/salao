@@ -8,6 +8,8 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 
 ## Regras que não se podem quebrar
 
+- **Quando não souberes quanto vem na embalagem de um produto, pergunta à dona** (não inventes tamanhos). Na app, a Precificação também pergunta (`perguntaTam`) ao juntar um produto sem tamanho.
+
 - **Os dados das clientes vivem só no aparelho (IndexedDB).** Nunca pôr dados reais de clientes no repositório (é público), em ficheiros de teste, em capturas de ecrã ou em serviços externos. Nomes e preços de produtos não são dados de clientes.
 - Nunca incluir dados pessoais da utilizadora (email, etc.) em pedidos a serviços externos nem em commits.
 - Há commits de outras pessoas no repositório (ex.: uma cópia de segurança para NAS). **Nunca descartar commits de outros**: antes de publicar, sempre `git pull --rebase`. Nada de `push --force` nem reescrita de histórico sem autorização explícita.
@@ -16,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v141`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v142`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".

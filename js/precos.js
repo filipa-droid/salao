@@ -181,8 +181,25 @@ export function renderPrecos(el) {
       pr.innerHTML = R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') || (w.length ? '<p class="muted">Nada encontrado no stock</p>' : '');
       pr.hidden = !w.length;
     };
-    pr.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const p = db.get('products', b.dataset.p);
+    pr.onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; let p = db.get('products', b.dataset.p);
+      if (!tamNum(p)) { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
       let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
   });
   if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] [data-q]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
+}
+
+// Pergunta quanto vem na embalagem (quando o produto não tem tamanho no stock nem no nome); grava em product.tam
+function perguntaTam(p) {
+  return new Promise(res => {
+    let feito = false;
+    const pn = sheet(sheetHead('Quanto vem na embalagem?') + `<div class="form"><p><b>${h(p.nome)}</b><br><small class="muted">${h(S.catKey(p))}</small></p>
+      <div class="row2"><div class="fld"><label for="pt-v">Quantidade</label><input id="pt-v" inputmode="decimal" placeholder="ex.: 1000" autofocus></div>
+      <div class="fld"><label for="pt-u">Unidade</label><select id="pt-u"><option value="ml">ml</option><option value="g">g</option><option value="L">L</option><option value="kg">kg</option></select></div></div>
+      <button class="btn primary big" data-ok>Guardar</button><button class="link" data-close>Não sei agora</button></div>`, { onClose: () => { if (!feito) res(false); } });
+    pn.querySelector('[data-ok]').onclick = async () => {
+      const v = num(pn.querySelector('#pt-v').value), u = pn.querySelector('#pt-u').value;
+      if (!(v > 0)) { toast('Escreve quanto vem na embalagem'); return; }
+      await db.put('products', Object.assign(p, { tam: money(v).replace(/,00$/, '') + ' ' + u })); feito = true; toast('Guardado no produto: ' + p.tam); res(true); pn.close();
+    };
+  });
 }
