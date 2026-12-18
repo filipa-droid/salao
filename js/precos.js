@@ -1,14 +1,17 @@
 // Precificação: preço que cada serviço deve ter, a partir dos custos gerais (despesas da app), das horas de trabalho,
 // dos produtos gastos (do stock) e do lucro que se quer.
-// settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'base'|'hora', base (id do serviço de referência), lucroHora }
-// service.custoProd = [{ productId, g }] (gramas/ml gastos; custo = g ÷ tamanho da embalagem × preço por un.; linhas antigas com q (unidades) não contam até terem gramas); service.minCusto = minutos a contar (por defeito a duração)
+// settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'base'|'hora', base (id do item de referência), lucroHora,
+//   pump (ml por pump, por defeito), colher (ml por colher de sopa), itens: lista própria de serviços a precificar }
+// item = { id, nome, preco, min, sid? (serviço do precário de onde veio), prods: [{ productId, q, un: 'g'|'ml'|'pump'|'colher' }] }
+// g e ml contam igual (densidade ≈ 1). Custo de um produto = q × (ml da unidade) ÷ tamanho da embalagem × preço da embalagem.
+// product.pumpMl = ml de um pump desse produto (se for diferente do valor geral)
 import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
-import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin, norm } from './util.js';
+import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin, norm, confirmBox } from './util.js';
 
-const DEF = { despesas: false, acerto: 0, lucroModo: 'base', lucroHora: 25 };
+const DEF = { despesas: false, acerto: 0, lucroModo: 'base', lucroHora: 25, pump: 3, colher: 15 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
 const guarda = patch => db.saveSettings({ precif: Object.assign({}, db.settings().precif || {}, patch) });
 const r2 = v => Math.round(v * 100) / 100;
@@ -53,13 +56,15 @@ export function base() {
   const custos = d.tot + (+c.acerto || 0);
   const custoMin = c.despesas && horas > 0 ? custos / (horas * 60) : 0; // por agora, por defeito, sem despesas do salão
   const B = { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin };
-  // lucro por hora que se quer: o do serviço base (por defeito o «corte normal») ao preço atual, ou um valor escrito
-  const sv = M.services();
-  B.base = (c.base && sv.find(x => x.id === c.base)) || sv.find(x => /corte\s+normal/i.test(x.nome)) || sv[0] || null;
-  B.alvoH = c.lucroModo === 'hora' ? (+c.lucroHora || 0) : B.base ? lucroHora(B.base, B) : 0;
+  // lucro por hora que se quer: o do serviço base da lista (por defeito o «corte normal») ao preço dele, ou um valor escrito
+  const L = itens();
+  B.base = (c.base && L.find(x => x.id === c.base)) || L.find(x => /corte\s+normal/i.test(x.nome)) || L[0] || null;
+  B.alvoH = 0; B.alvoH = c.lucroModo === 'hora' ? (+c.lucroHora || 0) : B.base ? calcula(B.base, B).lucroH : 0;
   return B;
 }
 export const precoUnProd = p => S.precoUn(p);
+export const itens = () => (db.settings().precif || {}).itens || [];
+const guardaItens = L => guarda({ itens: L });
 // tamanho da embalagem em g/ml: do campo «Tamanho» do produto (ex.: «60 ml», «1 L», «500gr»), senão do nome
 export function tamNum(p) {
   for (const t of [p && p.tam, p && p.nome]) {
@@ -68,125 +73,116 @@ export function tamNum(p) {
   }
   return 0;
 }
-// custo de uma linha: sempre em gramas/ml (g ÷ tamanho da embalagem × preço da embalagem). Nada conta como unidade:
-// linhas antigas em unidades (q) não contam até se escreverem as gramas
-export function linhaCusto(x, tam) {
-  const p = db.get('products', x.productId); if (!p || x.g == null || x.g === '') return 0;
-  const t = tam || tamNum(p); return t > 0 ? (+x.g || 0) / t * precoUnProd(p) : 0;
+export const UN = { g: 'g', ml: 'ml', pump: 'pump', colher: 'colher de sopa' };
+// ml (≈ g) de uma unidade
+export function fator(p, un, c = conf()) { return un === 'pump' ? (+(p && p.pumpMl) || +c.pump || 3) : un === 'colher' ? (+c.colher || 15) : 1; }
+// unidade por defeito ao juntar: champô → pump; máscara/tratamento/condicionador → colher; o resto em gramas
+const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
+export function linhaCusto(x, c = conf()) {
+  const p = db.get('products', x.productId); if (!p || x.q === '' || x.q == null) return 0;
+  const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-export const faltaG = s => (s.custoProd || []).some(x => { const p = db.get('products', x.productId); return p && (x.g == null || x.g === '' || !tamNum(p)); });
-export function prodCusto(s, tams = {}) { return (s.custoProd || []).reduce((t, x) => t + linhaCusto(x, tams[x.productId]), 0); }
-export const minutos = s => (s.minCusto > 0 ? +s.minCusto : +s.dur || 0);
-// preço sem arredondar e sugerido (arredondado para cima a 0,50 €)
-// lucro por hora de um serviço ao preço atual: (preço − custo do tempo − produtos) ÷ horas
-function lucroHora(s, B) { const min = minutos(s); return min > 0 ? ((+s.preco || 0) - min * B.custoMin - prodCusto(s)) / (min / 60) : 0; }
-// preço para dar o mesmo lucro por hora que o alvo (arredondado para cima a 0,50 €)
-export function calcula(s, B = base(), tams) {
-  const min = minutos(s), prod = prodCusto(s, tams), tempo = min * B.custoMin, custo = tempo + prod;
-  const preco = custo + B.alvoH * min / 60, atual = +s.preco || 0;
+const falta = x => { const p = db.get('products', x.productId); return !p ? '' : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+export function calcula(it, B = base()) {
+  const c = B.c, min = +it.min || 0, prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
+  const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
   return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: min > 0 ? (atual - custo) / (min / 60) : 0, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
 
+let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 export function renderPrecos(el) {
-  const B = base(), c = B.c;
-  const sv = M.services(), byCat = {};
-  sv.forEach(s => (byCat[s.cat || 'Outros'] = byCat[s.cat || 'Outros'] || []).push(s));
-  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">Os serviços estão consistentes? Lucro por hora de cada um</p></div></header>
-    <div class="card pr-base"><div class="fld"><label>Despesas do salão</label><div class="chips" data-dp><button class="chip${c.despesas ? '' : ' on'}" data-v="0">Não contar</button><button class="chip${c.despesas ? ' on' : ''}" data-v="1">Contar</button></div></div>
-      <small class="muted">${c.despesas ? 'Conta o custo por hora do salão (renda, luz…) em cada serviço.' : 'Só conta o preço, o tempo e os produtos de cada serviço.'}</small></div>
-    ${c.despesas ? `<div class="card pr-base">
-      <div class="li"><span><b>Custos gerais por mês</b><small>Despesas gerais de ${h(B.d.mes)}${B.d.L.length ? '' : ' · ainda sem despesas'} · <a href="#/despesas">ver</a></small></span><span>${eur(B.d.tot)}</span></div>
-      ${B.d.L.length ? `<details class="pr-det"><summary>${B.d.L.length} ${B.d.L.length === 1 ? 'despesa' : 'despesas'}</summary>${B.d.L.map(x => `<div class="li"><span>${h(x.nome)}<small>${h(x.cat)}</small></span><span>${eur(x.v)}</span></div>`).join('')}</details>` : ''}
-      <div class="li in"><label for="pr-ac">Outros custos por mês<small>que não estão nas despesas (ex.: o teu ordenado)</small></label><span><input id="pr-ac" inputmode="decimal" value="${c.acerto ? money(c.acerto) : ''}" placeholder="0,00"> €</span></div>
-      <div class="li tot"><span>Total de custos</span><span>${eur(B.custos)}</span></div>
-    </div>
-    <div class="card pr-base">
-      <div class="li"><span><b>Horas abertas por mês</b><small>${B.ag ? `Pela agenda dos últimos ${DIAS} dias: horário sem dias fechados, feriados e bloqueios (só pelo horário seriam ${money(B.horario).replace(',00', '')} h)` : 'Pelo horário de trabalho (ainda sem marcações nos últimos ' + DIAS + ' dias)'}</small></span><span>${money(B.abertas).replace(',00', '')} h</span></div>
-      <div class="li in"><label for="pr-oc">Ocupação<small>${c.ocup > 0 ? `escrita à mão · ${B.ag ? 'pela agenda: ' + B.ocupAuto + ' % · ' : ''}apaga para usar a ${B.ag ? 'da agenda' : 'de 80 %'}` : B.ag ? `pela agenda: tempo com clientes ÷ horas abertas (${B.ag.nb} marcações)` : 'ainda sem dados da agenda: 80 %'}</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup > 0 ? c.ocup : ''}" placeholder="${B.ocupAuto}"> %</span></div>
-      <div class="li in"><label for="pr-hr">Horas com clientes por mês<small>${c.horas > 0 ? 'escrito à mão · apaga para usar a ocupação' : 'calculado; podes escrever outro valor'}</small></label><span><input id="pr-hr" inputmode="decimal" value="${c.horas > 0 ? money(c.horas).replace(',00', '') : ''}" placeholder="${money(B.horas).replace(',00', '')}"> h</span></div>
-      <div class="li tot"><span>Custo por hora</span><span>${eur(B.custoMin * 60)}</span></div>
-    </div>` : ''}
-    <div class="card pr-base">
+  const B = base(), c = B.c, L = itens();
+  const ml = v => money(v).replace(/,00$/, '');
+  el.innerHTML = `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">Custo e lucro por hora dos serviços que queres precificar</p></div></header>
+    <div class="card pr-add"><label for="pr-nv"><b>Juntar serviço</b></label><input id="pr-nv" placeholder="Do precário ou escreve um novo…" autocomplete="off"><div class="card res-list" data-nvres hidden></div></div>
+    ${L.length ? '' : '<p class="muted">A lista está vazia. Junta serviços acima: do precário (vêm com o preço e a duração) ou escritos à mão.</p>'}
+    ${L.map(it => {
+      const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
+      return `<div class="card pr-it" data-it="${it.id}">
+        <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
+        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>Tempo <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
+        <div class="pr-prods">${(it.prods || []).map((x, k) => { const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
+          return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) : 'sem preço') + (t ? ' / ' + ml(t) + ' ml' : '') : ''}${x.un === 'pump' || x.un === 'colher' ? ` · 1 ${UN[x.un]} = ${ml(fator(p, x.un, c))} ml` : ''}</small>
+            ${p && !t ? `<label class="pr-tam">Embalagem de <input data-tam inputmode="decimal" placeholder="ex.: 1000"> g/ml</label>` : ''}
+            ${p && x.un === 'pump' ? `<label class="pr-tam">1 pump deste = <input data-pump inputmode="decimal" value="${p.pumpMl ? ml(p.pumpMl) : ''}" placeholder="${ml(c.pump)}"> ml</label>` : ''}</div>
+            <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="0" aria-label="Quantidade"><select data-un aria-label="Unidade">${Object.entries(UN).map(([k2, v]) => `<option value="${k2}"${x.un === k2 ? ' selected' : ''}>${v}</option>`).join('')}</select>
+            <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`; }).join('')}
+          <input class="pr-ps" data-ps placeholder="+ Juntar produto do stock…" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>
+        <div class="pr-ft"><span>Produtos <b>${eur(r.prod)}</b>${c.despesas ? ` · salão ${eur(r.tempo)}` : ''} · fica <b>${eur(r.lucro)}</b></span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div>
+      </div>`;
+    }).join('')}
+    ${L.length ? `<div class="card pr-base">
       <div class="fld"><label>Lucro por hora de referência</label><div class="chips" data-lm><button class="chip${c.lucroModo !== 'hora' ? ' on' : ''}" data-m="base">Igual a um serviço</button><button class="chip${c.lucroModo === 'hora' ? ' on' : ''}" data-m="hora">Escrevo o valor</button></div></div>
       ${c.lucroModo === 'hora'
         ? `<div class="li in"><label for="pr-lh">Lucro que queres por hora</label><span><input id="pr-lh" inputmode="decimal" value="${money(c.lucroHora)}"> €</span></div>`
-        : `<div class="fld"><label for="pr-bs">Serviço base</label><select id="pr-bs">${sv.map(x => `<option value="${x.id}"${B.base && x.id === B.base.id ? ' selected' : ''}>${h(x.nome)} · ${eur(x.preco)} · ${minutos(x)} min</option>`).join('')}</select></div>
-          ${B.base ? (r => `<div class="li"><span><small>${h(B.base.nome)}: ${eur(r.atual)}${c.despesas ? ' − tempo ' + eur(r.tempo) : ''} − produtos ${eur(r.prod)} = ${eur(r.lucro)} em ${r.min} min</small></span></div>`)(calcula(B.base, B)) : ''}`}
+        : `<div class="fld"><label for="pr-bs">Serviço base</label><select id="pr-bs">${L.map(x => `<option value="${x.id}"${B.base && x.id === B.base.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>`}
       <div class="li tot"><span>Lucro por hora</span><span>${eur(B.alvoH)}</span></div>
-    </div>
-    <p class="hint">Em cada serviço: o lucro por hora que dá ao preço atual (verde = igual ou acima da referência, vermelho = abaixo) e o preço que daria o mesmo lucro por hora (arredondado a 0,50 €, sem IVA). Toca num serviço para escolher os produtos que gasta e os minutos a contar.</p>
-    ${Object.keys(byCat).map(cat => `<div class="card"><div class="ghd">${h(cat)}</div>${byCat[cat].map(s => {
-      const r = calcula(s, B), dif = r.sug - r.atual, semP = !(s.custoProd || []).length, fg = faltaG(s), ok = r.lucroH >= B.alvoH - 0.5;
-      return `<button class="li btnli pr-row" data-s="${s.id}"><span><b>${h(s.nome)}${B.base && s.id === B.base.id && c.lucroModo !== 'hora' ? ' <small class="pill">base</small>' : ''}</b><small>${eur(r.atual)} · ${r.min} min${semP ? ' · <i>sem produtos</i>' : ' · produtos ' + eur(r.prod)}${fg ? ' · <i class="pr-dn">faltam gramas</i>' : ''}</small></span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b><small>${Math.abs(dif) >= 0.5 ? `para igualar: ${eur(r.sug)}` : 'consistente ✓'}</small></span></button>`;
-    }).join('')}</div>`).join('') || '<p class="muted">Ainda não tens serviços.</p>'}`;
+      <small class="muted">Verde = dá o mesmo lucro por hora ou mais; vermelho = menos. «Para igualar» = preço que daria o mesmo (arredondado a 0,50 €, sem IVA).</small></div>` : ''}
+    <div class="card pr-base"><b>Conversões</b>
+      <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
+      <div class="li in"><label for="pr-pp">1 pump<small>por defeito; cada produto pode ter o seu</small></label><span><input id="pr-pp" inputmode="decimal" value="${ml(c.pump)}"> ml</span></div>
+      <small class="muted">Gramas e ml contam igual (em cremes, máscaras e champôs a diferença é pequena). Para acertar um pump: carrega 5 vezes para uma colher de sopa (15 ml) e vê quantas enche.</small></div>
+    <div class="card pr-base"><div class="fld"><label>Despesas do salão</label><div class="chips" data-dp><button class="chip${c.despesas ? '' : ' on'}" data-v="0">Não contar</button><button class="chip${c.despesas ? ' on' : ''}" data-v="1">Contar</button></div></div>
+      <small class="muted">${c.despesas ? 'Conta o custo por hora do salão (renda, luz…) em cada serviço.' : 'Só conta o preço, o tempo e os produtos de cada serviço.'}</small>
+    ${c.despesas ? `
+      <div class="li"><span><b>Custos gerais por mês</b><small>Despesas gerais de ${h(B.d.mes)}${B.d.L.length ? '' : ' · ainda sem despesas'} · <a href="#/despesas">ver</a></small></span><span>${eur(B.d.tot)}</span></div>
+      <div class="li in"><label for="pr-ac">Outros custos por mês<small>que não estão nas despesas (ex.: o teu ordenado)</small></label><span><input id="pr-ac" inputmode="decimal" value="${c.acerto ? money(c.acerto) : ''}" placeholder="0,00"> €</span></div>
+      <div class="li"><span><b>Horas abertas por mês</b><small>${B.ag ? `Pela agenda dos últimos ${DIAS} dias (sem dias fechados, feriados e bloqueios)` : 'Pelo horário de trabalho'}</small></span><span>${ml(B.abertas)} h</span></div>
+      <div class="li in"><label for="pr-oc">Ocupação<small>${B.ag ? 'pela agenda: ' + B.ocupAuto + ' %' : 'sem dados da agenda: 80 %'}${c.ocup > 0 ? ' · escrita à mão' : ''}</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup > 0 ? c.ocup : ''}" placeholder="${B.ocupAuto}"> %</span></div>
+      <div class="li in"><label for="pr-hr">Horas com clientes por mês</label><span><input id="pr-hr" inputmode="decimal" value="${c.horas > 0 ? ml(c.horas) : ''}" placeholder="${ml(B.horas)}"> h</span></div>
+      <div class="li tot"><span>Custo do salão por hora</span><span>${eur(B.custoMin * 60)}</span></div>` : ''}</div>`;
   const q = s => el.querySelector(s);
   const ao = (sel, k, f) => { const i = q(sel); if (i) i.onchange = () => guarda({ [k]: f(i.value) }); };
   ao('#pr-ac', 'acerto', v => Math.max(0, num(v)));
-  ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0)); // vazio = o da agenda
+  ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0));
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
   ao('#pr-lh', 'lucroHora', v => Math.max(0, num(v)));
   ao('#pr-bs', 'base', v => v);
+  ao('#pr-cl', 'colher', v => num(v) > 0 ? num(v) : 15);
+  ao('#pr-pp', 'pump', v => num(v) > 0 ? num(v) : 3);
   q('[data-dp]').onclick = e => { const b = e.target.closest('[data-v]'); if (b) guarda({ despesas: b.dataset.v === '1' }); };
-  q('[data-lm]').onclick = e => { const b = e.target.closest('[data-m]'); if (b) guarda({ lucroModo: b.dataset.m }); };
-  el.querySelectorAll('[data-s]').forEach(b => (b.onclick = () => servSheet(db.get('services', b.dataset.s))));
-}
+  const lm = q('[data-lm]'); if (lm) lm.onclick = e => { const b = e.target.closest('[data-m]'); if (b) guarda({ lucroModo: b.dataset.m }); };
 
-// Por serviço: minutos a contar e produtos gastos (pesquisa no stock, quantidade em unidades)
-function servSheet(s0) {
-  const s = JSON.parse(JSON.stringify(s0)); s.custoProd = (s.custoProd || []).map(x => {
-    if (x.g != null) return x;
-    // antigas em unidades: 1 un. era o valor por defeito (ex.: 1 L de champô) → fica por escrever; outras passam a gramas pelo tamanho
-    const p = db.get('products', x.productId), t = p ? tamNum(p) : 0;
-    return { productId: x.productId, g: x.q && x.q !== 1 && t ? r2(x.q * t) : '' };
-  }); const tams = {}; // tamanhos escritos aqui para produtos sem tamanho
-  const pn = sheet(sheetHead(s.nome) + `<div class="form">
-    <div class="li in"><label for="ps-m">Minutos a contar<small>duração do serviço: ${+s0.dur || 0} min</small></label><span><input id="ps-m" inputmode="numeric" value="${s.minCusto > 0 ? s.minCusto : ''}" placeholder="${+s0.dur || 0}"> min</span></div>
-    <div class="fld"><label for="ps-q">Produtos que gasta</label><input id="ps-q" placeholder="Pesquisar no stock…" autocomplete="off"><div class="card res-list" data-res hidden></div></div>
-    <div class="card it-list" data-its></div>
-    <div class="card pr-res" data-tot></div>
-    <button class="btn primary big" data-ok>Guardar</button></div>`);
-  const q = x => pn.querySelector(x), res = q('[data-res]'), its = q('[data-its]');
-  const conta = () => {
-    s.minCusto = num(q('#ps-m').value) || 0;
-    const B = base(); let r = calcula(s, B, tams);
-    if (B.c.lucroModo !== 'hora' && B.base && B.base.id === s0.id) { B.alvoH = r.lucroH; r = calcula(s, B, tams); } // é o serviço base: a referência muda com ele
-    q('[data-tot]').innerHTML = `${B.c.despesas ? `<div class="li"><span>Despesas do salão (${r.min} min)</span><span>${eur(r.tempo)}</span></div>` : `<div class="li"><span>Tempo</span><span>${r.min} min</span></div>`}<div class="li"><span>Produtos</span><span>${eur(r.prod)}</span></div>
-      ${B.c.despesas ? `<div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div>` : ''}<div class="li"><span>Preço atual</span><span>${eur(r.atual)}</span></div>
-      <div class="li"><span>Lucro a este preço</span><span>${eur(r.lucro)} · <b class="${r.lucroH >= B.alvoH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b></span></div>
-      <div class="li tot"><span>Preço para ${eur(B.alvoH)}/h</span><span>${eur(r.sug)}</span></div>`;
+  // juntar serviço: do precário (com preço, duração e produtos que já tenha) ou escrito à mão
+  const nv = q('#pr-nv'), nvr = q('[data-nvres]');
+  const juntar = it => { guardaItens(itens().concat([Object.assign({ id: db.uid(), prods: [] }, it)])); toast('Juntado: ' + it.nome); };
+  nv.oninput = () => {
+    const t = nv.value.trim(), w = norm(t).split(/\s+/).filter(Boolean);
+    const R = w.length ? M.services().filter(s => { const n = norm(s.nome + ' ' + (s.cat || '')); return w.every(x => n.includes(x)); }).slice(0, 12) : [];
+    nvr.innerHTML = R.map(s => `<button class="li btnli res" data-sv="${s.id}"><span>${h(s.nome)}<small>${h(s.cat || '')} · ${eur(s.preco)} · ${+s.dur || 0} min</small></span></button>`).join('')
+      + (t ? `<button class="li btnli res res-add" data-txt>${icon('plus', 16)} Juntar «${h(t)}» (escrito à mão)</button>` : '');
+    nvr.hidden = !t;
   };
-  const lista = () => {
-    its.innerHTML = s.custoProd.map((x, k) => { const p = db.get('products', x.productId), un = p ? precoUnProd(p) : 0, t = p ? tams[p.id] || tamNum(p) : 0;
-      const qv = x.g, uni = 'g';
-      return `<div class="li it-row"><span><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) + (t ? ' / ' + money(t).replace(/,00$/, '') + ' g' : '/un.') : 'sem preço no stock') : ''}<span data-lc="${k}">${p && un && (x.g == null || t) ? ' · ' + eur(linhaCusto(x, tams[x.productId])) : ''}</span></small>
-        ${p && !tamNum(p) ? `<label class="pr-tam">Embalagem de <input data-t="${k}" inputmode="decimal" value="${tams[p.id] ? money(tams[p.id]).replace(/,00$/, '') : ''}" placeholder="ex.: 60"> g/ml</label>` : ''}</span>
-        <span class="it-ctl"><input data-q="${k}" inputmode="decimal" value="${qv === '' || qv == null ? '' : money(qv).replace(/,00$/, '')}" placeholder="0" aria-label="Quantidade"><small>${uni}</small><button class="icon-btn sm" data-del="${k}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('');
-    its.hidden = !s.custoProd.length; conta();
+  nvr.onclick = e => {
+    const b = e.target.closest('[data-sv],[data-txt]'); if (!b) return;
+    if (b.dataset.sv) { const s = db.get('services', b.dataset.sv); juntar({ nome: s.nome, preco: +s.preco || 0, min: +s.minCusto || +s.dur || 0, sid: s.id, prods: (s.custoProd || []).filter(x => +x.g > 0).map(x => ({ productId: x.productId, q: +x.g, un: 'g' })) }); }
+    else juntar({ nome: nv.value.trim(), preco: 0, min: 0 });
   };
-  q('#ps-q').oninput = e => {
-    const w = norm(e.target.value.trim()).split(/\s+/).filter(Boolean); // sem acentos: «champo» encontra «Champô»
-    const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 15) : [];
-    res.innerHTML = R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) + '/un.' : ''}</small></span></button>`).join('') || (w.length ? '<p class="muted">Nada encontrado</p>' : '');
-    res.hidden = !w.length;
-  };
-  res.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const x = s.custoProd.find(y => y.productId === b.dataset.p); if (!x) s.custoProd.push({ productId: b.dataset.p, g: '' }); q('#ps-q').value = ''; res.hidden = true; lista();
-    const k = s.custoProd.findIndex(y => y.productId === b.dataset.p), i = its.querySelector(`[data-q="${k}"]`); if (i) i.focus(); };
-  // escrever não redesenha a lista (o cursor ficava perdido): só atualiza o custo da linha e o total
-  const linha = k => { const x = s.custoProd[k], e = its.querySelector(`[data-lc="${k}"]`); if (e) e.textContent = linhaCusto(x, tams[x.productId]) ? ' · ' + eur(linhaCusto(x, tams[x.productId])) : ''; };
-  its.oninput = e => {
-    const k = e.target.dataset.q, t = e.target.dataset.t;
-    if (k != null) { s.custoProd[+k].g = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; linha(+k); }
-    else if (t != null) { tams[s.custoProd[+t].productId] = Math.max(0, num(e.target.value)); linha(+t); }
-    else return;
-    conta();
-  };
-  its.onclick = e => { const d = e.target.closest('[data-del]'); if (d) { s.custoProd.splice(+d.dataset.del, 1); lista(); } };
-  q('#ps-m').oninput = conta;
-  q('[data-ok]').onclick = async () => {
-    for (const [id, v] of Object.entries(tams)) if (v > 0) { const p = db.get('products', id); if (p && !tamNum(p)) await db.put('products', Object.assign(p, { tam: money(v).replace(/,00$/, '') + ' g' })); }
-    const n = Object.assign(s0, { custoProd: s.custoProd.filter(x => +x.g > 0) });
-    if (s.minCusto > 0 && s.minCusto !== +s0.dur) n.minCusto = s.minCusto; else delete n.minCusto;
-    await db.put('services', n); toast('Guardado'); pn.close();
-  };
-  lista();
+
+  // cada serviço da lista: campos, produtos
+  const muda = (id, f) => { const L2 = itens().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)); guardaItens(L2); };
+  el.querySelectorAll('[data-it]').forEach(card => {
+    const id = card.dataset.it, qq = s => card.querySelector(s);
+    card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
+    qq('[data-rm]').onclick = async () => { const it = itens().find(x => x.id === id); if (await confirmBox('Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)', 'Tirar', true)) guardaItens(itens().filter(x => x.id !== id)); };
+    card.querySelectorAll('[data-k]').forEach(row => {
+      const k = +row.dataset.k, r = s => row.querySelector(s);
+      r('[data-q]').onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
+      r('[data-un]').onchange = e => muda(id, it => { it.prods[k].un = e.target.value; return it; });
+      r('[data-pdel]').onclick = () => muda(id, it => { it.prods.splice(k, 1); return it; });
+      const pid = itens().find(x => x.id === id).prods[k].productId;
+      const tm = r('[data-tam]'); if (tm) tm.onchange = () => { const p = db.get('products', pid), v = num(tm.value); if (p && v > 0) db.put('products', Object.assign(p, { tam: ml(v) + ' ml' })); };
+      const pp = r('[data-pump]'); if (pp) pp.onchange = () => { const p = db.get('products', pid), v = num(pp.value); if (!p) return; if (v > 0) p.pumpMl = v; else delete p.pumpMl; db.put('products', p); };
+    });
+    const ps = qq('[data-ps]'), pr = qq('[data-pres]');
+    ps.oninput = () => {
+      const w = norm(ps.value.trim()).split(/\s+/).filter(Boolean);
+      const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 12) : [];
+      pr.innerHTML = R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') || (w.length ? '<p class="muted">Nada encontrado no stock</p>' : '');
+      pr.hidden = !w.length;
+    };
+    pr.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const p = db.get('products', b.dataset.p);
+      let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
+  });
+  if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] [data-q]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
 }
