@@ -1,12 +1,12 @@
 // Precificação: preço que cada serviço deve ter, a partir dos custos gerais (despesas da app), das horas de trabalho,
 // dos produtos gastos (do stock) e do lucro que se quer.
 // settings.precif = { ocup? (à mão; sem ela = a da agenda), horas?, acerto, lucroModo: 'base'|'hora', base (id do serviço de referência), lucroHora }
-// service.custoProd = [{ productId, q }] (q em unidades do produto, pode ser 0,5); service.minCusto = minutos a contar (por defeito a duração)
+// service.custoProd = [{ productId, g }] (gramas/ml gastos; custo = g ÷ tamanho da embalagem × preço por un.; registos antigos com q = unidades); service.minCusto = minutos a contar (por defeito a duração)
 import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
-import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin } from './util.js';
+import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin, norm } from './util.js';
 
 const DEF = { despesas: false, acerto: 0, lucroModo: 'base', lucroHora: 25 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
@@ -60,18 +60,30 @@ export function base() {
   return B;
 }
 export const precoUnProd = p => S.precoUn(p);
-export function prodCusto(s) {
-  return (s.custoProd || []).reduce((t, x) => { const p = db.get('products', x.productId); return t + (p ? (+x.q || 0) * precoUnProd(p) : 0); }, 0);
+// tamanho da embalagem em g/ml: do campo «Tamanho» do produto (ex.: «60 ml», «1 L», «500gr»), senão do nome
+export function tamNum(p) {
+  for (const t of [p && p.tam, p && p.nome]) {
+    const m = String(t || '').match(/(\d+(?:[.,]\d+)?)\s*(ml|gr|g|kg|lt|l)\b/i) || (t === (p && p.tam) ? String(t || '').match(/^\s*(\d+(?:[.,]\d+)?)\s*$/) : null);
+    if (m) { const v = parseFloat(m[1].replace(',', '.')) * (/^(kg|l|lt)$/i.test(m[2] || '') ? 1000 : 1); if (v > 0) return v; }
+  }
+  return 0;
 }
+// custo de uma linha: em gramas (g ÷ tamanho × preço por embalagem) ou, nos antigos, em unidades
+export function linhaCusto(x, tam) {
+  const p = db.get('products', x.productId); if (!p) return 0;
+  if (x.g != null) { const t = tam || tamNum(p); return t > 0 ? (+x.g || 0) / t * precoUnProd(p) : 0; }
+  return (+x.q || 0) * precoUnProd(p);
+}
+export function prodCusto(s, tams = {}) { return (s.custoProd || []).reduce((t, x) => t + linhaCusto(x, tams[x.productId]), 0); }
 export const minutos = s => (s.minCusto > 0 ? +s.minCusto : +s.dur || 0);
 // preço sem arredondar e sugerido (arredondado para cima a 0,50 €)
 // lucro por hora de um serviço ao preço atual: (preço − custo do tempo − produtos) ÷ horas
 function lucroHora(s, B) { const min = minutos(s); return min > 0 ? ((+s.preco || 0) - min * B.custoMin - prodCusto(s)) / (min / 60) : 0; }
 // preço para dar o mesmo lucro por hora que o alvo (arredondado para cima a 0,50 €)
-export function calcula(s, B = base()) {
-  const min = minutos(s), prod = prodCusto(s), tempo = min * B.custoMin, custo = tempo + prod;
+export function calcula(s, B = base(), tams) {
+  const min = minutos(s), prod = prodCusto(s, tams), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +s.preco || 0;
-  return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: lucroHora(s, B), preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
+  return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: min > 0 ? (atual - custo) / (min / 60) : 0, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
 
 export function renderPrecos(el) {
@@ -120,7 +132,7 @@ export function renderPrecos(el) {
 
 // Por serviço: minutos a contar e produtos gastos (pesquisa no stock, quantidade em unidades)
 function servSheet(s0) {
-  const s = JSON.parse(JSON.stringify(s0)); s.custoProd = s.custoProd || [];
+  const s = JSON.parse(JSON.stringify(s0)); s.custoProd = s.custoProd || []; const tams = {}; // tamanhos escritos aqui para produtos sem tamanho
   const pn = sheet(sheetHead(s.nome) + `<div class="form">
     <div class="li in"><label for="ps-m">Minutos a contar<small>duração do serviço: ${+s0.dur || 0} min</small></label><span><input id="ps-m" inputmode="numeric" value="${s.minCusto > 0 ? s.minCusto : ''}" placeholder="${+s0.dur || 0}"> min</span></div>
     <div class="fld"><label for="ps-q">Produtos que gasta</label><input id="ps-q" placeholder="Pesquisar no stock…" autocomplete="off"><div class="card res-list" data-res hidden></div></div>
@@ -130,29 +142,43 @@ function servSheet(s0) {
   const q = x => pn.querySelector(x), res = q('[data-res]'), its = q('[data-its]');
   const conta = () => {
     s.minCusto = num(q('#ps-m').value) || 0;
-    const B = base(), r = calcula(s, B);
+    const B = base(); let r = calcula(s, B, tams);
+    if (B.c.lucroModo !== 'hora' && B.base && B.base.id === s0.id) { B.alvoH = r.lucroH; r = calcula(s, B, tams); } // é o serviço base: a referência muda com ele
     q('[data-tot]').innerHTML = `${B.c.despesas ? `<div class="li"><span>Despesas do salão (${r.min} min)</span><span>${eur(r.tempo)}</span></div>` : `<div class="li"><span>Tempo</span><span>${r.min} min</span></div>`}<div class="li"><span>Produtos</span><span>${eur(r.prod)}</span></div>
       ${B.c.despesas ? `<div class="li"><span>Custo</span><span>${eur(r.custo)}</span></div>` : ''}<div class="li"><span>Preço atual</span><span>${eur(r.atual)}</span></div>
       <div class="li"><span>Lucro a este preço</span><span>${eur(r.lucro)} · <b class="${r.lucroH >= B.alvoH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b></span></div>
       <div class="li tot"><span>Preço para ${eur(B.alvoH)}/h</span><span>${eur(r.sug)}</span></div>`;
   };
   const lista = () => {
-    its.innerHTML = s.custoProd.map((x, k) => { const p = db.get('products', x.productId), un = p ? precoUnProd(p) : 0;
-      return `<div class="li it-row"><span><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? h(S.catKey(p)) + (un ? ' · ' + eur(un) + '/un.' : ' · sem preço') : ''}</small></span><span class="it-ctl"><input data-q="${k}" inputmode="decimal" value="${money(x.q).replace(/,00$/, '')}" aria-label="Unidades"><small>un.</small><button class="icon-btn sm" data-del="${k}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('');
+    its.innerHTML = s.custoProd.map((x, k) => { const p = db.get('products', x.productId), un = p ? precoUnProd(p) : 0, t = p ? tams[p.id] || tamNum(p) : 0;
+      const qv = x.g != null ? x.g : x.q, uni = x.g != null ? 'g' : 'un.';
+      return `<div class="li it-row"><span><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) + (t ? ' / ' + money(t).replace(/,00$/, '') + ' g' : '/un.') : 'sem preço no stock') : ''}<span data-lc="${k}">${p && un && (x.g == null || t) ? ' · ' + eur(linhaCusto(x, tams[x.productId])) : ''}</span></small>
+        ${p && x.g != null && !tamNum(p) ? `<label class="pr-tam">Embalagem de <input data-t="${k}" inputmode="decimal" value="${tams[p.id] ? money(tams[p.id]).replace(/,00$/, '') : ''}" placeholder="ex.: 60"> g/ml</label>` : ''}</span>
+        <span class="it-ctl"><input data-q="${k}" inputmode="decimal" value="${qv === '' || qv == null ? '' : money(qv).replace(/,00$/, '')}" placeholder="0" aria-label="Quantidade"><small>${uni}</small><button class="icon-btn sm" data-del="${k}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('');
     its.hidden = !s.custoProd.length; conta();
   };
   q('#ps-q').oninput = e => {
-    const w = e.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const R = w.length ? S.products().filter(p => { const t = (p.nome + ' ' + S.catKey(p)).toLowerCase(); return w.every(x => t.includes(x)); }).slice(0, 15) : [];
+    const w = norm(e.target.value.trim()).split(/\s+/).filter(Boolean); // sem acentos: «champo» encontra «Champô»
+    const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 15) : [];
     res.innerHTML = R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) + '/un.' : ''}</small></span></button>`).join('') || (w.length ? '<p class="muted">Nada encontrado</p>' : '');
     res.hidden = !w.length;
   };
-  res.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const x = s.custoProd.find(y => y.productId === b.dataset.p); if (x) x.q = r2((+x.q || 0) + 1); else s.custoProd.push({ productId: b.dataset.p, q: 1 }); q('#ps-q').value = ''; res.hidden = true; lista(); toast('Junta 1 un. · muda a quantidade se gastar menos (ex.: 0,5)'); };
-  its.oninput = e => { const k = e.target.dataset.q; if (k == null) return; s.custoProd[+k].q = Math.max(0, num(e.target.value)); conta(); };
+  res.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const x = s.custoProd.find(y => y.productId === b.dataset.p); if (!x) s.custoProd.push({ productId: b.dataset.p, g: '' }); q('#ps-q').value = ''; res.hidden = true; lista();
+    const k = s.custoProd.findIndex(y => y.productId === b.dataset.p), i = its.querySelector(`[data-q="${k}"]`); if (i) i.focus(); };
+  // escrever não redesenha a lista (o cursor ficava perdido): só atualiza o custo da linha e o total
+  const linha = k => { const x = s.custoProd[k], e = its.querySelector(`[data-lc="${k}"]`); if (e) e.textContent = linhaCusto(x, tams[x.productId]) ? ' · ' + eur(linhaCusto(x, tams[x.productId])) : ''; };
+  its.oninput = e => {
+    const k = e.target.dataset.q, t = e.target.dataset.t;
+    if (k != null) { const x = s.custoProd[+k]; if (x.g != null) x.g = Math.max(0, num(e.target.value)); else x.q = Math.max(0, num(e.target.value)); linha(+k); }
+    else if (t != null) { tams[s.custoProd[+t].productId] = Math.max(0, num(e.target.value)); linha(+t); }
+    else return;
+    conta();
+  };
   its.onclick = e => { const d = e.target.closest('[data-del]'); if (d) { s.custoProd.splice(+d.dataset.del, 1); lista(); } };
   q('#ps-m').oninput = conta;
   q('[data-ok]').onclick = async () => {
-    const n = Object.assign(s0, { custoProd: s.custoProd.filter(x => x.q > 0) });
+    for (const [id, v] of Object.entries(tams)) if (v > 0) { const p = db.get('products', id); if (p && !tamNum(p)) await db.put('products', Object.assign(p, { tam: money(v).replace(/,00$/, '') + ' g' })); }
+    const n = Object.assign(s0, { custoProd: s.custoProd.filter(x => (x.g != null ? +x.g : +x.q) > 0) });
     if (s.minCusto > 0 && s.minCusto !== +s0.dur) n.minCusto = s.minCusto; else delete n.minCusto;
     await db.put('services', n); toast('Guardado'); pn.close();
   };
