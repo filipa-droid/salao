@@ -171,7 +171,7 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
       <div class="fld"><label for="n-disp">Disponibilidade</label><input id="n-disp" placeholder="Ex.: sábados de manhã"></div>
 </section>
     <section class="card"><h3>Fórmula</h3><textarea id="n-for" rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol"></textarea>
-      <h3 class="sub-h">Observações</h3><textarea id="n-obs" rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…"></textarea></section>
+      <h3 class="sub-h">Observações</h3><textarea id="n-obs" rows="3"></textarea></section>
     <section class="card"><div class="card-hd"><h3>Família</h3></div><p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p><div class="nc-row fam nc-lbl" data-famlbl hidden><small>Nº</small><small>Nome</small><small>Notas</small><span></span></div><div data-fams></div><button class="link" data-addfam>+ Adicionar familiar</button></section>
     <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3></div><p class="muted">Se paga outro valor ou demora mais num serviço, entra sozinho nas marcações.</p><div class="nc-row pr nc-lbl" data-prlbl hidden><small>Serviço</small><small>Valor (€)</small><small>Minutos</small><span></span></div><div data-prs></div>
       ${servs.length ? '<button class="link" data-addpr>+ Adicionar preço</button>' : '<p class="hint">Primeiro cria os serviços em Menu › Serviços.</p>'}</section>
@@ -285,8 +285,8 @@ export function renderFicha(el, [id, fid]) {
             : `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>`
             : '<button class="link for-ver for-nova" data-forver>+ Escrever fórmula</button>'; })()}
         <h3 class="sub-h">Observações</h3>
-        <div class="for-ed" data-obsedit hidden><textarea data-obs rows="${Math.max(3, (c.obs || '').split('\n').length + 1)}" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></div>
-        ${c.obs ? `<button class="obs-ver" data-obsver aria-label="Editar observações">${h(c.obs)}</button>` : '<button class="link for-ver for-nova" data-obsver>+ Escrever observações</button>'}</section>
+        <div class="for-ed" data-obsedit hidden><textarea data-obs rows="${Math.max(3, (c.obs || '').split('\n').length + 1)}">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></div>
+        ${c.obs ? `<button class="obs-ver" data-obsver aria-label="Editar observações">${h(c.obs)}</button>` : '<button class="link for-ver for-nova" data-obsver>+ Adicionar observação</button>'}</section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
       ${familiaCard(c)}
