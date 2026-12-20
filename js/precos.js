@@ -190,11 +190,17 @@ function prodsHtml(it, c, ml, comKits) {
           <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto, etapa ou serviço…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
 }
 // linhas «quantidade unidade produto … custo» (lista guardada e avaliação de custos)
-function linhasLista(prods, c, ml) {
+// cm = custo de cada minuto (só na avaliação do serviço, com «Despesas do salão: Contar»): o tempo de cada etapa/serviço
+// entra no custo dessa linha
+function linhasLista(prods, c, ml, cm = 0) {
+  const vz = x => (x.q === '' || x.q == null ? '?' : ml(x.q)) + '× ';
+  const comTempo = (x, nota) => { const mn = minLinha(x) * (+x.q || 0), pr = linhaCusto(x, c), tp = mn * cm;
+    const det = mn ? (cm ? `${mn} min · produtos ${eur(pr)} + tempo ${eur(tp)}` : `${mn} min`) : 'sem tempo';
+    return { det: (nota ? nota + ', ' : '') + det, v: falta(x) ? '—' : eur(pr + tp) }; };
   return (prods || []).map(x => {
-    if (x.svc) { const sv = svcDe(x.svc); return sv ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(sv.nome)} <small class="muted">(serviço, ${minLinha(x)} min)</small></span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
+    if (x.svc) { const sv = svcDe(x.svc); if (!sv) return ''; const t = comTempo(x, 'serviço'); return `<div class="li"><span>${vz(x)}${h(sv.nome)} <small class="muted">(${t.det})</small></span><span>${t.v}</span></div>`; }
     if (x.man) return `<div class="li"><span>${h(x.nome)} <small class="muted">(estimado)</small></span><span>${falta(x) ? '<i class="pr-dn">falta valor</i>' : eur(linhaCusto(x, c))}</span></div>`;
-    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}${minLinha(x) ? ` <small class="muted">(${minLinha(x)} min)</small>` : ' <small class="muted">(sem tempo)</small>'}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
+    if (x.kitId) { const kt = kitDe(x.kitId); if (!kt) return ''; const t = comTempo(x); return `<div class="li"><span>${vz(x)}${h(kt.nome)} <small class="muted">(${t.det})</small></span><span>${t.v}</span></div>`; }
     const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? `<i class="pr-dn">falta ${falta(x)}</i>` : eur(linhaCusto(x, c))}</span></div>` : '';
   }).join('');
 }
@@ -243,8 +249,11 @@ export function renderPrecos(el, args = []) {
     ${L.map(it => {
       const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
       const av = `        <div class="pr-av"><b>Avaliação de custos</b>
-          ${linhasLista(it.prods, c, ml)}
-          <div class="li"><span>${r.min || 0} minutos hands on${temEtapas(it) ? ` <small class="muted">(etapas ${minEtapas(it)} + outro ${+it.min || 0})</small>` : ''}</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+          ${linhasLista(it.prods, c, ml, c.despesas ? B.custoMin : 0)}
+          ${temEtapas(it)
+            ? `${+it.min ? `<div class="li"><span>${+it.min} min de outro tempo <small class="muted">(fora das etapas)</small></span><span>${c.despesas ? eur(+it.min * B.custoMin) : '—'}</span></div>` : ''}
+          <div class="li"><span>Hands on total</span><span>${r.min || 0} min</span></div>`
+            : `<div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>`}
           <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
           <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
           <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
