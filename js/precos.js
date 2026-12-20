@@ -75,15 +75,23 @@ export const kitCusto = (k, c = conf()) => (k.prods || []).filter(x => !x.kitId)
 const usaProd = (it, pid) => (it.prods || []).some(x => x.productId === pid || (x.kitId && ((kitDe(x.kitId) || {}).prods || []).some(y => y.productId === pid)));
 // conjunto pedido pela dona: criado uma vez (id fixo, igual no Mac e no iPhone), à procura dos produtos no stock pelo nome
 const SEMENTE = { id: 'kit-styling-liso', nome: 'Styling básico liso', prods: [
-  ['One United Redken', [['one', 'united']]], ['Spray Osis Body', [['osis', 'body']]], ['Laca Freeze', [['laca', 'freeze'], ['freeze']]],
-  ['Spray brilho Subrina', [['subrina', 'brilho'], ['subrina', 'shine'], ['subrina', 'spray']]], ['Sérum Oil Reflections', [['oil', 'reflection']]]] };
+  ['One United Redken', [['one', 'united']], 1.5], ['Spray Osis Body', [['osis', 'body']], 1.5], ['Laca Freeze', [['laca', 'freeze'], ['freeze']], 2],
+  ['Spray brilho Subrina', [['subrina', 'brilho'], ['subrina', 'shine'], ['subrina', 'spray']], 1], ['Sérum Oil Reflections', [['oil', 'reflection']], 0.5]] };
+// ml (≈ g) estimados numa utilização de styling num cabelo médio (a dona pode mudar)
+export function estML(p) {
+  const n = norm(p.nome + ' ' + (p.cat || ''));
+  return /serum|oleo|oil|elixir/.test(n) ? 0.5 : /laca|freeze|fix/.test(n) ? 2 : /mousse|espuma/.test(n) ? 3 : /cera|pasta|pomada/.test(n) ? 1 : /gel\b/.test(n) ? 3 : /brilho|shine/.test(n) ? 1 : /protet|termic/.test(n) ? 2 : 1.5;
+}
 function acha(alts) { const P = S.products(); for (const w of alts) { const p = P.find(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }); if (p) return p; } return null; }
 function semeiaKits() {
   const pc = db.settings().precif || {}; if (!S.products().length) return;
-  const k = (pc.kits || []).find(x => x.id === SEMENTE.id); if (pc.kits && (!k || !(k.falta || []).length)) return;
+  let k = (pc.kits || []).find(x => x.id === SEMENTE.id);
+  // versão anterior: produtos em «utilização» → ml estimados
+  if (k && !k.v) { k = Object.assign({}, k, { v: 2, prods: k.prods.map(x => { const pp = db.get('products', x.productId); return x.un === 'uso' && pp ? { productId: x.productId, q: (SEMENTE.prods.find(z => acha(z[1]) === pp) || [])[2] || estML(pp), un: 'ml' } : x; }) }); guardaKits(pc.kits.map(x => (x.id === k.id ? k : x))); }
+  if (pc.kits && (!k || !(k.falta || []).length)) return;
   const prods = k ? k.prods.slice() : [], falta = [];
-  for (const [n, alts] of SEMENTE.prods) { if (k && !k.falta.includes(n)) continue; const p = acha(alts); if (p && !prods.some(y => y.productId === p.id)) prods.push({ productId: p.id, q: 1, un: 'uso' }); else if (!p) falta.push(n); }
-  if (!k) guardaKits([{ id: SEMENTE.id, nome: SEMENTE.nome, prods, falta }]);
+  for (const [n, alts, mlU] of SEMENTE.prods) { if (k && !k.falta.includes(n)) continue; const p = acha(alts); if (p && !prods.some(y => y.productId === p.id)) prods.push({ productId: p.id, q: mlU, un: 'ml' }); else if (!p) falta.push(n); }
+  if (!k) guardaKits([{ id: SEMENTE.id, v: 2, nome: SEMENTE.nome, prods, falta }]);
   else if (falta.length !== k.falta.length) guardaKits(pc.kits.map(x => (x.id === k.id ? Object.assign({}, k, { prods, falta }) : x)));
 }
 // tamanho da embalagem em g/ml: do campo «Tamanho» do produto (ex.: «60 ml», «1 L», «500gr»), senão do nome
@@ -98,8 +106,8 @@ export const UN = { g: 'g', ml: 'ml', pump: 'pump', colher: 'colher de sopa', us
 // ml (≈ g) de uma unidade
 export function fator(p, un, c = conf()) { return un === 'pump' ? (+(p && p.pumpMl) || +c.pump || 3) : un === 'colher' ? (+c.colher || 15) : 1; }
 // unidade por defeito ao juntar: champô → pump; máscara/tratamento/condicionador → colher; o resto em gramas
-const STY = /laca|spray|protet|termic|mousse|espuma|cera|gel\b|brilho|styling|finaliz|texturiz|fixa/;
-const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return STY.test(n) ? 'uso' : /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
+const STY = /laca|spray|protet|termic|mousse|espuma|cera|gel\b|brilho|styling|finaliz|texturiz|fixa|serum|oleo|oil\b/;
+const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return STY.test(n) ? 'ml' : /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
 // Utilizações por embalagem pelos registos: embalagens gastas (consumos do último ano) ÷ serviços feitos desde o 1.º consumo
 // que levam este produto na precificação (a embalagem em uso conta meia)
 export function estimaUsos(p) {
@@ -172,6 +180,7 @@ export function renderPrecos(el) {
     ${kits().map(k => `<div class="card pr-kit" data-kit="${k.id}">
       <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome do custo"><button class="icon-btn sm" data-rm aria-label="Apagar custo">${icon('x', 16)}</button></div>
       ${(k.falta || []).length ? `<small class="pr-est pr-dn">Não encontrei no stock: ${h(k.falta.join(', '))}. Junta à mão abaixo (ou junta o produto ao stock).</small>` : ''}
+      <small class="pr-est">Quantidades em ml por utilização, estimadas para um cabelo médio. Muda se gastares mais ou menos.</small>
       ${prodsHtml(k, c, ml, false)}
       <div class="li tot"><span>Custo de cada vez que usas</span><span>${eur(kitCusto(k, c))}</span></div></div>`).join('')}
     <div class="card pr-add"><input id="pr-nk" placeholder="+ Novo custo (escreve o nome)…" autocomplete="off"></div>
@@ -250,8 +259,8 @@ export function renderPrecos(el) {
     pr.onclick = async e => {
       const bk = e.target.closest('[data-kt]'); if (bk) { let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ kitId: bk.dataset.kt, q: 1 }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
       const b = e.target.closest('[data-p]'); if (!b) return; let p = db.get('products', b.dataset.p);
-      if (!tamNum(p) && unDef(p) !== 'uso') { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
-      let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: unDef(p) === 'uso' ? 1 : '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
+      if (!tamNum(p)) { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
+      let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: STY.test(norm(p.nome + ' ' + (p.cat || ''))) ? estML(p) : '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
   };
   el.querySelectorAll('[data-it]').forEach(card => ligar(card, card.dataset.it, itens, guardaItens, true));
   el.querySelectorAll('[data-kit]').forEach(card => ligar(card, card.dataset.kit, kits, guardaKits, false));
