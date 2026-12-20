@@ -251,18 +251,26 @@ export function renderFicha(el, [id, fid]) {
   if (!c) { el.innerHTML = `<button class="back" data-back>‹ Voltar</button><div class="empty"><p>Esta cliente já não existe.</p></div>`; el.querySelector('[data-back]').onclick = back; return; }
   const membros = c.agregado ? [] : M.completas(c.id);
   const proprias = M.clientBookings(c.id), nx = M.nextBooking(c.id);
+  // última marcação = a mais recente até agora que não foi cancelada nem falta (a próxima não conta)
+  const agora = todayIso() + ' ' + new Date().toTimeString().slice(0, 5);
+  const ult = proprias.find(b => b.estado !== 'cancelada' && b.estado !== 'falta' && (!nx || b.id !== nx.id) && (b.data + ' ' + b.inicio) <= agora);
   // no histórico da cliente principal entram também as marcações das fichas completas do agregado
   const hist = membros.length ? [...new Set(proprias.concat(...membros.map(x => M.clientBookings(x.id))))].sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio)) : proprias;
   const gasto = proprias.reduce((t, b) => t + (b.pago ? M.valorDe(b, p => { const x = M.pagador(b, p); return x.clientId === c.id && !x.famId; }) : 0), 0), vis = M.visits(c.id);
   const precos = M.precosItens(c.precos);
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>${M.blDot(c)}${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}${c.num ? 'Nº ' + c.num + ' · ' : ''}${h(c.tel || 'Sem telemóvel')} · ${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</p></div>
+    <header class="scr-hd"><div class="ttl"><h1>${M.blDot(c)}${h(c.nome)}</h1><p class="sub">${c.provisoria ? '<i class="cnum prv">Provisória</i> ' : ''}${!c.provisoria && M.inativa(c) ? '<i class="cnum ina">Inativa</i> ' : ''}</p></div>
       <div class="hd-btns">${c.tel ? `<a class="icon-btn bd" href="tel:${h(c.tel.replace(/\s/g, ''))}" aria-label="Ligar">${icon('phone', 20)}</a>` : ''}<button class="btn primary" data-book>Marcar</button></div></header>
     <div class="cards">
-      ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
       ${c.provisoria ? `<section class="card prov"><div><b>Ficha provisória</b><small>Veio da Zappy só com nº, nome e telemóvel. Quando acabares de passar tudo, toca em Guardar ficha e ela passa para a lista normal de clientes.</small></div><button class="btn sm primary" data-provok>Guardar ficha</button></section>` : ''}
       <section class="card dados-mini"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
-        ${c.disp ? `<small class="dm-disp"><b>Disponibilidade:</b> ${h(c.disp)}</small>` : ''}
+        <div class="dm-kv">
+          <span>Ficha</span><span>${c.num ? 'Nº ' + c.num + ' · ' : ''}${vis} ${vis === 1 ? 'visita' : 'visitas'}${gasto ? ' · ' + eur(gasto) + ' no total' : ''}</span>
+          <span>Telemóvel</span><span>${c.tel ? `<a href="tel:${h(c.tel.replace(/\s/g, ''))}">${h(c.tel)}</a>` : 'Sem telemóvel'}</span>
+          <span>Última marcação</span><span>${ult ? `<button class="link dm-bk" data-bk="${ult.id}">${h(dShort(ult.data))} · ${h(M.bServ(ult))}</button>` : '—'}</span>
+          <span>Próxima marcação</span><span>${nx ? `<button class="link dm-bk" data-bk="${nx.id}">${h(dWeek(nx.data))} · ${nx.inicio} · ${h(M.bServ(nx))}</button>` : '—'}</span>
+          ${c.disp ? `<span>Disponibilidade</span><span>${h(c.disp)}</span>` : ''}
+        </div>
         ${c.provisoria ? '' : c.inativaManual ? `<div class="ina-box"><small>Inativa desde ${h(dShort(c.inativaManual))} (posta à mão). Volta sozinha às ativas quando lhe fizeres uma marcação.</small><button class="btn sm" data-inat="0">Passar para ativas</button></div>`
           : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar a inativa</button>'}
         ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Blacklist</button>'}
