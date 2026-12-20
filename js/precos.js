@@ -254,7 +254,9 @@ export function renderPrecos(el, args = []) {
             ? `${+it.min ? `<div class="li"><span>${+it.min} min de outro tempo <small class="muted">(fora das etapas)</small></span><span>${c.despesas ? eur(+it.min * B.custoMin) : '—'}</span></div>` : ''}
           <div class="li"><span>Hands on total</span><span>${r.min || 0} min</span></div>`
             : `<div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>`}
-          <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
+          <div class="li tot"><span>Custo produtos</span><span>${eur(r.prod)}</span></div>
+          <div class="li"><span>Custo tempo <small class="muted">${c.despesas ? `${r.min || 0} min a ${eur(B.custoMin * 60)}/h` : 'despesas do salão não contam'}</small></span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+          <div class="li tot"><span>Custo total</span><span>${eur(r.custo)}</span></div>
           <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
           <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
       if (it.ok) return `<div class="card pr-it pr-ok" data-it="${it.id}">
