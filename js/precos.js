@@ -258,11 +258,15 @@ export async function gravarPrecif(r) {
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 // Calculadora de preços: cópia de um serviço standard, editável (gramas, outra marca, etapas, tempo), só neste aparelho
 // (localStorage 'salao.calc'); preço sugerido = custo da cópia + lucro por hora do standard × horas da cópia
-let calc = null;
-try { calc = JSON.parse(localStorage.getItem('salao.calc') || 'null'); } catch (e) { calc = null; }
-const guardaCalc = () => { try { localStorage.setItem('salao.calc', JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
+// com cliente (Ficha › Calcular preço, #/calc/<id>) cada cliente tem o seu cálculo; «Guardar na ficha» grava em client.orcs
+let calc = null, calcK = null;
+function abreCalc(cid) {
+  const k = 'salao.calc' + (cid ? '.' + cid : ''); if (k === calcK) return; calcK = k;
+  try { calc = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { calc = null; }
+}
+const guardaCalc = () => { try { localStorage.setItem(calcK, JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
 const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
-function calcHtml(B, c, ml) {
+function calcHtml(B, c, ml, cl) {
   const L = itens(), std = calc && L.find(x => x.id === calc.std);
   let h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Tipo de serviço</label><select id="pc-std"><option value="">Escolhe um serviço standard…</option>${L.map(x => `<option value="${x.id}"${std && x.id === std.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>
     ${L.length ? '' : '<small class="muted">Ainda não há serviços standard: junta-os em Precificação.</small>'}</div>`;
@@ -270,7 +274,7 @@ function calcHtml(B, c, ml) {
   const it = calc.it, r0 = calcula(std, B), r = calcula(it, B), sug = arred(r.custo + r0.lucroH * r.min / 60), pr = +it.preco || 0;
   const lh = r.min > 0 ? (pr - r.custo) / (r.min / 60) : 0;
   return h0 + `<div class="card pr-it" data-calc="calc">
-    <div class="pr-hd"><b class="pr-tit">${h(std.nome)} <small class="muted">· para esta cliente</small></b><button class="btn sm" data-reset>Recomeçar</button></div>
+    <div class="pr-hd"><b class="pr-tit">${h(std.nome)} <small class="muted">· ${cl ? 'para ' + h(cl.nome) : 'para esta cliente'}</small></b><button class="btn sm" data-reset>Recomeçar</button></div>
     <small class="muted">Muda as quantidades, troca produtos (ex.: coloração de outra marca), junta ou tira etapas e acerta o tempo.</small>
     ${prodsHtml(it, c, ml, true)}
     <label class="pr-ac">${temEtapas(it) ? 'Tempo acessório <small class="muted">entre processos</small>' : 'Hands on'} <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>
@@ -286,15 +290,18 @@ function calcHtml(B, c, ml) {
       <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora do standard (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
       <label class="pr-ac">Quanto cobras agora a esta cliente <input data-f="preco" inputmode="decimal" value="${pr ? money(pr) : ''}" placeholder="0,00"> €</label>
       ${pr ? `<div class="li"><span>A ${eur(pr)} ficas com</span><span class="pr-v"><b class="${lh >= r0.lucroH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(lh)}/h</b><small>${sug - pr >= 0.5 ? 'sobe ' + eur(sug - pr) : pr - sug >= 0.5 ? 'acima do standard' : 'alinhado ✓'}</small></span></div>` : ''}
+      ${cl ? `<button class="btn primary pr-gd" data-gficha data-sug="${sug}" data-min="${r.min}" data-custo="${r2(r.custo)}">Guardar na ficha de ${h(cl.nome.split(' ')[0])}</button>` : ''}
     </div></div>`;
 }
 export function renderPrecos(el, args = []) {
   const aba = args[0] === 'etapas' ? 'etapas' : args[0] === 'calc' ? 'calc' : 'serv';
+  const cid = aba === 'calc' ? args[1] || '' : '', cl = cid ? db.get('clients', cid) : null;
+  if (aba === 'calc') abreCalc(cl ? cid : '');
   semeiaKits(); acertaTempos();
   const B = base(), c = B.c, L = itens();
   const ml = v => money(v).replace(/,00$/, '');
   el.innerHTML = aba === 'calc'
-    ? `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">Orçamento para uma cliente a partir de um serviço standard</p></div></header>${calcHtml(B, c, ml)}`
+    ? `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">${cl ? 'Para ' + h(cl.nome) + ' · ' : ''}Orçamento a partir de um serviço standard</p></div></header>${cl ? `<a class="back" href="#/cliente/${cl.id}">‹ Ficha de ${h(cl.nome)}</a>` : ''}${calcHtml(B, c, ml, cl)}`
     : aba === 'etapas'
     ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
     <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
@@ -443,10 +450,16 @@ export function renderPrecos(el, args = []) {
   el.querySelectorAll('[data-it]').forEach(card => ligar(card, card.dataset.it, itens, guardaItens, true));
   el.querySelectorAll('[data-kit]').forEach(card => ligar(card, card.dataset.kit, kits, guardaKits, false));
   // calculadora
-  const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: 0 }) } : null; if (calc) delete calc.it.ok; guardaCalc(); renderPrecos(el, ['calc']); };
+  const rc = () => renderPrecos(el, ['calc', cl ? cid : '']);
+  // «quanto cobras agora»: com cliente, o preço dela para esse serviço do precário (pessoal ou do precário)
+  const precoCli = sd => (cl && sd.sid && db.get('services', sd.sid) ? M.priceFor(cl.id, sd.sid, cl.famId).preco : 0);
+  const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: precoCli(sd) }) } : null; if (calc) delete calc.it.ok; guardaCalc(); rc(); };
+  const gf = q('[data-gficha]'); if (gf) gf.onclick = () => { const c2 = db.get('clients', cid), sd = itens().find(x => x.id === calc.std); if (!c2 || !sd) return;
+    c2.orcs = [{ id: db.uid(), em: todayIso(), nome: sd.nome, sug: +gf.dataset.sug, preco: +calc.it.preco || 0, min: +gf.dataset.min, custo: +gf.dataset.custo }].concat(c2.orcs || []).slice(0, 20);
+    db.put('clients', c2); toast('Guardado na ficha'); };
   const cs = q('#pc-std'); if (cs) cs.onchange = () => novaCalc(cs.value);
   const cr = q('[data-reset]'); if (cr) cr.onclick = () => novaCalc(calc.std);
-  const cc = q('[data-calc]'); if (cc) ligar(cc, 'calc', () => [calc.it], L2 => { calc.it = L2[0]; guardaCalc(); setTimeout(() => renderPrecos(el, ['calc'])); }, true);
+  const cc = q('[data-calc]'); if (cc) ligar(cc, 'calc', () => [calc.it], L2 => { calc.it = L2[0]; guardaCalc(); setTimeout(rc); }, true);
   const nk = q('#pr-nk'); if (nk) nk.onchange = () => { const t = nk.value.trim(); if (t) guardaKits(kits().concat([{ id: db.uid(), nome: t, prods: [] }])); };
   if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-calc="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-kit="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu])`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
 }

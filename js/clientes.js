@@ -261,12 +261,12 @@ export function renderFicha(el, [id, fid]) {
     <div class="cards">
       ${nx ? `<button class="card next" data-bk="${nx.id}"><small>Próxima marcação</small><b>${h(dWeek(nx.data))} · ${nx.inicio}</b><span>${h(M.bServ(nx))}</span></button>` : ''}
       ${c.provisoria ? `<section class="card prov"><div><b>Ficha provisória</b><small>Veio da Zappy só com nº, nome e telemóvel. Quando acabares de passar tudo, toca em Guardar ficha e ela passa para a lista normal de clientes.</small></div><button class="btn sm primary" data-provok>Guardar ficha</button></section>` : ''}
-      <section class="card"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
-        <div class="kv"><span>Disponibilidade</span><p>${h(c.disp || '—')}</p></div>
+      <section class="card dados-mini"><div class="card-hd"><h3>Dados</h3><button class="link" data-edit>Editar</button></div>
+        ${c.disp ? `<small class="dm-disp"><b>Disponibilidade:</b> ${h(c.disp)}</small>` : ''}
         ${c.provisoria ? '' : c.inativaManual ? `<div class="ina-box"><small>Inativa desde ${h(dShort(c.inativaManual))} (posta à mão). Volta sozinha às ativas quando lhe fizeres uma marcação.</small><button class="btn sm" data-inat="0">Passar para ativas</button></div>`
-          : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar para inativas</button>'}
-        ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Pôr na blacklist (não voltar a atender)</button>'}
-        <button class="link ina-lnk" data-fundir>Fundir com outra ficha (duplicada)</button></section>
+          : M.inativa(c) ? `<p class="hint">Inativa: sem marcações há mais de ${M.MESES_INATIVA} meses.</p>` : '<button class="link ina-lnk" data-inat="1">Passar a inativa</button>'}
+        ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Blacklist</button>'}
+        <button class="link ina-lnk" data-fundir>Fundir duplicada</button></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
         <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
         ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
@@ -275,6 +275,8 @@ export function renderFicha(el, [id, fid]) {
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
       ${familiaCard(c)}
+      <section class="card"><div class="card-hd"><h3>Calculadora de preços</h3><button class="btn sm primary" data-calcp>Calcular preço</button></div>
+        ${(c.orcs || []).length ? (c.orcs || []).map(o => `<div class="li"><span>${h(o.nome)}<small>${h(dShort(o.em))} · ${o.min} min${o.preco ? ' · cobras ' + eur(o.preco) : ''}</small></span><span><b>${eur(o.sug)}</b><button class="icon-btn sm" data-orcdel="${o.id}" aria-label="Apagar cálculo">${icon('x', 14)}</button></span></div>`).join('') : '<p class="muted">Calcula quanto cobrar a esta cliente a partir de um serviço standard (outras gramas, outra marca, mais tempo…).</p>'}</section>
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precosLista(c.precos) : '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
       ${zappyCard(c)}
@@ -284,6 +286,8 @@ export function renderFicha(el, [id, fid]) {
   const q = s => el.querySelector(s);
   q('[data-back]').onclick = back;
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id });
+  q('[data-calcp]').onclick = () => go('calc/' + c.id);
+  el.querySelectorAll('[data-orcdel]').forEach(b => (b.onclick = async () => { if (await confirmBox('Apagar este cálculo da ficha?', 'Apagar', true)) { const c2 = db.get('clients', c.id); c2.orcs = (c2.orcs || []).filter(o => o.id !== b.dataset.orcdel); db.put('clients', c2); } }));
   q('[data-edit]').onclick = () => clientForm(c);
   q('[data-fundir]').onclick = () => fundirEscolher(c);
   q('[data-blk]').onclick = async () => {
