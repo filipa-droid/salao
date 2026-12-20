@@ -214,6 +214,47 @@ function kitFim(k, c, B) {
     <div class="li"><span>${min} min a ${eur(h0)}/h<small>${c.despesas ? 'lucro por hora de referência + custo do salão' : 'lucro por hora de referência'}</small></span><span>${eur(tempo)}</span></div>
     <div class="li tot"><span>Preço da etapa</span><span>${eur(prod + tempo)}</span></div>`;
 }
+// Importar só a precificação de uma cópia de segurança completa (ex.: da app do GitHub para a nativa). Não mexe em clientes,
+// marcações nem quantidades de stock. Produtos e serviços ligam-se pelo id e, se não der, pelo nome (os aparelhos podem ter
+// ids diferentes). Serviços/etapas com o mesmo id ficam como no ficheiro; os que só existem aqui mantêm-se.
+export function lerPrecif(data) {
+  const D = data && data.app === 'salao' && data.dados, set = D && (D.settings || []).find(x => x && x.id === 'main'), pc = set && set.precif;
+  if (!pc || !((pc.itens || []).length || (pc.kits || []).length)) return null;
+  const lig = (store, chave) => {
+    const de = new Map((D[store] || []).map(x => [x.id, x])), nm = x => norm(x.nome).trim().replace(/\s+/g, ' ');
+    return id => {
+      const aqui = db.get(store, id), o = de.get(id); if (aqui) return aqui; if (!o) return null;
+      const L = db.all(store).filter(x => nm(x) === nm(o)), M2 = L.filter(x => norm(x[chave]) === norm(o[chave]));
+      return M2.length === 1 ? M2[0] : L.length === 1 ? L[0] : null;
+    };
+  };
+  const prodDaqui = lig('products', 'sub'), servDaqui = lig('services', 'cat'), dele = new Map((D.products || []).map(x => [x.id, x]));
+  const faltam = new Set(), campos = new Map();
+  const linha = x => {
+    if (!x.productId) return x;
+    const p = prodDaqui(x.productId), o = dele.get(x.productId);
+    if (!p) { // não existe aqui: fica como produto fora do stock, à espera do valor
+      const nome = o ? o.nome : 'Produto apagado'; faltam.add(nome);
+      return { man: true, nome: nome + (+x.q > 0 ? ` (${money(x.q).replace(/,00$/, '')} ${UN[x.un] || 'g'})` : ''), custo: 0 };
+    }
+    return Object.assign({}, x, { productId: p.id });
+  };
+  const com = it => Object.assign({}, it, { prods: (it.prods || []).map(linha) });
+  const its = (pc.itens || []).map(it => { const n = com(it); if (n.sid) { const s = servDaqui(n.sid); if (s) n.sid = s.id; else delete n.sid; } return n; });
+  const ks = (pc.kits || []).map(com);
+  // tamanho da embalagem, utilizações e ml por pump escritos na precificação (ficam no produto)
+  for (const o of D.products || []) {
+    const v = {}; for (const k of ['tam', 'usos', 'pumpMl']) if (o[k]) v[k] = o[k];
+    const p = Object.keys(v).length && prodDaqui(o.id);
+    if (p && Object.keys(v).some(k => p[k] !== v[k])) campos.set(p.id, v);
+  }
+  const mais = (novos, meus) => novos.concat(meus.filter(x => !novos.some(y => y.id === x.id)));
+  return { its, ks, faltam: [...faltam], campos, precif: Object.assign({}, db.settings().precif || {}, pc, { itens: mais(its, itens()), kits: mais(ks, kits()) }) };
+}
+export async function gravarPrecif(r) {
+  for (const [id, v] of r.campos) { const p = db.get('products', id); if (p) await db.put('products', Object.assign({}, p, v)); }
+  await db.saveSettings({ precif: r.precif });
+}
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 // Calculadora de preços: cópia de um serviço standard, editável (gramas, outra marca, etapas, tempo), só neste aparelho
 // (localStorage 'salao.calc'); preço sugerido = custo da cópia + lucro por hora do standard × horas da cópia

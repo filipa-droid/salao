@@ -3,6 +3,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM, toMin, norm } from './util.js';
 import { go, back } from './app.js';
+import { lerPrecif, gravarPrecif } from './precos.js';
 import { pausaServ, sozinhoServ, leveServ } from './vagas.js';
 
 // Itens do menu (usados no menu que abre por cima e na barra lateral do ecrã grande)
@@ -303,6 +304,9 @@ export function renderDefinicoes(el) {
     <section class="card"><h3>Importar bloqueios</h3>
       <p class="muted">Junta bloqueios a partir de um ficheiro (por exemplo, os feriados do ano). Não apaga nada; os que já existem não se repetem.</p>
       <label class="btn">${icon('upload', 18)} Importar bloqueios<input type="file" accept=".json,application/json" data-bimp hidden></label></section>
+    <section class="card"><h3>Importar precificação</h3>
+      <p class="muted">Traz só a precificação (serviços, etapas e tamanhos das embalagens) de uma cópia de segurança feita noutro aparelho ou na app do GitHub. Não mexe em clientes, marcações nem quantidades de stock.</p>
+      <label class="btn">${icon('upload', 18)} Importar precificação<input type="file" accept=".json,application/json" data-pimp hidden></label></section>
     ${NAS ? '<section class="card" data-nas><h3>Cópia no servidor</h3><p class="muted">A verificar…</p></section>' : ''}
     <section class="card"><h3>Apagar tudo</h3><p class="muted">Apaga todos os dados deste aparelho. Não dá para desfazer.</p><button class="btn danger-ghost" data-wipe>Apagar todos os dados</button></section>`;
   const q = x => el.querySelector(x);
@@ -357,6 +361,14 @@ export function renderDefinicoes(el) {
     if (!(await confirmBox(`Juntar ${novos.length} bloqueios à agenda${data.nome ? ' (' + data.nome + ')' : ''}?`, 'Juntar'))) return;
     for (const x of novos) await db.put('blocks', { data: x.data, inicio: x.inicio, fim: x.fim, motivo: String(x.motivo || '').trim(), rep: '' });
     toast(novos.length + ' bloqueios juntados' + (ok.length > novos.length ? ` (${ok.length - novos.length} já existiam)` : ''));
+  };
+  q('[data-pimp]').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let data; try { data = JSON.parse(await f.text()); } catch (err) { toast('Este ficheiro não é válido'); return; }
+    const r = lerPrecif(data); if (!r) { toast('Este ficheiro não tem precificação'); return; }
+    const av = r.faltam.length ? ` ${r.faltam.length} produto(s) não existem neste stock e ficam à espera do valor: ${r.faltam.join(', ')}.` : '';
+    if (!(await confirmBox(`Trazer ${r.its.length} serviços e ${r.ks.length} etapas da cópia de ${data.criada ? new Date(data.criada).toLocaleString('pt-PT') : '?'}? Os que já existem aqui com a mesma origem ficam como na cópia.${av}`, 'Trazer'))) return;
+    await gravarPrecif(r); toast('Precificação importada'); go('precos', true);
   };
   q('[data-wipe]').onclick = async () => {
     if (!(await confirmBox('Apagar TODOS os dados deste aparelho? Faz antes uma cópia se tiveres dúvidas.', 'Apagar tudo', true))) return;

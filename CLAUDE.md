@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v157`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v158`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -87,4 +87,5 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 ## Pendentes / ideias em aberto
 - Lista de produtos para importar (o ficheiro de importação aceita `{app:'salao-produtos', produtos:[{nome, cat, sub, min, base, renov, preco}]}`). A importação também atualiza produtos que já existem (pelo nome; aceita `novoNome` para mudar o nome), sem mexer nas quantidades; aceita também `q` (unidades que tem, fechadas + abertas) e `uso` (abertas): aplicam-se a produtos novos e a produtos ainda sem compras nem consumos.
 - Durações estimadas dos serviços Zappy podem precisar de correção.
+- Definições › Importar precificação (`lerPrecif`/`gravarPrecif` em `js/precos.js`): de uma cópia completa traz só `settings.precif` e `tam`/`usos`/`pumpMl` dos produtos; liga produtos e serviços por id ou nome; produto que não exista passa a linha `man` sem valor.
 - Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas.
