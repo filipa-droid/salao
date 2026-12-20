@@ -165,9 +165,19 @@ function prodsHtml(it, c, ml, comKits) {
 function linhasLista(prods, c, ml) {
   return (prods || []).map(x => {
     if (x.man) return `<div class="li"><span>${h(x.nome)} <small class="muted">(estimado)</small></span><span>${falta(x) ? '<i class="pr-dn">falta valor</i>' : eur(linhaCusto(x, c))}</span></div>`;
-    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
+    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}${+kt.min ? ` <small class="muted">(${kt.min} min)</small>` : ''}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
     const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? `<i class="pr-dn">falta ${falta(x)}</i>` : eur(linhaCusto(x, c))}</span></div>` : '';
   }).join('');
+}
+// fim do cartão da etapa: custo dos produtos e, se tiver tempo, o valor desse tempo à hora de referência (+ salão, se contar)
+function kitFim(k, c, B) {
+  const prod = kitCusto(k, c), min = +k.min || 0;
+  if (!min) return `<div class="li tot"><span>Custo de cada vez</span><span>${eur(prod)}</span></div>`;
+  const h0 = B.alvoH + (c.despesas ? B.custoMin * 60 : 0), tempo = h0 * min / 60;
+  if (!(h0 > 0)) return `<div class="li tot"><span>Custo de cada vez</span><span>${eur(prod)}</span></div><small class="pr-est">${min} min: falta o lucro por hora de referência (em Serviços) para dar valor ao tempo.</small>`;
+  return `<div class="li"><span>Produtos</span><span>${eur(prod)}</span></div>
+    <div class="li"><span>${min} min a ${eur(h0)}/h<small>${c.despesas ? 'lucro por hora de referência + custo do salão' : 'lucro por hora de referência'}</small></span><span>${eur(tempo)}</span></div>
+    <div class="li tot"><span>Preço da etapa</span><span>${eur(prod + tempo)}</span></div>`;
 }
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 export function renderPrecos(el, args = []) {
@@ -183,13 +193,14 @@ export function renderPrecos(el, args = []) {
       return k.ok ? `<div class="card pr-kit pr-ok" data-kit="${k.id}">
       <div class="pr-hd"><b class="pr-tit">${h(k.nome)}</b><button class="btn sm" data-ed>Editar</button></div>
       <div class="pr-av">${linhasLista(k.prods, c, ml) || '<p class="muted">Sem produtos</p>'}
-      <div class="li tot"><span>Custo de cada vez</span><span>${eur(kitCusto(k, c))}</span></div></div>${emN}</div>`
+      ${kitFim(k, c, B)}</div>${emN}</div>`
       : `<div class="card pr-kit" data-kit="${k.id}">
       <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome da etapa"><button class="icon-btn sm" data-rm aria-label="Apagar etapa">${icon('x', 16)}</button></div>
+      <div class="pr-pm"><label>Tempo <input data-f="min" inputmode="numeric" value="${k.min || ''}" placeholder="—"> min</label><small class="muted">só se fizer sentido</small></div>
       ${(k.falta || []).length ? `<small class="pr-est pr-dn">Não encontrei no stock: ${h(k.falta.join(', '))}. Junta à mão abaixo (ou junta o produto ao stock).</small>` : ''}
       ${k.id === 'kit-styling-liso' ? '<small class="pr-est">Quantidades em ml por utilização, estimadas para um cabelo médio. Muda se gastares mais ou menos.</small>' : ''}
       ${prodsHtml(k, c, ml, false)}
-      <div class="li tot"><span>Custo de cada vez</span><span>${eur(kitCusto(k, c))}</span></div>${emN}
+      ${kitFim(k, c, B)}${emN}
       <button class="btn primary pr-gd" data-gd>Guardar</button></div>`; }).join('')}
     <div class="card pr-add"><input id="pr-nk" placeholder="+ Nova etapa (escreve o nome)…" autocomplete="off"></div>
     <div class="card pr-base"><b>Conversões</b>
