@@ -131,8 +131,11 @@ export function linhaCusto(x, c = conf()) {
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
 const falta = x => { if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+// tempo hands on: escrito no serviço, ou (balayages…) a soma dos minutos das etapas juntas a ele (× vezes)
+export const minEtapas = it => (it.prods || []).reduce((t, x) => (x.kitId ? t + (+(kitDe(x.kitId) || {}).min || 0) * (+x.q || 0) : t), 0);
+export const minDe = it => (it.tEtapas ? minEtapas(it) : +it.min || 0);
 export function calcula(it, B = base()) {
-  const c = B.c, min = +it.min || 0, prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
+  const c = B.c, min = minDe(it), prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
   return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: min > 0 ? (atual - custo) / (min / 60) : 0, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
@@ -215,17 +218,19 @@ export function renderPrecos(el, args = []) {
       const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
       const av = `        <div class="pr-av"><b>Avaliação de custos</b>
           ${linhasLista(it.prods, c, ml)}
-          <div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+          <div class="li"><span>${r.min || 0} minutos hands on${it.tEtapas ? ' <small class="muted">(soma das etapas)</small>' : ''}</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
           <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
           <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
           <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
       if (it.ok) return `<div class="card pr-it pr-ok" data-it="${it.id}">
-        <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b>${eBase ? '<small class="pill">base</small>' : ''}<button class="btn sm" data-ed>Editar</button></div>
-        <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on</small>
+        <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b>${eBase ? '<small class="pill">base</small>' : ''}<button class="btn sm" data-dup>Duplicar</button><button class="btn sm" data-ed>Editar</button></div>
+        <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on${it.tEtapas ? ' (por etapas)' : ''}</small>
         ${av}</div>`;
       return `<div class="card pr-it" data-it="${it.id}">
         <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
-        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
+        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label>${it.tEtapas ? `<span class="pr-me">Hands on <b>${minEtapas(it)} min</b></span>` : `<label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>`}</div>
+        <div class="chips pr-tm" data-tm><button class="chip${it.tEtapas ? '' : ' on'}" data-v="0">Tempo escrito</button><button class="chip${it.tEtapas ? ' on' : ''}" data-v="1">Tempo por etapas</button></div>
+        ${it.tEtapas ? '<small class="muted">Hands on = soma dos minutos das etapas juntas abaixo (cada etapa com o seu tempo, em Etapas).</small>' : ''}
         ${prodsHtml(it, c, ml, true)}
         ${av}
         <button class="btn primary pr-gd" data-gd>Guardar</button>
@@ -282,6 +287,8 @@ export function renderPrecos(el, args = []) {
   // cada serviço da lista e cada conjunto: campos, produtos
   const ligar = (card, id, getL, setL, comKits) => {
     const qq = s => card.querySelector(s), muda = (_, f) => setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
+    const dup = qq('[data-dup]'); if (dup) dup.onclick = () => { const L0 = getL(), i = L0.findIndex(x => x.id === id), cp = JSON.parse(JSON.stringify(L0[i])); cp.id = db.uid(); cp.nome += ' (cópia)'; delete cp.ok; L0.splice(i + 1, 0, cp); setL(L0.slice()); toast('Duplicado: muda o nome e as etapas'); };
+    const tm = qq('[data-tm]'); if (tm) tm.onclick = e => { const b = e.target.closest('[data-v]'); if (b) muda(id, it => { if (b.dataset.v === '1') it.tEtapas = true; else delete it.tEtapas; return it; }); };
     const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => muda(id, it => { delete it.ok; return it; }); return; }
     // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
     const gd = qq('[data-gd]'); let feito = false;
