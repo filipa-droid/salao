@@ -169,7 +169,7 @@ function proxDia(e) { let d = todayIso() > (e.de || '') ? todayIso() : e.de; for
 const ligada = e => { const b = e.bk && db.get('bookings', e.bk); return b && !b.pago && M.active(b) && b.data >= todayIso() ? b : null; };
 // o que vai fazer: o da marcação que quer antecipar; senão, 30 min de mãos ocupadas (não sabemos o serviço)
 const itensDe = e => { const b = ligada(e); return b ? b.items : e.items && e.items.length ? e.items : [{ nome: '', dur: 30 }]; };
-const itensTxt = L => L.map(i => i.nome).join(' + ') + ' (' + M.bDur({ items: L }) + ' min)';
+const itensTxt = L => M.juntaServ(L.map(i => i.nome)) + ' (' + M.bDur({ items: L }) + ' min)';
 // serviço que costuma fazer: o da última marcação dela (sem os serviços escondidos da Zappy)
 function ultimoServico(clientId, famId) {
   for (const b of M.clientBookings(clientId)) {

@@ -54,7 +54,7 @@ const limpaZ = n => String(n || '').replace(/^\s*NEW\s+/i, '').replace(/[-–+]?
 // nome dos serviços como a cliente os vê: o «Nome na mensagem à cliente» do serviço, se tiver; sem repetidos
 export function servCli(bs) {
   const n = bs.flatMap(b => (b.items || []).map(i => { const sv = i.serviceId && M.service(i.serviceId); return (sv && sv.nomeCli) || (sv && sv.zappy ? limpaZ(i.nome) : i.nome); })).filter(Boolean);
-  return [...new Set(n)].join(' + ');
+  return M.juntaServ([...new Set(n)]);
 }
 
 export function mensagem(bs, d, txt = texto()) {
@@ -77,7 +77,7 @@ export function lembretesSheet(d0 = addIso(todayIso(), 1)) {
       const quando = env ? new Date(Math.max(...bs.map(b => b.lembrete))) : null;
       return `<div class="card lemb-c${env ? ' feito' : ''}">
         <div class="esp-top"><b>${M.blDot(c)}${h(M.whoName(bs[0]))}</b><span class="pill">${bs.map(b => b.inicio).join(' · ')}</span></div>
-        <small class="muted">${h(bs.map(M.bServ).join(' + '))}</small>
+        <small class="muted">${h(M.juntaServ(bs.map(M.bServ)))}</small>
         ${env ? `<small class="lemb-ok">${icon('check', 14)} Lembrete enviado ${quando.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit' })} às ${quando.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}
         <div class="esp-acts">${tel ? `<a class="btn sm${env ? '' : ' primary'}" data-wa="${bs.map(b => b.id).join(',')}" data-nome="${h(M.whoUm(bs[0]).trim())}" href="https://wa.me/${tel}?text=${encodeURIComponent(mensagem(bs, d))}" target="_blank" rel="noopener">${env ? 'Enviar outra vez' : 'Enviar no WhatsApp'}</a>` : '<small class="muted">Sem telemóvel na ficha</small>'}
           ${env ? `<button class="btn sm" data-desf="${bs.map(b => b.id).join(',')}">Ainda não enviei</button>` : tel ? `<button class="btn sm" data-marca="${bs.map(b => b.id).join(',')}">Já lembrei</button>` : ''}</div></div>`;

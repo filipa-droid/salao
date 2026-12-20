@@ -60,7 +60,9 @@ export function trocaPessoa(b, muda) {
   b.clientId = m.clientId; b.famId = m.famId || null;
   (b.items || []).forEach((i, n) => poePessoa(b, i, P[n]));
 }
-export const servDe = (b, quem) => (b.items || []).filter(i => quem(pesItem(b, i))).map(i => i.nome).join(' + ');
+// junta nomes de serviços com « + »; um serviço cujo nome já começa por «+» (ex.: «+ Tratamento») não fica com «+ +»
+export const juntaServ = L => L.map(n => String(n || '').trim()).filter(Boolean).reduce((t, n, i) => (i ? t + ' + ' + n.replace(/^\+\s*/, '') : n), '');
+export const servDe = (b, quem) => juntaServ((b.items || []).filter(i => quem(pesItem(b, i))).map(i => i.nome));
 // parte do valor (recebido, ou por receber) que é dos serviços de quem interessa
 export function valorDe(b, quem) {
   const L = b.items || [], meu = L.map(i => quem(pesItem(b, i))), todo = b.pago ? paidValue(b) : bTotal(b);
@@ -200,7 +202,7 @@ export function partes(b) {
     // serviços da mesma pessoa que se sobrepõem (ou com intervalo entre eles) vão para blocos diferentes; os seguidos ficam juntos
     const L = [];
     for (const x of its) { const l = L.find(l => l[l.length - 1].z === x.a) || null; l ? l.push(x) : L.push([x]); }
-    L.forEach(l => R.push({ b, ini: i0 + l[0].a, fim: i0 + l[l.length - 1].z, nome: P.length < 2 ? whoName(b) : nomeUm(p), serv: l.map(x => x.it.nome).join(' + '), cli: client(p.clientId) }));
+    L.forEach(l => R.push({ b, ini: i0 + l[0].a, fim: i0 + l[l.length - 1].z, nome: P.length < 2 ? whoName(b) : nomeUm(p), serv: juntaServ(l.map(x => x.it.nome)), cli: client(p.clientId) }));
   });
   if (!R.length) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), um: true }];
   R.sort((x, y) => x.ini - y.ini)[0].um = true; // as notas vão só no primeiro bloco
@@ -216,7 +218,7 @@ export function acertaHoras(b) {
 }
 export const bDur = b => Math.max(0, ...itemHoras(b.items).map(x => x[1])) || 30;
 export const bEnd = b => toMin(b.inicio) + bDur(b);
-export const bServ = b => (b.items || []).map(i => i.nome).join(' + ');
+export const bServ = b => juntaServ((b.items || []).map(i => i.nome));
 export const paidValue = b => (b.pago ? +b.pago.total || 0 : 0);
 export function dayBookings(dIso, withCancel = false) {
   return bookings().filter(b => b.data === dIso && (withCancel || active(b))).sort((a, b) => a.inicio.localeCompare(b.inicio));
