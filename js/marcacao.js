@@ -33,7 +33,7 @@ function servOpts(sel, clientId, famId) {
 function verFicha(id, fid) {
   const pn = sheet(sheetHead('Ficha da cliente') + '<div class="ficha-sh"></div>', { wide: true });
   const box = pn.querySelector('.ficha-sh');
-  const draw = () => { renderFicha(box, [id, fid && M.famMember(M.client(id), fid) ? fid : undefined]); box.querySelectorAll('.back,[data-book],[data-provok]').forEach(x => x.remove()); enhanceDates(box); };
+  const draw = () => { renderFicha(box, [id, fid && fid !== M.FAM && M.famMember(M.client(id), fid) ? fid : undefined]); box.querySelectorAll('.back,[data-book],[data-provok]').forEach(x => x.remove()); enhanceDates(box); };
   draw();
   const un = db.onChange(() => { if (box.isConnected) draw(); else un(); });
 }
@@ -110,7 +110,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   function agregado() {
     const c = M.client(b.clientId), hd = c && M.cabeca(c);
     return hd ? [{ cid: hd.id, fid: '', nome: hd.nome.split(' ')[0] + (hd.id === c.id && !c.agregado ? ' (a própria)' : '') },
-      ...(hd.familia || []).map(f => ({ cid: hd.id, fid: f.id, nome: f.nome })), ...M.completas(hd.id).map(x => ({ cid: x.id, fid: '', nome: x.nome.split(' ')[0] }))] : [];
+      ...(hd.familia || []).map(f => ({ cid: hd.id, fid: f.id, nome: f.nome })), ...M.completas(hd.id).map(x => ({ cid: x.id, fid: '', nome: x.nome.split(' ')[0] })), { cid: hd.id, fid: M.FAM, nome: 'Familiar' }] : [];
   }
   function famBox() {
     const ops = agregado();

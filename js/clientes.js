@@ -209,15 +209,19 @@ export function newClientForm({ nome = '', tel = '', onSave } = {}) {
   };
 }
 
-export function clientForm(edit) {
+export function clientForm(edit, acoes = []) {
   const c = edit ? Object.assign({}, edit) : { nome: '', tel: '', disp: '', obs: '', familia: [] };
   const pn = sheet(sheetHead(edit ? 'Editar cliente' : 'Nova cliente') + `<div class="form">
     ${numFld('c-num', c.num || db.nextNum())}
     <div class="fld"><label for="c-nome">Nome</label><input id="c-nome" value="${h(c.nome)}" autocomplete="off" autofocus></div>
     <div class="fld"><label for="c-tel">Telemóvel</label><input id="c-tel" type="tel" value="${h(c.tel || '')}"></div>
     <div class="fld"><label for="c-disp">Disponibilidade</label><input id="c-disp" placeholder="Ex.: sábados de manhã" value="${h(c.disp || '')}"></div>
-    <button class="btn primary big" data-save>Guardar cliente</button>${edit ? '<button class="btn danger-ghost" data-del>Apagar cliente</button>' : ''}</div>`);
+    <button class="btn primary big" data-save>Guardar cliente</button>
+    ${acoes.length ? `<div class="cf-acts">${acoes.map((a, i) => `<button class="link ina-lnk" data-acao="${i}">${h(a.t)}</button>`).join('')}</div>` : ''}
+    ${edit ? '<button class="btn danger-ghost" data-del>Apagar cliente</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
+  // ações da ficha (passar a inativa, blacklist, fundir) só aparecem aqui, no Editar
+  pn.querySelectorAll('[data-acao]').forEach(b => (b.onclick = () => { pn.close(); acoes[+b.dataset.acao].fn(); }));
   avisosVivos(pn, '#c-nome', '#c-tel', c.id);
   q('[data-save]').onclick = async () => {
     c.nome = q('#c-nome').value.trim().replace(/\s+/g, ' ');
@@ -293,7 +297,7 @@ export function renderFicha(el, [id, fid]) {
       <section class="card"><div class="card-hd"><h3>Calculadora de preços</h3><button class="btn sm primary" data-calcp>Calcular preço</button></div>
         ${(c.orcs || []).length ? (c.orcs || []).map(o => `<div class="li"><span>${h(o.nome)}<small>${h(dShort(o.em))} · ${o.min} min${o.preco ? ' · cobras ' + eur(o.preco) : ''}</small></span><span><b>${eur(o.sug)}</b><button class="icon-btn sm" data-orcdel="${o.id}" aria-label="Apagar cálculo">${icon('x', 14)}</button></span></div>`).join('') : '<p class="muted">Calcula quanto cobrar a esta cliente a partir de um serviço standard (outras gramas, outra marca, mais tempo…).</p>'}</section>
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
-        ${precos.length ? precosLista(c.precos) : '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
+        ${precos.length ? precosLista(c.precos) : ultimaVez(c, null) || '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
       ${zappyCard(c)}
       <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
         ${hist.length ? histFiltros(c.id, hist, c, membros) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
@@ -303,7 +307,8 @@ export function renderFicha(el, [id, fid]) {
   q('[data-book]').onclick = () => bookingForm({ clientId: c.id });
   q('[data-calcp]').onclick = () => go('calc/' + c.id);
   el.querySelectorAll('[data-orcdel]').forEach(b => (b.onclick = async () => { if (await confirmBox('Apagar este cálculo da ficha?', 'Apagar', true)) { const c2 = db.get('clients', c.id); c2.orcs = (c2.orcs || []).filter(o => o.id !== b.dataset.orcdel); db.put('clients', c2); } }));
-  q('[data-edit]').onclick = () => clientForm(c);
+  // «Passar a inativa», «Blacklist» e «Fundir duplicada» ficam escondidos na ficha e aparecem no Editar (carregam nos botões escondidos)
+  q('[data-edit]').onclick = () => clientForm(c, [...el.querySelectorAll('.dados-mini > .ina-lnk')].map(b => ({ t: b.textContent, fn: () => b.click() })));
   q('[data-fundir]').onclick = () => fundirEscolher(c);
   q('[data-blk]').onclick = async () => {
     if (q('[data-blk]').dataset.blk === '0') { delete c.blacklist; await db.put('clients', c); toast(c.nome + ' saiu da blacklist'); return; }
@@ -352,6 +357,7 @@ export function renderFicha(el, [id, fid]) {
   ob.addEventListener('change', gObs); fo.addEventListener('change', gFor);
   familiaLigar(el, c);
   q('[data-addpr]').onclick = () => priceForm(c);
+  el.querySelectorAll('[data-uv]').forEach(x => (x.onclick = () => priceForm(c, null, null, UV[+x.dataset.uv])));
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr)));
 }
 
@@ -387,13 +393,33 @@ function precosLista(pr) {
     return `<button class="li btnli" data-pr="${k}"><span>${h(nm ? p.nome : s.nome)}<small>${nm ? h(s.nome) + ' · ' : ''}${durTxt(p.dur || s.dur)} · normal ${eur(s.preco)}</small></span><span><b>${eur(p.preco)}</b> ›</span></button>`; }).join('');
 }
 
+// Sem preços personalizados: sugestões a partir do que fez antes («Última vez»): o valor que pagou da última vez
+// em cada serviço (sem canceladas nem faltas; o valor pago se já pagou). Tocar abre o preço já preenchido para guardar.
+let UV = [];
+function ultimaVez(c, fid) {
+  const vistos = {}; UV = [];
+  M.clientBookings(c.id).filter(b => b.estado !== 'cancelada' && b.estado !== 'falta' && b.data <= todayIso())
+    .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio)).forEach(b => (b.items || []).forEach((i, k) => {
+      const ps = M.pesItem(b, i), s = M.service(i.serviceId);
+      if (ps.clientId !== c.id || (ps.famId || null) !== (fid || null) || !s || s.zappy || vistos[s.id]) return;
+      const pg = b.pago && b.pago.itens && b.pago.itens[k], preco = pg && pg.preco != null ? pg.preco : i.preco;
+      if (preco == null) return;
+      vistos[s.id] = 1; UV.push({ sid: s.id, preco, dur: i.dur || s.dur, nome: i.nome && i.nome !== s.nome ? i.nome : '', data: b.data });
+    }));
+  UV = UV.slice(0, 10);
+  if (!UV.length) return '';
+  return `<p class="muted">Ainda sem preços próprios. Da última vez pagou (toca para guardar como preço dela):</p>` + UV.map((u, n) => { const s = M.service(u.sid);
+    return `<button class="li btnli uv" data-uv="${n}"><span>${h(u.nome || s.nome)}<small>Última vez ${h(dShort(u.data))} · ${durTxt(u.dur)} · normal ${eur(s.preco)}</small></span><span><b>${eur(u.preco)}</b> ›</span></button>`; }).join('');
+}
+
 // Preço personalizado da cliente ou de um familiar dela (fid). O nome é opcional: é o que aparece na marcação.
-function priceForm(c, sid, fid) {
+// sug = sugestão «Última vez» ({sid, preco, dur, nome}): abre como preço novo já preenchido.
+function priceForm(c, sid, fid, sug) {
   const opts = M.services();
   if (!opts.length) { toast('Primeiro cria os serviços no Menu › Serviços'); return; }
   const dono = fid ? M.famMember(c, fid) : c; if (!dono) return;
   const pk = sid; sid = M.pkSid(pk); // pk: qual dos preços deste serviço se está a editar
-  const cur = pk ? (dono.precos || {})[pk] : null, s0 = M.service(sid || opts[0].id);
+  const cur = pk ? (dono.precos || {})[pk] : sug ? { preco: sug.preco, dur: sug.dur, nome: sug.nome } : null, s0 = M.service(sid || (sug && sug.sid) || opts[0].id);
   const pn = sheet(sheetHead('Preço de ' + dono.nome.split(' ')[0]) + `<div class="form">
     <div class="fld"><label for="p-s">Serviço</label><select id="p-s" ${sid ? 'disabled' : ''}>${opts.map(s => `<option value="${s.id}"${s.id === s0.id ? ' selected' : ''}>${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</select></div>
     <div class="fld"><label for="p-n">Nome nas marcações</label><input id="p-n" value="${h(cur && cur.nome ? cur.nome : s0.nome)}" placeholder="${h(s0.nome)}" autocomplete="off"><p class="hint">Podes mudar o nome só para ${h(dono.nome.split(' ')[0])}. Ex.: «Madeixas cabelo comprido».</p></div>
@@ -416,7 +442,7 @@ function priceForm(c, sid, fid) {
 // ---------- Ficha de um familiar: dados, preços dele e só as marcações dele ----------
 function renderFam(el, c, fid) {
   const f = M.famMember(c, fid);
-  if (!f) { go('cliente/' + c.id, true); return; }
+  if (!f || f.generico) { go('cliente/' + c.id, true); return; }
   const dele = p => p.clientId === c.id && p.famId === fid;
   const hist = M.clientBookings(c.id).filter(b => M.ePessoa(b, c.id, fid)), nx = hist.filter(b => b.estado !== 'cancelada' && b.estado !== 'falta' && !b.pago && b.data >= todayIso()).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio))[0];
   const gasto = hist.reduce((t, b) => t + (b.pago && b.pago.proprio ? M.valorDe(b, dele) : 0), 0), vis = hist.filter(b => b.pago).length;
@@ -431,7 +457,7 @@ function renderFam(el, c, fid) {
         <div class="kv"><span>Notas</span><p>${h(f.notas || '—')}</p></div>
         <div class="ina-box"><small>Precisas de fórmula, observações, telemóvel e o resto? Passa a ficha completa: continua no agregado de ${h(c.nome.split(' ')[0])}.</small><button class="btn sm" data-completa>Passar a ficha completa</button></div></section>
       <section class="card"><div class="card-hd"><h3>Preços de ${h(f.nome.split(' ')[0])}</h3><button class="link" data-addpr>+ Adicionar</button></div>
-        ${temPr ? precosLista(f.precos) : `<p class="muted">Preços e nomes de serviço só para ${h(f.nome.split(' ')[0])}. Nas marcações para ele aparecem primeiro e entram sozinhos.</p>`}</section>
+        ${temPr ? precosLista(f.precos) : ultimaVez(c, fid) || `<p class="muted">Preços e nomes de serviço só para ${h(f.nome.split(' ')[0])}. Nas marcações para ele aparecem primeiro e entram sozinhos.</p>`}</section>
       ${zappyCard(c, fid)}
       <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
         ${hist.length ? histFiltros(key, hist) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : `<p class="muted">Ainda sem marcações de ${h(f.nome.split(' ')[0])}. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>`}</section>
@@ -443,6 +469,7 @@ function renderFam(el, c, fid) {
   q('[data-edit]').onclick = () => famForm(c, f);
   q('[data-completa]').onclick = () => passarCompleta(c, f);
   q('[data-addpr]').onclick = () => priceForm(c, null, fid);
+  el.querySelectorAll('[data-uv]').forEach(x => (x.onclick = () => priceForm(c, null, fid, UV[+x.dataset.uv])));
   el.querySelectorAll('[data-pr]').forEach(x => (x.onclick = () => priceForm(c, x.dataset.pr, fid)));
   el.querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   q('[data-hadd]').onclick = () => bookingForm({ clientId: c.id, famId: fid, passada: true });

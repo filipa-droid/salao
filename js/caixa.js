@@ -52,7 +52,7 @@ export function bookingActions(b) {
       bookingForm({ edit: b, serieTodas: r === 'todos' });
     }
     else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
-    else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
+    else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && b.famId !== M.FAM && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
     else if (k === 'ocultar') { if (b.oculta) delete b.oculta; else b.oculta = true; await db.put('bookings', b); toast(b.oculta ? 'Escondida da agenda (continua no histórico da cliente)' : 'Volta a aparecer na agenda'); pn.close(); }

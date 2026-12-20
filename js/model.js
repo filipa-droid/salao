@@ -8,7 +8,9 @@ export const METODOS = ['Dinheiro', 'MB Way', 'Cartão', 'Transferência'];
 // ---------- Clientes ----------
 export const clients = () => db.all('clients').slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
 export const client = id => db.get('clients', id);
-export function famMember(c, famId) { return c && famId ? (c.familia || []).find(f => f.id === famId) || null : null; }
+// «Familiar» genérico (famId FAM): sobrinha, amiga… que vem uma vez; fica registado sem criar ficha nem nome (preços normais)
+export const FAM = 'fam';
+export function famMember(c, famId) { return c && famId ? (famId === FAM ? { id: FAM, nome: 'Familiar', generico: true } : (c.familia || []).find(f => f.id === famId) || null) : null; }
 // Agregado: a cliente principal (cabeça), os familiares simples (c.familia, sem ficha própria) e as fichas completas
 // que lhe juntaste (clientes normais com x.agregado = id da cabeça)
 // Blacklist: clientes que não queres voltar a atender. Bolinha vermelha ao lado do nome em todo o lado.
