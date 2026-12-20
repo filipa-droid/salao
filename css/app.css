@@ -715,3 +715,4 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .pr-me{flex-wrap:wrap}.pr-me small{flex-basis:100%;font-size:12px}
 .pr-ac{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;margin-top:4px}.pr-ac input{width:72px;text-align:center;min-height:36px}.pr-ac small{flex:1}
 .pr-ac input{width:72px!important;flex:0 0 72px}
+.pr-res{margin-top:8px}.pr-sug span:last-child{font-size:20px;color:var(--accent,#6b4fd8)}.pr-res .pr-ac{margin:6px 0}

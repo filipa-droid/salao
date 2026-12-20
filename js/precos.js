@@ -215,14 +215,48 @@ function kitFim(k, c, B) {
     <div class="li tot"><span>Preço da etapa</span><span>${eur(prod + tempo)}</span></div>`;
 }
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
+// Calculadora de preços: cópia de um serviço standard, editável (gramas, outra marca, etapas, tempo), só neste aparelho
+// (localStorage 'salao.calc'); preço sugerido = custo da cópia + lucro por hora do standard × horas da cópia
+let calc = null;
+try { calc = JSON.parse(localStorage.getItem('salao.calc') || 'null'); } catch (e) { calc = null; }
+const guardaCalc = () => { try { localStorage.setItem('salao.calc', JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
+const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
+function calcHtml(B, c, ml) {
+  const L = itens(), std = calc && L.find(x => x.id === calc.std);
+  let h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Tipo de serviço</label><select id="pc-std"><option value="">Escolhe um serviço standard…</option>${L.map(x => `<option value="${x.id}"${std && x.id === std.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>
+    ${L.length ? '' : '<small class="muted">Ainda não há serviços standard: junta-os em Precificação.</small>'}</div>`;
+  if (!std || !calc.it) return h0;
+  const it = calc.it, r0 = calcula(std, B), r = calcula(it, B), sug = arred(r.custo + r0.lucroH * r.min / 60), pr = +it.preco || 0;
+  const lh = r.min > 0 ? (pr - r.custo) / (r.min / 60) : 0;
+  return h0 + `<div class="card pr-it" data-calc="calc">
+    <div class="pr-hd"><b class="pr-tit">${h(std.nome)} <small class="muted">· para esta cliente</small></b><button class="btn sm" data-reset>Recomeçar</button></div>
+    <small class="muted">Muda as quantidades, troca produtos (ex.: coloração de outra marca), junta ou tira etapas e acerta o tempo.</small>
+    ${prodsHtml(it, c, ml, true)}
+    <label class="pr-ac">${temEtapas(it) ? 'Tempo acessório <small class="muted">entre processos</small>' : 'Hands on'} <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>
+    <div class="pr-av"><b>Avaliação de custos</b>
+      ${linhasLista(it.prods, c, ml, c.despesas ? B.custoMin : 0)}
+      ${temEtapas(it) && +it.min ? `<div class="li"><span>Tempo acessório <small class="muted">(${+it.min} min)</small></span><span>${c.despesas ? eur(+it.min * B.custoMin) : '—'}</span></div>` : ''}
+      <div class="li"><span>Hands on total</span><span>${r.min} min</span></div>
+      <div class="li tot"><span>Custo produtos</span><span>${eur(r.prod)}</span></div>
+      <div class="li"><span>Custo tempo</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+      <div class="li tot"><span>Custo total</span><span>${eur(r.custo)}</span></div></div>
+    <div class="pr-av pr-res"><b>Quanto cobrar</b>
+      <div class="li"><span>Standard «${h(std.nome)}»<small>${eur(r0.atual)} · ${r0.min} min · custo ${eur(r0.custo)}</small></span><span>${eur(r0.lucroH)}/h</span></div>
+      <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora do standard (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
+      <label class="pr-ac">Quanto cobras agora a esta cliente <input data-f="preco" inputmode="decimal" value="${pr ? money(pr) : ''}" placeholder="0,00"> €</label>
+      ${pr ? `<div class="li"><span>A ${eur(pr)} ficas com</span><span class="pr-v"><b class="${lh >= r0.lucroH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(lh)}/h</b><small>${sug - pr >= 0.5 ? 'sobe ' + eur(sug - pr) : pr - sug >= 0.5 ? 'acima do standard' : 'alinhado ✓'}</small></span></div>` : ''}
+    </div></div>`;
+}
 export function renderPrecos(el, args = []) {
-  const aba = args[0] === 'etapas' ? 'etapas' : 'serv';
+  const aba = args[0] === 'etapas' ? 'etapas' : args[0] === 'calc' ? 'calc' : 'serv';
   semeiaKits(); acertaTempos();
   const B = base(), c = B.c, L = itens();
   const ml = v => money(v).replace(/,00$/, '');
-  el.innerHTML = aba === 'etapas'
-    ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Custo e lucro por hora dos serviços que queres precificar'}</p></div></header>
-    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Serviços</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
+  el.innerHTML = aba === 'calc'
+    ? `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">Orçamento para uma cliente a partir de um serviço standard</p></div></header>${calcHtml(B, c, ml)}`
+    : aba === 'etapas'
+    ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
+    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
     <p class="muted">Cada etapa (lavagem, styling…) tem os produtos que gastas nela. Não são serviços: juntam-se a um serviço em Serviços, na pesquisa «+ Juntar produto ou etapa» desse serviço.</p>
     ${kits().map(k => { const usos = itens().filter(it => (it.prods || []).some(x => x.kitId === k.id)).length, emN = usos ? `<small class="muted">Em ${usos} serviço${usos > 1 ? 's' : ''} da precificação</small>` : '';
       return k.ok ? `<div class="card pr-kit pr-ok" data-kit="${k.id}">
@@ -242,9 +276,9 @@ export function renderPrecos(el, args = []) {
       <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
       <div class="li in"><label for="pr-pp">1 pump<small>por defeito; cada produto pode ter o seu</small></label><span><input id="pr-pp" inputmode="decimal" value="${ml(c.pump)}"> ml</span></div>
       <small class="muted">Gramas e ml contam igual (em cremes, máscaras e champôs a diferença é pequena). Para acertar um pump: carrega 5 vezes para uma colher de sopa (15 ml) e vê quantas enche.</small></div>`
-    : `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Custo e lucro por hora dos serviços que queres precificar'}</p></div></header>
-    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Serviços</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
-    <div class="card pr-add"><label for="pr-nv"><b>Juntar serviço</b></label><input id="pr-nv" placeholder="Do precário ou escreve um novo…" autocomplete="off"><div class="card res-list" data-nvres hidden></div></div>
+    : `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
+    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
+    <div class="card pr-add"><label for="pr-nv"><b>Juntar serviço standard</b></label><input id="pr-nv" placeholder="Do precário ou escreve um novo…" autocomplete="off"><div class="card res-list" data-nvres hidden></div></div>
     ${L.length ? '' : '<p class="muted">A lista está vazia. Junta serviços acima: do precário (vêm com o preço e a duração) ou escritos à mão.</p>'}
     ${L.map(it => {
       const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
@@ -328,13 +362,13 @@ export function renderPrecos(el, args = []) {
     const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => muda(id, it => { delete it.ok; return it; }); return; }
     // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
     const gd = qq('[data-gd]'); let feito = false;
-    gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
+    if (gd) gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
       muda(id, it => {
         card.querySelectorAll('[data-f]').forEach(i => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); });
         card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'), ci = row.querySelector('[data-cu]'), mi = row.querySelector('[data-km]'); if (x && mi) x.min = Math.max(0, Math.round(num(mi.value))); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; if (x && ci) x.custo = Math.max(0, num(ci.value)); });
         it.ok = true; return it; }); };
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
-    qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
+    const rmb = qq('[data-rm]'); if (rmb) rmb.onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {
       const k = +row.dataset.k, r = s => row.querySelector(s);
       const km = r('[data-km]'); if (km) km.onchange = e => muda(id, it => { it.prods[k].min = Math.max(0, Math.round(num(e.target.value))); return it; });
@@ -367,8 +401,13 @@ export function renderPrecos(el, args = []) {
   };
   el.querySelectorAll('[data-it]').forEach(card => ligar(card, card.dataset.it, itens, guardaItens, true));
   el.querySelectorAll('[data-kit]').forEach(card => ligar(card, card.dataset.kit, kits, guardaKits, false));
+  // calculadora
+  const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: 0 }) } : null; if (calc) delete calc.it.ok; guardaCalc(); renderPrecos(el, ['calc']); };
+  const cs = q('#pc-std'); if (cs) cs.onchange = () => novaCalc(cs.value);
+  const cr = q('[data-reset]'); if (cr) cr.onclick = () => novaCalc(calc.std);
+  const cc = q('[data-calc]'); if (cc) ligar(cc, 'calc', () => [calc.it], L2 => { calc.it = L2[0]; guardaCalc(); setTimeout(() => renderPrecos(el, ['calc'])); }, true);
   const nk = q('#pr-nk'); if (nk) nk.onchange = () => { const t = nk.value.trim(); if (t) guardaKits(kits().concat([{ id: db.uid(), nome: t, prods: [] }])); };
-  if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-kit="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu])`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
+  if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-calc="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-kit="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu])`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
 }
 
 // Pergunta quanto vem na embalagem (quando o produto não tem tamanho no stock nem no nome); grava em product.tam

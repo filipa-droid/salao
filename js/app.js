@@ -19,6 +19,7 @@ const ROUTES = {
   servicos: el => menu.renderServicos(el),
   precos: el => precos.renderPrecos(el),
   etapas: el => precos.renderPrecos(el, ['etapas']),
+  calc: el => precos.renderPrecos(el, ['calc']),
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
   relatorios: (el, p) => rel.render(el, p),
