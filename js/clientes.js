@@ -268,9 +268,14 @@ export function renderFicha(el, [id, fid]) {
         ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Blacklist</button>'}
         <button class="link ina-lnk" data-fundir>Fundir duplicada</button></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
-        <button class="for-ver" data-forver aria-label="Editar fórmula">${c.formula ? `<span>${h(c.formula)}</span>` : '<span class="muted">Sem fórmula</span>'}<small>${c.formula ? 'Toca para editar' : 'Toca para escrever'}</small></button>
-        <div class="for-ed" data-foredit hidden><textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button></div>
-        ${(c.formulas || []).length ? `<h3 class="sub-h">Histórico de fórmulas</h3><div class="mini-hist">${c.formulas.slice().sort((x, y) => (y.data || '').localeCompare(x.data || '')).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
+        <div class="for-ed" data-foredit hidden><textarea data-for rows="${Math.max(2, (c.formula || '').split('\n').length + 1)}" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button></div>
+        ${(() => { // fórmulas no formato simples «data | texto», da mais recente para a mais antiga; tocar na atual abre a edição
+          const L = (c.formulas || []).slice().sort((x, y) => (y.data || '').localeCompare(x.data || ''));
+          if (c.formula && (!L.length || L[0].txt !== c.formula)) L.unshift({ data: '', txt: c.formula });
+          return L.length ? `<div class="mini-hist for-list">${L.map((f, i) => i === 0
+            ? `<button class="li sm for-ver" data-forver aria-label="Editar fórmula"><span>${f.data ? h(dShort(f.data)) : 'Atual'}</span><span>${h(f.txt)}</span></button>`
+            : `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>`
+            : '<button class="link for-ver for-nova" data-forver>+ Escrever fórmula</button>'; })()}
         <h3 class="sub-h">Observações</h3>
         <textarea data-obs rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
