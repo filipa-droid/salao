@@ -121,7 +121,7 @@ export function linhaCusto(x, c = conf()) {
   if (x.un === 'uso') return +p.usos > 0 ? (+x.q || 0) * precoUnProd(p) / +p.usos : 0;
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-const falta = x => { if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'conjunto' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+const falta = x => { if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'custo' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 export function calcula(it, B = base()) {
   const c = B.c, min = +it.min || 0, prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
@@ -130,9 +130,9 @@ export function calcula(it, B = base()) {
 
 function kitRow(x, k, c, ml) {
   const kt = kitDe(x.kitId), f = falta(x);
-  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(kt ? kt.nome : 'Conjunto apagado')}</b><small>conjunto${kt ? ' · ' + (kt.prods || []).length + ' produtos · ' + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
+  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(kt ? kt.nome : 'Custo apagado')}</b><small>custo${kt ? ' · ' + (kt.prods || []).length + ' produtos · ' + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
     <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="1" aria-label="Vezes"><span class="pr-x">vez${+x.q === 1 ? '' : 'es'}</span>
-    <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar conjunto">${icon('x', 14)}</button></div></div>`;
+    <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar custo">${icon('x', 14)}</button></div></div>`;
 }
 function prodsHtml(it, c, ml, comKits) {
   return `<div class="pr-prods">${(it.prods || []).map((x, k) => { if (x.kitId) return kitRow(x, k, c, ml); const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
@@ -144,7 +144,7 @@ function prodsHtml(it, c, ml, comKits) {
             ${p && x.un === 'pump' ? `<label class="pr-tam">1 pump deste = <input data-pump inputmode="decimal" value="${p.pumpMl ? ml(p.pumpMl) : ''}" placeholder="${ml(c.pump)}"> ml</label>` : ''}</div>
             <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="0" aria-label="Quantidade"><select data-un aria-label="Unidade">${Object.entries(UN).map(([k2, v]) => `<option value="${k2}"${x.un === k2 ? ' selected' : ''}>${v}</option>`).join('')}</select>
             <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`; }).join('')}
-          <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto ou conjunto…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
+          <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto ou custo…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
 }
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 export function renderPrecos(el) {
@@ -168,13 +168,13 @@ export function renderPrecos(el) {
           <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>
       </div>`;
     }).join('')}
-    <div class="pr-sec"><b>Conjuntos de produtos</b><small class="muted">Produtos que usas juntos (ex.: styling). Juntam-se a um serviço de uma vez, na pesquisa de produtos.</small></div>
-    ${kits().map(k => `<div class="card pr-it pr-kit" data-kit="${k.id}">
-      <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome do conjunto"><button class="icon-btn sm" data-rm aria-label="Apagar conjunto">${icon('x', 16)}</button></div>
+    <div class="pr-sec"><b>Custos para juntar a serviços</b><small class="muted">Não são serviços: são grupos de produtos que usas juntos (ex.: styling). Juntas a um serviço na pesquisa «+ Juntar produto ou custo» desse serviço.</small></div>
+    ${kits().map(k => `<div class="card pr-kit" data-kit="${k.id}">
+      <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome do custo"><button class="icon-btn sm" data-rm aria-label="Apagar custo">${icon('x', 16)}</button></div>
       ${(k.falta || []).length ? `<small class="pr-est pr-dn">Não encontrei no stock: ${h(k.falta.join(', '))}. Junta à mão abaixo (ou junta o produto ao stock).</small>` : ''}
       ${prodsHtml(k, c, ml, false)}
-      <div class="li tot"><span>Custo por vez</span><span>${eur(kitCusto(k, c))}</span></div></div>`).join('')}
-    <div class="card pr-add"><input id="pr-nk" placeholder="+ Novo conjunto (escreve o nome)…" autocomplete="off"></div>
+      <div class="li tot"><span>Custo de cada vez que usas</span><span>${eur(kitCusto(k, c))}</span></div></div>`).join('')}
+    <div class="card pr-add"><input id="pr-nk" placeholder="+ Novo custo (escreve o nome)…" autocomplete="off"></div>
     ${L.length ? `<div class="card pr-base">
       <div class="fld"><label>Lucro por hora de referência</label><div class="chips" data-lm><button class="chip${c.lucroModo !== 'hora' ? ' on' : ''}" data-m="base">Igual a um serviço</button><button class="chip${c.lucroModo === 'hora' ? ' on' : ''}" data-m="hora">Escrevo o valor</button></div></div>
       ${c.lucroModo === 'hora'
@@ -227,7 +227,7 @@ export function renderPrecos(el) {
   const ligar = (card, id, getL, setL, comKits) => {
     const qq = s => card.querySelector(s), muda = (_, f) => setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
-    qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar o conjunto «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
+    qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar o custo «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {
       const k = +row.dataset.k, r = s => row.querySelector(s);
       r('[data-q]').onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
@@ -243,8 +243,8 @@ export function renderPrecos(el) {
     ps.oninput = () => {
       const w = norm(ps.value.trim()).split(/\s+/).filter(Boolean);
       const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 12) : [];
-      const RK = comKits && w.length ? kits().filter(k => w.every(x => norm(k.nome + ' conjunto').includes(x))) : [];
-      pr.innerHTML = RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>conjunto · ${(k.prods || []).length} produtos · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') || (w.length && !RK.length ? '<p class="muted">Nada encontrado no stock</p>' : '');
+      const RK = comKits && w.length ? kits().filter(k => w.every(x => norm(k.nome + ' custo conjunto').includes(x))) : [];
+      pr.innerHTML = RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>custo · ${(k.prods || []).length} produtos · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') || (w.length && !RK.length ? '<p class="muted">Nada encontrado no stock</p>' : '');
       pr.hidden = !w.length;
     };
     pr.onclick = async e => {
