@@ -5,6 +5,8 @@
 // item = { id, nome, preco, min, sid? (serviço do precário de onde veio), prods: [{ productId, q, un: 'g'|'ml'|'pump'|'colher' }] }
 // g e ml contam igual (densidade ≈ 1). Custo de um produto = q × (ml da unidade) ÷ tamanho da embalagem × preço da embalagem.
 // product.pumpMl = ml de um pump desse produto (se for diferente do valor geral)
+// un 'uso' (styling: laca, spray, protetor térmico…): custo = q × preço da embalagem ÷ product.usos (utilizações por embalagem);
+// estimaUsos(p) calcula a média pelos consumos registados e pelos serviços feitos que levam esse produto na precificação
 import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
@@ -73,16 +75,33 @@ export function tamNum(p) {
   }
   return 0;
 }
-export const UN = { g: 'g', ml: 'ml', pump: 'pump', colher: 'colher de sopa' };
+export const UN = { g: 'g', ml: 'ml', pump: 'pump', colher: 'colher de sopa', uso: 'utilização' };
 // ml (≈ g) de uma unidade
 export function fator(p, un, c = conf()) { return un === 'pump' ? (+(p && p.pumpMl) || +c.pump || 3) : un === 'colher' ? (+c.colher || 15) : 1; }
 // unidade por defeito ao juntar: champô → pump; máscara/tratamento/condicionador → colher; o resto em gramas
-const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
+const STY = /laca|spray|protet|termic|mousse|espuma|cera|gel\b|brilho|styling|finaliz|texturiz|fixa/;
+const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return STY.test(n) ? 'uso' : /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
+// Utilizações por embalagem pelos registos: embalagens gastas (consumos do último ano) ÷ serviços feitos desde o 1.º consumo
+// que levam este produto na precificação (a embalagem em uso conta meia)
+export function estimaUsos(p) {
+  const ini = addIso(todayIso(), -365), fim = addIso(todayIso(), -1);
+  const cs = db.all('consumptions').filter(c => c.data >= ini && c.data <= fim);
+  let n = 0, d0 = null;
+  for (const c of cs) for (const i of c.items || []) if (i.productId === p.id && +i.q > 0) { n += +i.q; if (!d0 || c.data < d0) d0 = c.data; }
+  if (!n) return null;
+  const its = itens().filter(it => (it.prods || []).some(x => x.productId === p.id));
+  const casa = i => its.some(it => (it.sid && i.serviceId === it.sid) || (it.nome && norm(i.nome || '') && (norm(i.nome).includes(norm(it.nome)) || norm(it.nome).includes(norm(i.nome)))));
+  let serv = 0;
+  for (const b of M.bookings()) if (b.data >= d0 && b.data <= fim && M.active(b) && b.estado !== 'falta') serv += (b.items || []).filter(casa).length;
+  if (!serv) return { n, d0, serv: 0, usos: 0 };
+  return { n, d0, serv, usos: Math.max(1, Math.round(serv / Math.max(0.5, n - 0.5))) };
+}
 export function linhaCusto(x, c = conf()) {
   const p = db.get('products', x.productId); if (!p || x.q === '' || x.q == null) return 0;
+  if (x.un === 'uso') return +p.usos > 0 ? (+x.q || 0) * precoUnProd(p) / +p.usos : 0;
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-const falta = x => { const p = db.get('products', x.productId); return !p ? '' : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+const falta = x => { const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 export function calcula(it, B = base()) {
   const c = B.c, min = +it.min || 0, prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
@@ -103,7 +122,10 @@ export function renderPrecos(el) {
         <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
         <div class="pr-prods">${(it.prods || []).map((x, k) => { const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
           return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) : 'sem preço') + (t ? ' / ' + ml(t) + ' ml' : '') : ''}${x.un === 'pump' || x.un === 'colher' ? ` · 1 ${UN[x.un]} = ${ml(fator(p, x.un, c))} ml` : ''}</small>
-            ${p && !t ? `<label class="pr-tam">Embalagem de <input data-tam inputmode="decimal" placeholder="ex.: 1000"> g/ml</label>` : ''}
+            ${p && x.un === 'uso' ? (() => { const e = estimaUsos(p), dd = d => d.split('-').reverse().slice(0, 2).join('/');
+              return `<label class="pr-tam">1 embalagem dá para <input data-usos inputmode="numeric" value="${+p.usos > 0 ? p.usos : ''}" placeholder="${e && e.usos ? e.usos : '?'}"> usos</label>
+              <small class="pr-est">${!e ? 'Sem consumos registados no último ano: escreve quantas clientes dá uma embalagem.' : !e.serv ? `${ml(e.n)} embal. gastas desde ${dd(e.d0)}, mas sem serviços feitos com este nome no precário.` : `Pelos registos: ${ml(e.n)} embal. desde ${dd(e.d0)} em ${e.serv} serviços → ~${e.usos} usos${t ? ` (≈ ${ml(Math.round(t / e.usos * 10) / 10)} ml por uso)` : ''}${+p.usos !== e.usos ? ` <button class="lnk" data-usaest="${e.usos}">Usar</button>` : ''}${e.n < 2 ? ' · ainda poucos dados' : ''}`}</small>`; })() : ''}
+            ${p && !t && x.un !== 'uso' ? `<label class="pr-tam">Embalagem de <input data-tam inputmode="decimal" placeholder="ex.: 1000"> g/ml</label>` : ''}
             ${p && x.un === 'pump' ? `<label class="pr-tam">1 pump deste = <input data-pump inputmode="decimal" value="${p.pumpMl ? ml(p.pumpMl) : ''}" placeholder="${ml(c.pump)}"> ml</label>` : ''}</div>
             <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="0" aria-label="Quantidade"><select data-un aria-label="Unidade">${Object.entries(UN).map(([k2, v]) => `<option value="${k2}"${x.un === k2 ? ' selected' : ''}>${v}</option>`).join('')}</select>
             <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`; }).join('')}
@@ -177,6 +199,8 @@ export function renderPrecos(el) {
       r('[data-pdel]').onclick = () => muda(id, it => { it.prods.splice(k, 1); return it; });
       const pid = itens().find(x => x.id === id).prods[k].productId;
       const tm = r('[data-tam]'); if (tm) tm.onchange = () => { const p = db.get('products', pid), v = num(tm.value); if (p && v > 0) db.put('products', Object.assign(p, { tam: ml(v) + ' ml' })); };
+      const pu = r('[data-usos]'); if (pu) pu.onchange = () => { const p = db.get('products', pid), v = Math.round(num(pu.value)); if (!p) return; if (v > 0) p.usos = v; else delete p.usos; db.put('products', p); };
+      const ue = r('[data-usaest]'); if (ue) ue.onclick = () => { const p = db.get('products', pid); if (p) db.put('products', Object.assign(p, { usos: +ue.dataset.usaest })); };
       const pp = r('[data-pump]'); if (pp) pp.onchange = () => { const p = db.get('products', pid), v = num(pp.value); if (!p) return; if (v > 0) p.pumpMl = v; else delete p.pumpMl; db.put('products', p); };
     });
     const ps = qq('[data-ps]'), pr = qq('[data-pres]');
@@ -187,8 +211,8 @@ export function renderPrecos(el) {
       pr.hidden = !w.length;
     };
     pr.onclick = async e => { const b = e.target.closest('[data-p]'); if (!b) return; let p = db.get('products', b.dataset.p);
-      if (!tamNum(p)) { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
-      let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
+      if (!tamNum(p) && unDef(p) !== 'uso') { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
+      let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: unDef(p) === 'uso' ? 1 : '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
   });
   if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] [data-q]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
 }
