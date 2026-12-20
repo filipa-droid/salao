@@ -303,7 +303,7 @@ export function renderPrecos(el, args = []) {
   const B = base(), c = B.c, L = itens();
   const ml = v => money(v).replace(/,00$/, '');
   el.innerHTML = aba === 'calc'
-    ? `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">${cl ? 'Para ' + h(cl.nome) + ' · ' : ''}Orçamento a partir de um serviço standard</p></div></header>${cl ? `<a class="back" href="#/cliente/${cl.id}">‹ Ficha de ${h(cl.nome)}</a>` : ''}${calcHtml(B, c, ml, cl)}`
+    ? args[2] === 'pop' ? `${cl ? `<p class="muted">Para ${h(cl.nome)}</p>` : ''}${calcHtml(B, c, ml, cl)}` : `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">${cl ? 'Para ' + h(cl.nome) + ' · ' : ''}Orçamento a partir de um serviço standard</p></div></header>${cl ? `<a class="back" href="#/cliente/${cl.id}">‹ Ficha de ${h(cl.nome)}</a>` : ''}${calcHtml(B, c, ml, cl)}`
     : aba === 'etapas'
     ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
     <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
@@ -455,7 +455,7 @@ export function renderPrecos(el, args = []) {
   el.querySelectorAll('[data-it]').forEach(card => ligar(card, card.dataset.it, itens, guardaItens, true));
   el.querySelectorAll('[data-kit]').forEach(card => ligar(card, card.dataset.kit, kits, guardaKits, false));
   // calculadora
-  const rc = () => renderPrecos(el, ['calc', cl ? cid : '']);
+  const rc = () => renderPrecos(el, ['calc', cl ? cid : '', args[2] || '']);
   // «quanto cobras agora»: com cliente, o preço dela para esse serviço do precário (pessoal ou do precário)
   const precoCli = sd => (cl && sd.sid && db.get('services', sd.sid) ? M.priceFor(cl.id, sd.sid, cl.famId).preco : 0);
   const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: precoCli(sd) }) } : null; if (calc) delete calc.it.ok; guardaCalc(); rc(); };

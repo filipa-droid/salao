@@ -34,6 +34,7 @@ export function bookingActions(b) {
         <button class="btn" data-a="cliente">Ver cliente</button>
         ${b.pago ? '<button class="btn" data-a="editpag">Editar pagamento</button><button class="btn" data-a="anular">Anular pagamento</button>' : canc ? '' : `<button class="btn" data-a="falta">${b.estado === 'falta' ? 'Tirar falta' : 'Faltou'}</button>`}
         ${b.pago || canc ? '' : '<button class="btn" data-a="desmarcou">Desmarcou</button>'}
+        ${c ? '<button class="btn" data-a="calc">Calculadora de preços</button>' : ''}
       </div>
       ${b.pago || canc ? '' : '<button class="btn danger-ghost" data-a="desmarcar">Desmarcar (tirar da agenda)</button>'}
       ${b.estado === 'falta' || ds ? `<button class="btn" data-a="ocultar">${b.oculta ? 'Mostrar na agenda' : 'Esconder da agenda'}</button>` : ''}
@@ -52,6 +53,8 @@ export function bookingActions(b) {
       bookingForm({ edit: b, serieTodas: r === 'todos' });
     }
     else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
+    // calculadora de preços desta cliente num pop-up (o mesmo cálculo da ficha, «Guardar na ficha» incluído)
+    else if (k === 'calc') { const P = await import('./precos.js'); const sp = sheet(sheetHead('Calculadora de preços') + '<div class="calc-pop"></div>', { wide: true }); P.renderPrecos(sp.querySelector('.calc-pop'), ['calc', b.clientId, 'pop']); }
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && b.famId !== M.FAM && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
