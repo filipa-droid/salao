@@ -124,18 +124,25 @@ export function estimaUsos(p) {
   return { n, d0, serv, usos: Math.max(1, Math.round(serv / Math.max(0.5, n - 0.5))) };
 }
 export function linhaCusto(x, c = conf()) {
+  if (x.man) return +x.custo || 0;
   if (x.kitId) { const k = kitDe(x.kitId); return k && x.q !== '' && x.q != null ? (+x.q || 0) * kitCusto(k, c) : 0; }
   const p = db.get('products', x.productId); if (!p || x.q === '' || x.q == null) return 0;
   if (x.un === 'uso') return +p.usos > 0 ? (+x.q || 0) * precoUnProd(p) / +p.usos : 0;
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-const falta = x => { if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+const falta = x => { if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 export function calcula(it, B = base()) {
   const c = B.c, min = +it.min || 0, prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
   return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: min > 0 ? (atual - custo) / (min / 60) : 0, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
 
+// produto fora do stock, escrito à mão, com valor estimado por vez: { man: true, nome, custo }
+function manRow(x, k, c) {
+  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(x.nome)}</b><small>fora do stock · valor estimado por vez</small></div>
+    <div class="pr-pq"><input data-cu inputmode="decimal" value="${+x.custo > 0 ? money(x.custo) : ''}" placeholder="0,00" aria-label="Valor estimado"><span class="pr-x">€</span>
+    <span class="pr-pc">${falta(x) ? '<i class="pr-dn">falta valor</i>' : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`;
+}
 function kitRow(x, k, c, ml) {
   const kt = kitDe(x.kitId), f = falta(x);
   return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(kt ? kt.nome : 'Etapa apagada')}</b><small>etapa${kt ? ' · ' + (kt.prods || []).length + ((kt.prods || []).length === 1 ? ' produto · ' : ' produtos · ') + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
@@ -143,7 +150,7 @@ function kitRow(x, k, c, ml) {
     <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar etapa">${icon('x', 14)}</button></div></div>`;
 }
 function prodsHtml(it, c, ml, comKits) {
-  return `<div class="pr-prods">${(it.prods || []).map((x, k) => { if (x.kitId) return kitRow(x, k, c, ml); const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
+  return `<div class="pr-prods">${(it.prods || []).map((x, k) => { if (x.man) return manRow(x, k, c); if (x.kitId) return kitRow(x, k, c, ml); const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
           return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) : 'sem preço') + (t ? ' / ' + ml(t) + ' ml' : '') : ''}${x.un === 'pump' || x.un === 'colher' ? ` · 1 ${UN[x.un]} = ${ml(fator(p, x.un, c))} ml` : ''}</small>
             ${p && x.un === 'uso' ? (() => { const e = estimaUsos(p), dd = d => d.split('-').reverse().slice(0, 2).join('/');
               return `<label class="pr-tam">1 embalagem dá para <input data-usos inputmode="numeric" value="${+p.usos > 0 ? p.usos : ''}" placeholder="${e && e.usos ? e.usos : '?'}"> usos</label>
@@ -157,6 +164,7 @@ function prodsHtml(it, c, ml, comKits) {
 // linhas «quantidade unidade produto … custo» (lista guardada e avaliação de custos)
 function linhasLista(prods, c, ml) {
   return (prods || []).map(x => {
+    if (x.man) return `<div class="li"><span>${h(x.nome)} <small class="muted">(estimado)</small></span><span>${falta(x) ? '<i class="pr-dn">falta valor</i>' : eur(linhaCusto(x, c))}</span></div>`;
     if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
     const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? `<i class="pr-dn">falta ${falta(x)}</i>` : eur(linhaCusto(x, c))}</span></div>` : '';
   }).join('');
@@ -269,13 +277,14 @@ export function renderPrecos(el, args = []) {
     gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
       muda(id, it => {
         card.querySelectorAll('[data-f]').forEach(i => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); });
-        card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; });
+        card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'), ci = row.querySelector('[data-cu]'); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; if (x && ci) x.custo = Math.max(0, num(ci.value)); });
         it.ok = true; return it; }); };
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
     qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {
       const k = +row.dataset.k, r = s => row.querySelector(s);
-      r('[data-q]').onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
+      const cu = r('[data-cu]'); if (cu) cu.onchange = e => muda(id, it => { it.prods[k].custo = Math.max(0, num(e.target.value)); return it; });
+      const rq = r('[data-q]'); if (rq) rq.onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
       const su = r('[data-un]'); if (su) su.onchange = e => muda(id, it => { it.prods[k].un = e.target.value; return it; });
       r('[data-pdel]').onclick = () => muda(id, it => { it.prods.splice(k, 1); return it; });
       const pid = getL().find(x => x.id === id).prods[k].productId;
@@ -289,11 +298,12 @@ export function renderPrecos(el, args = []) {
       const w = norm(ps.value.trim()).split(/\s+/).filter(Boolean);
       const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 12) : [];
       const RK = comKits && w.length ? kits().filter(k => w.every(x => norm(k.nome + ' etapa').includes(x))) : [];
-      pr.innerHTML = RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>etapa · ${(k.prods || []).length} produto${(k.prods || []).length === 1 ? '' : 's'} · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') || (w.length && !RK.length ? '<p class="muted">Nada encontrado no stock</p>' : '');
+      pr.innerHTML = RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>etapa · ${(k.prods || []).length} produto${(k.prods || []).length === 1 ? '' : 's'} · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') + (w.length ? `<button class="li btnli res res-add" data-man>${icon('plus', 16)} Juntar «${h(ps.value.trim())}» (fora do stock, com valor estimado)</button>` : '');
       pr.hidden = !w.length;
     };
     pr.onclick = async e => {
       const bk = e.target.closest('[data-kt]'); if (bk) { let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ kitId: bk.dataset.kt, q: 1 }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
+      if (e.target.closest('[data-man]')) { const t = ps.value.trim(); let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ man: true, nome: t, custo: '' }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
       const b = e.target.closest('[data-p]'); if (!b) return; let p = db.get('products', b.dataset.p);
       if (!tamNum(p)) { await perguntaTam(p); p = db.get('products', p.id); } // não se sabe quanto vem na embalagem: pergunta
       let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ productId: p.id, q: STY.test(norm(p.nome + ' ' + (p.cat || ''))) ? estML(p) : '', un: unDef(p) }); k = it.prods.length - 1; return it; }); foco = { id, k }; };
@@ -301,7 +311,7 @@ export function renderPrecos(el, args = []) {
   el.querySelectorAll('[data-it]').forEach(card => ligar(card, card.dataset.it, itens, guardaItens, true));
   el.querySelectorAll('[data-kit]').forEach(card => ligar(card, card.dataset.kit, kits, guardaKits, false));
   const nk = q('#pr-nk'); if (nk) nk.onchange = () => { const t = nk.value.trim(); if (t) guardaKits(kits().concat([{ id: db.uid(), nome: t, prods: [] }])); };
-  if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] [data-q], [data-kit="${f.id}"] [data-k="${f.k}"] [data-q]`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
+  if (foco) { const f = foco; foco = null; requestAnimationFrame(() => { const i = el.querySelector(`[data-it="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu]), [data-kit="${f.id}"] [data-k="${f.k}"] :is([data-q],[data-cu])`); if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }); }
 }
 
 // Pergunta quanto vem na embalagem (quando o produto não tem tamanho no stock nem no nome); grava em product.tam
