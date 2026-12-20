@@ -285,7 +285,8 @@ export function renderFicha(el, [id, fid]) {
             : `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>`
             : '<button class="link for-ver for-nova" data-forver>+ Escrever fórmula</button>'; })()}
         <h3 class="sub-h">Observações</h3>
-        <textarea data-obs rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></section>
+        <div class="for-ed" data-obsedit hidden><textarea data-obs rows="${Math.max(3, (c.obs || '').split('\n').length + 1)}" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></div>
+        ${c.obs ? `<button class="obs-ver" data-obsver aria-label="Editar observações">${h(c.obs)}</button>` : '<button class="link for-ver for-nova" data-obsver>+ Escrever observações</button>'}</section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
       ${familiaCard(c)}
@@ -336,6 +337,9 @@ export function renderFicha(el, [id, fid]) {
   // Os botões Guardar estão sempre à vista (no iPhone o texto colado ou ditado às vezes não avisava e o botão não aparecia).
   // E ao sair da caixa, o que escreveste fica guardado sozinho.
   const ob = q('[data-obs]'), os = q('[data-saveobs]');
+  // observações como a fórmula: só o texto; ao tocar abre a caixa com «Guardar observações»
+  const ov = q('[data-obsver]'), oe = q('[data-obsedit]');
+  ov.onclick = () => { ov.hidden = true; oe.hidden = false; ob.focus(); ob.setSelectionRange(ob.value.length, ob.value.length); };
   fs.hidden = false; os.hidden = false;
   const gObs = async () => { const t = ob.value.trim(); if (t === (c.obs || '')) return false; c.obs = t; await db.put('clients', c); toast('Observações guardadas'); return true; };
   const gFor = async () => {
@@ -686,8 +690,8 @@ function familiaCard(c) {
       <div class="chips">${chipC(hd)}${(hd.familia || []).map(f => chipF(hd, f)).join('')}${outros.map(chipC).join('')}</div></section>`;
   }
   const mem = M.completas(c.id), fam = c.familia || [];
-  return `<section class="card"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
-    ${fam.length || mem.length ? `<div class="chips">${fam.map(f => chipF(c, f)).join('')}${mem.map(chipC).join('')}</div>${mem.length ? '<p class="hint">Com contorno: ficha completa.</p>' : ''}` : '<p class="muted">Filhos, mãe, irmã… que marcas em nome desta cliente.</p>'}
+  return `<section class="card fam-mini"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
+    ${fam.length || mem.length ? `<div class="chips">${fam.map(f => chipF(c, f)).join('')}${mem.map(chipC).join('')}</div>${mem.length ? '<p class="hint">Com contorno: ficha completa.</p>' : ''}` : ''}
     <button class="link ina-lnk" data-juntar>Juntar uma ficha que já existe a este agregado</button>
     <button class="link ina-lnk" data-juntarme>Juntar esta ficha ao agregado de outra pessoa</button></section>`;
 }
