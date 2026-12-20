@@ -18,6 +18,7 @@ const ROUTES = {
   menu: () => { go('agenda/dia', true); menu.openDrawer(); },
   servicos: el => menu.renderServicos(el),
   precos: el => precos.renderPrecos(el),
+  etapas: el => precos.renderPrecos(el, ['etapas']),
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
   relatorios: (el, p) => rel.render(el, p),
