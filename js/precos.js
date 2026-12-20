@@ -11,7 +11,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { expenses, dIn } from './contab.js';
-import { h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin, norm, confirmBox } from './util.js';
+import { fora, h, icon, eur, num, money, sheet, sheetHead, toast, today, todayIso, addIso, periodOf, MS, toMin, norm, confirmBox } from './util.js';
 
 const DEF = { despesas: false, acerto: 0, lucroModo: 'base', lucroHora: 25, pump: 3, colher: 15 };
 export const conf = () => Object.assign({}, DEF, db.settings().precif || {});
@@ -294,6 +294,7 @@ function calcHtml(B, c, ml, cl) {
       <button class="btn primary pr-gd" data-gficha data-sug="${sug}" data-min="${r.min}" data-custo="${r2(r.custo)}">Guardar na ficha de ${h(cl.nome.split(' ')[0])}</button>` : ''}
     </div></div>`;
 }
+const viaEd = new Set(); // cartões abertos com «Editar»
 export function renderPrecos(el, args = []) {
   const aba = args[0] === 'etapas' ? 'etapas' : args[0] === 'calc' ? 'calc' : 'serv';
   const cid = aba === 'calc' ? args[1] || '' : '', cl = cid ? db.get('clients', cid) : null;
@@ -406,16 +407,19 @@ export function renderPrecos(el, args = []) {
 
   // cada serviço da lista e cada conjunto: campos, produtos
   const ligar = (card, id, getL, setL, comKits) => {
-    const qq = s => card.querySelector(s), muda = (_, f) => setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
+    let fechou = false; // depois de Guardar, o «change» de um campo que perde o foco já não mexe (reabria o cartão)
+    const qq = s => card.querySelector(s), muda = (_, f) => !fechou && setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
     const dup = qq('[data-dup]'); if (dup) dup.onclick = () => { const L0 = getL(), i = L0.findIndex(x => x.id === id), cp = JSON.parse(JSON.stringify(L0[i])); cp.id = db.uid(); cp.nome += ' (cópia)'; delete cp.ok; L0.splice(i + 1, 0, cp); setL(L0.slice()); toast('Duplicado: muda o nome e as etapas'); };
-    const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => muda(id, it => { delete it.ok; return it; }); return; }
+    const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => { viaEd.add(id); muda(id, it => { delete it.ok; return it; }); }; return; }
     // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
     const gd = qq('[data-gd]'); let feito = false;
     if (gd) gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
       muda(id, it => {
         card.querySelectorAll('[data-f]').forEach(i => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); });
         card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'), ci = row.querySelector('[data-cu]'), mi = row.querySelector('[data-km]'); if (x && mi) x.min = Math.max(0, Math.round(num(mi.value))); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; if (x && ci) x.custo = Math.max(0, num(ci.value)); });
-        it.ok = true; return it; }); };
+        it.ok = true; return it; }); fechou = true; };
+    // aberto com «Editar»: tocar fora do cartão guarda e fecha (como o botão Guardar)
+    if (gd && viaEd.has(id)) fora(card, () => card.isConnected, () => { viaEd.delete(id); gd.click(); });
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
     const rmb = qq('[data-rm]'); if (rmb) rmb.onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {

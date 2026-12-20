@@ -255,3 +255,17 @@ if (typeof window !== 'undefined' && ehMac()) {
     if (s && s.tagName === 'SELECT' && (e.key === ' ' || e.key === 'Enter') && soHoras(s) && !document.querySelector('.tpop')) { e.preventDefault(); listaHoras(s); }
   });
 }
+
+// Tudo o que abre ao tocar fecha (e guarda) quando se toca fora: fora(els, aberto, fechar).
+// els = elementos que contam como «dentro»; toques dentro de folhas (#sheets), popups e diálogos não contam.
+const FORA = new Set();
+export function fora(els, aberto, fechar) {
+  const e = { els: [].concat(els).filter(Boolean), aberto, fechar }; FORA.add(e); return e;
+}
+document.addEventListener('pointerdown', ev => {
+  const t = ev.target; if (!(t instanceof Element) || t.closest('#sheets, .tpop, [role=dialog], #toast')) return;
+  FORA.forEach(e => {
+    if (!e.els.length || !e.els[0].isConnected) { FORA.delete(e); return; }
+    if (e.aberto() && !e.els.some(x => x.contains(t))) e.fechar();
+  });
+}, true);

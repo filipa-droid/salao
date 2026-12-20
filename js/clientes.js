@@ -1,7 +1,7 @@
 // Clientes: lista e ficha
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek, todayIso, norm, confirmBox, durTxt, enhanceDates, iso, addIso } from './util.js';
+import { fora, h, icon, sheet, sheetHead, toast, eur, money, num, dShort, dRel, dWeek, todayIso, norm, confirmBox, durTxt, enhanceDates, iso, addIso } from './util.js';
 import { bookingForm } from './marcacao.js';
 import { bookingActions } from './caixa.js';
 import { go, back } from './app.js';
@@ -355,6 +355,9 @@ export function renderFicha(el, [id, fid]) {
   os.onclick = async () => { if (!(await gObs())) toast('Observações guardadas'); };
   fs.onclick = async () => { if (!(await gFor())) toast('Fórmula guardada'); };
   ob.addEventListener('change', gObs); fo.addEventListener('change', gFor);
+  // tocar fora da caixa: guarda e fecha (volta a mostrar só o texto)
+  fora(fe, () => !fe.hidden, async () => { fo.blur(); if (!(await gFor())) { fe.hidden = true; fv.hidden = false; } });
+  fora(oe, () => !oe.hidden, async () => { ob.blur(); if (!(await gObs())) { oe.hidden = true; ov.hidden = false; } });
   familiaLigar(el, c);
   q('[data-addpr]').onclick = () => priceForm(c);
   el.querySelectorAll('[data-uv]').forEach(x => (x.onclick = () => priceForm(c, null, null, UV[+x.dataset.uv])));
@@ -534,7 +537,9 @@ function histLigar(el, key, hist, redraw, c, membros = [], daqui = p => p.client
   };
   [['#h-de', 'de'], ['#h-ate', 'ate'], ['#h-est', 'est'], ['#h-serv', 'serv']].forEach(([s, k]) => { const i = q(s); if (i) i.addEventListener('change', () => { f[k] = i.value; draw(); }); });
   el.querySelectorAll('[data-quem]').forEach(x => (x.onclick = () => { f.quem = x.dataset.quem; draw(); }));
-  q('[data-hfsum]').onclick = () => { f.aberto = !f.aberto; q('[data-hfil]').hidden = !f.aberto; q('[data-hfsum] i').textContent = f.aberto ? '▴' : 'Filtrar ›'; q('[data-hfsum]').setAttribute('aria-expanded', f.aberto); };
+  const abreF = v => { f.aberto = v; q('[data-hfil]').hidden = !v; q('[data-hfsum] i').textContent = v ? '▴' : 'Filtrar ›'; q('[data-hfsum]').setAttribute('aria-expanded', v); };
+  q('[data-hfsum]').onclick = () => abreF(!f.aberto);
+  fora([q('[data-hfil]'), q('[data-hfsum]'), q('[data-hclr]')], () => f.aberto, () => abreF(false)); // filtros já se aplicam ao mudar
   q('[data-hclr]').onclick = () => { hf[key] = { de: '', ate: '', est: '', serv: '', quem: '', aberto: f.aberto }; redraw(); enhanceDates(el); };
   draw();
 }
@@ -619,7 +624,7 @@ function zappyLote(c, idx) {
   };
 }
 function zappyLigar(el, c, fid) {
-  el.querySelectorAll('[data-zfold]').forEach(d => d.addEventListener('toggle', () => (zAberto[d.dataset.zfold] = d.open)));
+  el.querySelectorAll('[data-zfold]').forEach(d => { d.addEventListener('toggle', () => (zAberto[d.dataset.zfold] = d.open)); fora(d, () => d.open, () => (d.open = false)); });
   // Selecionar várias: escolhes as linhas, dizes o serviço e o valor uma vez, e passam todas para a app
   const bs = el.querySelector('[data-zsel]'), card = bs && bs.closest('.card'); // a ficha pode ter duas caixas da Zappy (dados e histórico)
   if (card && bs) {
