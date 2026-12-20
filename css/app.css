@@ -710,3 +710,4 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .pr-kit{gap:8px;border:1.5px dashed var(--line,#d9cfe8);background:transparent}.pr-kit .pr-nome{font-weight:600}
 .pr-tabs{margin:0 0 10px}.pr-tabs .chip{text-decoration:none}
 .pr-tabs .chip{display:inline-flex;align-items:center;justify-content:center}.pr-tam input{width:64px!important;flex:0 0 64px;min-height:30px;padding:2px 6px;text-align:center}
+.pr-ok{gap:8px}.pr-ok .pr-hd{align-items:center}.pr-tit{flex:1;font-size:16px}.pr-gd{width:100%;margin-top:4px}.pr-ok .pr-av .li{padding:4px 0}

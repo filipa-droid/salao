@@ -154,6 +154,13 @@ function prodsHtml(it, c, ml, comKits) {
             <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`; }).join('')}
           <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto ou etapa…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
 }
+// linhas «quantidade unidade produto … custo» (lista guardada e avaliação de custos)
+function linhasLista(prods, c, ml) {
+  return (prods || []).map(x => {
+    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
+    const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? `<i class="pr-dn">falta ${falta(x)}</i>` : eur(linhaCusto(x, c))}</span></div>` : '';
+  }).join('');
+}
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 export function renderPrecos(el, args = []) {
   const aba = args[0] === 'etapas' ? 'etapas' : 'serv';
@@ -164,12 +171,18 @@ export function renderPrecos(el, args = []) {
     ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Custo e lucro por hora dos serviços que queres precificar'}</p></div></header>
     <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Serviços</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
     <p class="muted">Cada etapa (lavagem, styling…) tem os produtos que gastas nela. Não são serviços: juntam-se a um serviço em Serviços, na pesquisa «+ Juntar produto ou etapa» desse serviço.</p>
-    ${kits().map(k => `<div class="card pr-kit" data-kit="${k.id}">
+    ${kits().map(k => { const usos = itens().filter(it => (it.prods || []).some(x => x.kitId === k.id)).length, emN = usos ? `<small class="muted">Em ${usos} serviço${usos > 1 ? 's' : ''} da precificação</small>` : '';
+      return k.ok ? `<div class="card pr-kit pr-ok" data-kit="${k.id}">
+      <div class="pr-hd"><b class="pr-tit">${h(k.nome)}</b><button class="btn sm" data-ed>Editar</button></div>
+      <div class="pr-av">${linhasLista(k.prods, c, ml) || '<p class="muted">Sem produtos</p>'}
+      <div class="li tot"><span>Custo de cada vez</span><span>${eur(kitCusto(k, c))}</span></div></div>${emN}</div>`
+      : `<div class="card pr-kit" data-kit="${k.id}">
       <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome da etapa"><button class="icon-btn sm" data-rm aria-label="Apagar etapa">${icon('x', 16)}</button></div>
       ${(k.falta || []).length ? `<small class="pr-est pr-dn">Não encontrei no stock: ${h(k.falta.join(', '))}. Junta à mão abaixo (ou junta o produto ao stock).</small>` : ''}
       ${k.id === 'kit-styling-liso' ? '<small class="pr-est">Quantidades em ml por utilização, estimadas para um cabelo médio. Muda se gastares mais ou menos.</small>' : ''}
       ${prodsHtml(k, c, ml, false)}
-      <div class="li tot"><span>Custo de cada vez</span><span>${eur(kitCusto(k, c))}</span></div>${(n => n ? `<small class="muted">Em ${n} serviço${n > 1 ? 's' : ''} da precificação</small>` : '')(itens().filter(it => (it.prods || []).some(x => x.kitId === k.id)).length)}</div>`).join('')}
+      <div class="li tot"><span>Custo de cada vez</span><span>${eur(kitCusto(k, c))}</span></div>${emN}
+      <button class="btn primary pr-gd" data-gd>Guardar</button></div>`; }).join('')}
     <div class="card pr-add"><input id="pr-nk" placeholder="+ Nova etapa (escreve o nome)…" autocomplete="off"></div>
     <div class="card pr-base"><b>Conversões</b>
       <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
@@ -181,16 +194,22 @@ export function renderPrecos(el, args = []) {
     ${L.length ? '' : '<p class="muted">A lista está vazia. Junta serviços acima: do precário (vêm com o preço e a duração) ou escritos à mão.</p>'}
     ${L.map(it => {
       const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
+      const av = `        <div class="pr-av"><b>Avaliação de custos</b>
+          ${linhasLista(it.prods, c, ml)}
+          <div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+          <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
+          <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
+          <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
+      if (it.ok) return `<div class="card pr-it pr-ok" data-it="${it.id}">
+        <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b>${eBase ? '<small class="pill">base</small>' : ''}<button class="btn sm" data-ed>Editar</button></div>
+        <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on</small>
+        ${av}</div>`;
       return `<div class="card pr-it" data-it="${it.id}">
         <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
         <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
         ${prodsHtml(it, c, ml, true)}
-        <div class="pr-av"><b>Avaliação de custos</b>
-          ${(it.prods || []).map(x => { if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; } const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }).join('')}
-          <div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
-          <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
-          <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
-          <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>
+        ${av}
+        <button class="btn primary pr-gd" data-gd>Guardar</button>
       </div>`;
     }).join('')}
     ${L.length ? `<div class="card pr-base">
@@ -244,6 +263,14 @@ export function renderPrecos(el, args = []) {
   // cada serviço da lista e cada conjunto: campos, produtos
   const ligar = (card, id, getL, setL, comKits) => {
     const qq = s => card.querySelector(s), muda = (_, f) => setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
+    const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => muda(id, it => { delete it.ok; return it; }); return; }
+    // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
+    const gd = qq('[data-gd]'); let feito = false;
+    gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
+      muda(id, it => {
+        card.querySelectorAll('[data-f]').forEach(i => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); });
+        card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; });
+        it.ok = true; return it; }); };
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
     qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {
