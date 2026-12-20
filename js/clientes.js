@@ -293,9 +293,9 @@ export function renderFicha(el, [id, fid]) {
         ${c.obs ? `<button class="obs-ver" data-obsver aria-label="Editar observações">${h(c.obs)}</button>` : '<button class="link for-ver for-nova" data-obsver>+ Adicionar observação</button>'}</section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
-      ${familiaCard(c)}
       <section class="card"><div class="card-hd"><h3>Calculadora de preços</h3><button class="btn sm primary" data-calcp>Calcular preço</button></div>
         ${(c.orcs || []).length ? (c.orcs || []).map(o => `<div class="li"><span>${h(o.nome)}<small>${h(dShort(o.em))} · ${o.min} min${o.preco ? ' · cobras ' + eur(o.preco) : ''}</small></span><span><b>${eur(o.sug)}</b><button class="icon-btn sm" data-orcdel="${o.id}" aria-label="Apagar cálculo">${icon('x', 14)}</button></span></div>`).join('') : '<p class="muted">Calcula quanto cobrar a esta cliente a partir de um serviço standard (outras gramas, outra marca, mais tempo…).</p>'}</section>
+      ${familiaCard(c)}
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precosLista(c.precos) : ultimaVez(c, null) || '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
       ${zappyCard(c)}
