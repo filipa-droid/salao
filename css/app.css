@@ -748,3 +748,6 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .hfil[hidden]{display:none}
 .hist .hrow{padding:6px 0;gap:8px}
 .hist .hrow small{font-size:10.5px}
+.pr-nt{display:block;margin:8px 0 0;font-size:12px;font-weight:700;color:var(--muted)}
+.pr-nt textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);resize:vertical}
+.orc-nt{display:block;white-space:pre-wrap;color:var(--ink)!important;font-style:italic}

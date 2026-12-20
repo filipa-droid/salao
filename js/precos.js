@@ -290,7 +290,8 @@ function calcHtml(B, c, ml, cl) {
       <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora do standard (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
       <label class="pr-ac">Quanto cobras agora a esta cliente <input data-f="preco" inputmode="decimal" value="${pr ? money(pr) : ''}" placeholder="0,00"> €</label>
       ${pr ? `<div class="li"><span>A ${eur(pr)} ficas com</span><span class="pr-v"><b class="${lh >= r0.lucroH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(lh)}/h</b><small>${sug - pr >= 0.5 ? 'sobe ' + eur(sug - pr) : pr - sug >= 0.5 ? 'acima do standard' : 'alinhado ✓'}</small></span></div>` : ''}
-      ${cl ? `<button class="btn primary pr-gd" data-gficha data-sug="${sug}" data-min="${r.min}" data-custo="${r2(r.custo)}">Guardar na ficha de ${h(cl.nome.split(' ')[0])}</button>` : ''}
+      ${cl ? `<label class="pr-nt">Notas do orçamento<textarea id="pc-notas" rows="2" placeholder="Ex.: cabelo muito comprido, usei outra marca…">${h(calc.notas || '')}</textarea></label>
+      <button class="btn primary pr-gd" data-gficha data-sug="${sug}" data-min="${r.min}" data-custo="${r2(r.custo)}">Guardar na ficha de ${h(cl.nome.split(' ')[0])}</button>` : ''}
     </div></div>`;
 }
 export function renderPrecos(el, args = []) {
@@ -455,8 +456,9 @@ export function renderPrecos(el, args = []) {
   const precoCli = sd => (cl && sd.sid && db.get('services', sd.sid) ? M.priceFor(cl.id, sd.sid, cl.famId).preco : 0);
   const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: precoCli(sd) }) } : null; if (calc) delete calc.it.ok; guardaCalc(); rc(); };
   const gf = q('[data-gficha]'); if (gf) gf.onclick = () => { const c2 = db.get('clients', cid), sd = itens().find(x => x.id === calc.std); if (!c2 || !sd) return;
-    c2.orcs = [{ id: db.uid(), em: todayIso(), nome: sd.nome, sug: +gf.dataset.sug, preco: +calc.it.preco || 0, min: +gf.dataset.min, custo: +gf.dataset.custo }].concat(c2.orcs || []).slice(0, 20);
+    c2.orcs = [{ id: db.uid(), em: todayIso(), nome: sd.nome, sug: +gf.dataset.sug, preco: +calc.it.preco || 0, min: +gf.dataset.min, custo: +gf.dataset.custo, ...((q('#pc-notas').value || '').trim() ? { notas: q('#pc-notas').value.trim() } : {}) }].concat(c2.orcs || []).slice(0, 20);
     db.put('clients', c2); toast('Guardado na ficha'); };
+  const nt = q('#pc-notas'); if (nt) nt.oninput = () => { calc.notas = nt.value; guardaCalc(); };
   const cs = q('#pc-std'); if (cs) cs.onchange = () => novaCalc(cs.value);
   const cr = q('[data-reset]'); if (cr) cr.onclick = () => novaCalc(calc.std);
   const cc = q('[data-calc]'); if (cc) ligar(cc, 'calc', () => [calc.it], L2 => { calc.it = L2[0]; guardaCalc(); setTimeout(rc); }, true);
