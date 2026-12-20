@@ -493,10 +493,12 @@ function histFiltros(key, hist, c, membros = []) {
   const servs = [...new Set(hist.flatMap(b => (b.items || []).map(i => i.nome)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const fam = (c && c.familia) || [], n = q => hist.filter(b => quemOk(b, q, c)).length;
   const chip = (v, t, k) => `<button class="chip${f.quem === v ? ' on' : ''}" data-quem="${v}">${h(t)} <small>${k}</small></button>`;
-  return `<div class="hfil">
-    ${fam.length || membros.length ? `<div class="chips quem" role="group" aria-label="Ver por pessoa">${chip('', 'Todos', hist.length)}${chip('eu', c.nome.split(' ')[0], n('eu'))}${fam.map(x => chip(x.id, x.nome.split(' ')[0], n(x.id))).join('')}${membros.map(x => chip('c:' + x.id, x.nome.split(' ')[0], n('c:' + x.id))).join('')}</div>` : ''}
-    <div class="row2"><div class="fld"><label for="h-de">Desde</label><input type="date" id="h-de" class="compact" data-ph="Início" value="${f.de}"></div>
-      <div class="fld"><label for="h-ate">Até</label><input type="date" id="h-ate" class="compact" data-ph="Hoje e depois" value="${f.ate}"></div></div>
+  // filtros fechados por defeito (sempre · todos · todos): só uma linha; tocar nela abre os campos
+  return `${fam.length || membros.length ? `<div class="chips quem" role="group" aria-label="Ver por pessoa">${chip('', 'Todos', hist.length)}${chip('eu', c.nome.split(' ')[0], n('eu'))}${fam.map(x => chip(x.id, x.nome.split(' ')[0], n(x.id))).join('')}${membros.map(x => chip('c:' + x.id, x.nome.split(' ')[0], n('c:' + x.id))).join('')}</div>` : ''}
+    <button class="hfsum" data-hfsum aria-expanded="${!!f.aberto}"><span data-hftxt></span><i>${f.aberto ? '▴' : 'Filtrar ›'}</i></button>
+    <div class="hfil" data-hfil${f.aberto ? '' : ' hidden'}>
+    <div class="row2"><div class="fld"><label for="h-de">Desde</label><input type="date" id="h-de" class="compact" data-ph="Sempre" value="${f.de}"></div>
+      <div class="fld"><label for="h-ate">Até</label><input type="date" id="h-ate" class="compact" data-ph="Sempre" value="${f.ate}"></div></div>
     <div class="row2"><div class="fld"><label for="h-est">Estado</label><select id="h-est"><option value="">Todos</option>${Object.entries(EST).map(([k, l]) => `<option value="${k}"${f.est === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="fld"><label for="h-serv">Serviço</label><select id="h-serv"><option value="">Todos</option>${servs.map(x => `<option${f.serv === x ? ' selected' : ''}>${h(x)}</option>`).join('')}</select></div></div>
   </div>`;
@@ -519,6 +521,8 @@ function histLigar(el, key, hist, redraw, c, membros = [], daqui = p => p.client
     const pago = L.reduce((t, b) => t + (b.pago ? M.valorDe(b, p => meu(M.pagador(b, p))) : 0), 0); // o dinheiro de um familiar simples soma só na pessoa principal
     const on = f.de || f.ate || f.est || f.serv || f.quem;
     q('[data-hclr]').hidden = !on;
+    q('[data-hftxt]').innerHTML = [f.de || f.ate ? (f.de ? 'desde ' + dShort(f.de) : '') + (f.de && f.ate ? ' ' : '') + (f.ate ? 'até ' + dShort(f.ate) : '') : 'Sempre',
+      f.est ? EST[f.est] : 'todos os estados', f.serv || 'todos os serviços'].map((t, i) => i && !/^todos/.test(t) || (i === 0 && t !== 'Sempre') ? '<b>' + h(t) + '</b>' : h(t)).join(' · ');
     el.querySelectorAll('[data-quem]').forEach(x => x.classList.toggle('on', x.dataset.quem === f.quem));
     q('[data-hlist]').innerHTML = (L.length ? L.slice(0, 300).map(b => { const e = estadoDe(b); return `<button class="hrow" data-bk="${b.id}">
         <span class="hd"><b>${h(dShort(b.data))}</b><small>${b.inicio}</small></span>
@@ -530,7 +534,8 @@ function histLigar(el, key, hist, redraw, c, membros = [], daqui = p => p.client
   };
   [['#h-de', 'de'], ['#h-ate', 'ate'], ['#h-est', 'est'], ['#h-serv', 'serv']].forEach(([s, k]) => { const i = q(s); if (i) i.addEventListener('change', () => { f[k] = i.value; draw(); }); });
   el.querySelectorAll('[data-quem]').forEach(x => (x.onclick = () => { f.quem = x.dataset.quem; draw(); }));
-  q('[data-hclr]').onclick = () => { hf[key] = null; redraw(); enhanceDates(el); };
+  q('[data-hfsum]').onclick = () => { f.aberto = !f.aberto; q('[data-hfil]').hidden = !f.aberto; q('[data-hfsum] i').textContent = f.aberto ? '▴' : 'Filtrar ›'; q('[data-hfsum]').setAttribute('aria-expanded', f.aberto); };
+  q('[data-hclr]').onclick = () => { hf[key] = { de: '', ate: '', est: '', serv: '', quem: '', aberto: f.aberto }; redraw(); enhanceDates(el); };
   draw();
 }
 
