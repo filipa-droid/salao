@@ -268,8 +268,9 @@ export function renderFicha(el, [id, fid]) {
         ${M.bl(c) ? `<div class="ina-box bl-box"><small><b>Na blacklist</b> desde ${h(dShort(c.blacklist.em))}${c.blacklist.motivo ? ': ' + h(c.blacklist.motivo) : ''}</small><button class="btn sm" data-blk="0">Tirar da blacklist</button></div>` : '<button class="link ina-lnk" data-blk="1">Blacklist</button>'}
         <button class="link ina-lnk" data-fundir>Fundir duplicada</button></section>
       <section class="card"><div class="card-hd"><h3>Fórmula</h3></div>
-        <textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button>
-        ${(c.formulas || []).length ? `<div class="mini-hist">${c.formulas.slice(0, 6).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
+        <button class="for-ver" data-forver aria-label="Editar fórmula">${c.formula ? `<span>${h(c.formula)}</span>` : '<span class="muted">Sem fórmula</span>'}<small>${c.formula ? 'Toca para editar' : 'Toca para escrever'}</small></button>
+        <div class="for-ed" data-foredit hidden><textarea data-for rows="2" placeholder="Ex.: Raiz 6.0 + 7.1 · 20 vol">${h(c.formula || '')}</textarea><button class="btn sm primary" data-savefor hidden>Guardar fórmula</button></div>
+        ${(c.formulas || []).length ? `<h3 class="sub-h">Histórico de fórmulas</h3><div class="mini-hist">${c.formulas.slice().sort((x, y) => (y.data || '').localeCompare(x.data || '')).map(f => `<div class="li sm"><span>${h(dShort(f.data))}</span><span>${h(f.txt)}</span></div>`).join('')}</div>` : ''}
         <h3 class="sub-h">Observações</h3>
         <textarea data-obs rows="3" placeholder="Ex.: alérgica a amoníaco, cabelo fino…">${h(c.obs || '')}</textarea><button class="btn sm primary" data-saveobs hidden>Guardar observações</button></section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
@@ -316,6 +317,9 @@ export function renderFicha(el, [id, fid]) {
     await db.put('clients', c); toast(k === 'obs' ? 'Dados da Zappy apagados' : 'Histórico da Zappy apagado');
   }));
   const fo = q('[data-for]'), fs = q('[data-savefor]');
+  // a fórmula atual aparece só como texto; ao tocar abre a caixa de edição com «Guardar fórmula»
+  const fv = q('[data-forver]'), fe = q('[data-foredit]');
+  fv.onclick = () => { fv.hidden = true; fe.hidden = false; fo.focus(); fo.setSelectionRange(fo.value.length, fo.value.length); };
   // Os botões Guardar estão sempre à vista (no iPhone o texto colado ou ditado às vezes não avisava e o botão não aparecia).
   // E ao sair da caixa, o que escreveste fica guardado sozinho.
   const ob = q('[data-obs]'), os = q('[data-saveobs]');
