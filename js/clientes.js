@@ -563,7 +563,9 @@ function zappyCard(c, fid) {
   const quem = z => { const f = z.famId && M.famMember(c, z.famId); return f ? f.nome.split(' ')[0] : c.nome.split(' ')[0]; };
   const sel = (z, i) => `<select class="zquem" data-zquem="${i}" aria-label="Para quem"><option value="">${h(c.nome.split(' ')[0])}</option>${fam.map(f => `<option value="${f.id}"${z.famId === f.id ? ' selected' : ''}>${h(f.nome.split(' ')[0])}</option>`).join('')}</select>`;
   const porPassar = zh.filter(x => !x.z.feito).length;
-  return `<section class="card zappy"><div class="card-hd"><h3>Histórico da Zappy</h3><span class="row-btns">${porPassar > 1 ? '<button class="btn sm" data-zsel>Selecionar</button>' : ''}${fid ? '' : `<button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button>`}</span></div>
+  // recolhido numa linha; só abre ao tocar (lembra-se enquanto a app está aberta)
+  return `<details class="card zappy zfold" data-zfold="${c.id + '/' + (fid || '')}"${zAberto[c.id + '/' + (fid || '')] ? ' open' : ''}><summary><b>Histórico da Zappy</b><small>${zh.length} ${zh.length === 1 ? 'marcação' : 'marcações'}${porPassar ? ' · ' + porPassar + ' por passar' : ''}</small><i>›</i></summary>
+    <div class="card-hd zf-hd"><span></span><span class="row-btns">${porPassar > 1 ? '<button class="btn sm" data-zsel>Selecionar</button>' : ''}${fid ? '' : `<button class="icon-btn sm" data-zdel="hist" aria-label="Apagar histórico da Zappy">${icon('trash', 18)}</button>`}</span></div>
     <p class="muted">${fid ? `Marcações da Zappy que passaste para ${h(quem({ famId: fid }))} na ficha de ${h(c.nome)}` : 'Marcações passadas e futuras da Zappy'}${nf ? ` · ${nf} de ${zh.length} já na app` : ''}. Toca em <b>+</b> para a passares para a app: as futuras vão para a agenda, as passadas para o histórico.${!fid && fam.length ? ' Se uma visita tem serviços de várias pessoas, toca em <b>Desdobrar</b> e escolhe para quem é cada um.' : ''}</p>
     <div class="zhist">${zh.map(({ z, i, fut }) => { const n = (z.itens || []).length;
       return `<div class="zrow${z.feito ? ' done' : ''}${fut ? ' fut' : ''}">${z.feito ? '' : `<label class="zchk"><input type="checkbox" data-zchk="${i}" aria-label="Selecionar ${h(z.data ? dShort(z.data) : '')}"></label>`}<span class="hd"><b>${h(z.data ? dShort(z.data) : '—')}</b><small>${h(z.hora || '')}</small></span>
@@ -571,8 +573,9 @@ function zappyCard(c, fid) {
         ${!fid && fam.length && !z.feito ? `<span class="zpara">Para ${sel(z, i)}</span>` : z.famId && !fid ? `<small class="zpara-t">Para ${h(quem(z))}</small>` : ''}
         ${!z.feito && n > 1 ? `<button class="link zsplit" data-zsplit="${i}">Desdobrar em ${n}</button>` : ''}</span>
       <span class="hv"><b>${zvalor(z)}</b><small>${h(z.estado || '')}</small></span>${z.feito ? `<span class="zok" title="Já está na app">${icon('check', 16)}</span>` : `<button class="icon-btn sm zadd" data-zadd="${i}" aria-label="Passar para a app">+</button>`}</div>`; }).join('')}</div>
-    <div class="zbar" data-zbar hidden><button class="link" data-zall>Todas</button><span data-zn>0 selecionadas</span><button class="btn sm primary" data-zgo disabled>Passar para a app</button></div></section>`;
+    <div class="zbar" data-zbar hidden><button class="link" data-zall>Todas</button><span data-zn>0 selecionadas</span><button class="btn sm primary" data-zgo disabled>Passar para a app</button></div></details>`;
 }
+const zAberto = {};
 function zappyLote(c, idx) {
   const hist = c.zappy.hist, rows = idx.map(i => ({ i, z: hist[i], fut: zFutura(hist[i]) })), nP = rows.filter(r => !r.fut).length, nF = rows.length - nP;
   const fams = [...new Set(rows.map(r => r.z.famId && M.famMember(c, r.z.famId) ? r.z.famId : ''))], famId = fams.length === 1 ? fams[0] || null : null;
@@ -616,6 +619,7 @@ function zappyLote(c, idx) {
   };
 }
 function zappyLigar(el, c, fid) {
+  el.querySelectorAll('[data-zfold]').forEach(d => d.addEventListener('toggle', () => (zAberto[d.dataset.zfold] = d.open)));
   // Selecionar várias: escolhes as linhas, dizes o serviço e o valor uma vez, e passam todas para a app
   const bs = el.querySelector('[data-zsel]'), card = bs && bs.closest('.card'); // a ficha pode ter duas caixas da Zappy (dados e histórico)
   if (card && bs) {

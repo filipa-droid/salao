@@ -751,3 +751,10 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .pr-nt{display:block;margin:8px 0 0;font-size:12px;font-weight:700;color:var(--muted)}
 .pr-nt textarea{display:block;width:100%;margin-top:4px;font:inherit;font-size:14px;font-weight:400;color:var(--ink);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);resize:vertical}
 .orc-nt{display:block;white-space:pre-wrap;color:var(--ink)!important;font-style:italic}
+.zfold>summary{display:flex;align-items:baseline;gap:8px;list-style:none;cursor:pointer}
+.zfold>summary::-webkit-details-marker{display:none}
+.zfold>summary b{font-size:15px}
+.zfold>summary small{flex:1;color:var(--muted);font-size:12px}
+.zfold>summary i{font-style:normal;color:var(--lav-t);font-weight:700;transition:transform .15s}
+.zfold[open]>summary i{transform:rotate(90deg)}
+.zfold .zf-hd{margin-top:6px}
