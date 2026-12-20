@@ -125,22 +125,46 @@ export function estimaUsos(p) {
 }
 export function linhaCusto(x, c = conf()) {
   if (x.man) return +x.custo || 0;
+  if (x.svc) { const sv = svcDe(x.svc); return sv && x.q !== '' && x.q != null ? (+x.q || 0) * prodDe(sv, c) : 0; }
   if (x.kitId) { const k = kitDe(x.kitId); return k && x.q !== '' && x.q != null ? (+x.q || 0) * kitCusto(k, c) : 0; }
   const p = db.get('products', x.productId); if (!p || x.q === '' || x.q == null) return 0;
   if (x.un === 'uso') return +p.usos > 0 ? (+x.q || 0) * precoUnProd(p) / +p.usos : 0;
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-const falta = x => { if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+const falta = x => { if (x.svc) { const sv = svcDe(x.svc); return !sv ? 'serviço' : !(+x.q > 0) ? 'quantidade' : ''; } if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 // tempo hands on: escrito no serviço, ou (balayages…) a soma dos minutos das etapas juntas a ele (× vezes)
-export const minEtapas = it => (it.prods || []).reduce((t, x) => (x.kitId ? t + (+(kitDe(x.kitId) || {}).min || 0) * (+x.q || 0) : t), 0);
-export const minDe = it => (it.tEtapas ? minEtapas(it) : +it.min || 0);
+// hands on do serviço = Σ minutos das etapas (o da etapa, ou o estimado nessa linha do serviço `x.min` se a etapa não tiver) × vezes
+//   + «outro tempo» (`it.min`, fora das etapas; sem etapas é o hands on todo)
+// serviço dentro de serviço (como etapa): { svc: id do outro serviço da lista, q } → produtos e tempo dele × vezes
+// (fundo limitado para um serviço que se inclua a si próprio, direta ou indiretamente)
+const svcDe = id => itens().find(x => x.id === id);
+let fundo = 0;
+const comFundo = (f, zero) => { if (fundo > 6) return zero; fundo++; try { return f(); } finally { fundo--; } };
+export const prodDe = (it, c = conf()) => comFundo(() => (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), 0);
+export const minLinha = x => { if (x.svc) { const sv = svcDe(x.svc); return sv ? comFundo(() => minDe(sv), 0) : 0; } const kt = kitDe(x.kitId) || {}; return +kt.min > 0 ? +kt.min : +x.min || 0; };
+export const temEtapas = it => (it.prods || []).some(x => x.kitId || x.svc);
+export const minEtapas = it => (it.prods || []).reduce((t, x) => (x.kitId || x.svc ? t + minLinha(x) * (+x.q || 0) : t), 0);
+export const minDe = it => minEtapas(it) + (+it.min || 0);
+// versão anterior: «tempo escrito» global ou «tempo por etapas» → passa a etapas + outro tempo, mantendo o total
+function acertaTempos() {
+  const L = itens(); if (!L.some(it => !it.vt)) return;
+  guardaItens(L.map(it => { if (it.vt) return it; const n = Object.assign({}, it, { vt: 2 }), e = minEtapas(it);
+    if (it.tEtapas) n.min = 0; else if (e && +it.min) n.min = Math.max(0, +it.min - e);
+    delete n.tEtapas; return n; }));
+}
 export function calcula(it, B = base()) {
-  const c = B.c, min = minDe(it), prod = (it.prods || []).reduce((t, x) => t + linhaCusto(x, c), 0), tempo = min * B.custoMin, custo = tempo + prod;
+  const c = B.c, min = minDe(it), prod = prodDe(it, c), tempo = min * B.custoMin, custo = tempo + prod;
   const preco = custo + B.alvoH * min / 60, atual = +it.preco || 0;
   return { min, prod, tempo, custo, atual, lucro: atual - custo, lucroH: min > 0 ? (atual - custo) / (min / 60) : 0, preco, sug: Math.ceil(preco * 2 - 1e-9) / 2 };
 }
 
 // produto fora do stock, escrito à mão, com valor estimado por vez: { man: true, nome, custo }
+function svcRow(x, k, c, ml) {
+  const sv = svcDe(x.svc), f = falta(x);
+  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(sv ? sv.nome : 'Serviço tirado da lista')}</b><small>serviço${sv ? ` · ${minDe(sv)} min · produtos ${eur(prodDe(sv, c))}` : ''}</small></div>
+    <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="1" aria-label="Vezes"><span class="pr-x">vez${+x.q === 1 ? '' : 'es'}</span>
+    <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar serviço">${icon('x', 14)}</button></div></div>`;
+}
 function manRow(x, k, c) {
   return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(x.nome)}</b><small>fora do stock · valor estimado por vez</small></div>
     <div class="pr-pq"><input data-cu inputmode="decimal" value="${+x.custo > 0 ? money(x.custo) : ''}" placeholder="0,00" aria-label="Valor estimado"><span class="pr-x">€</span>
@@ -149,11 +173,12 @@ function manRow(x, k, c) {
 function kitRow(x, k, c, ml) {
   const kt = kitDe(x.kitId), f = falta(x);
   return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(kt ? kt.nome : 'Etapa apagada')}</b><small>etapa${kt ? ' · ' + (kt.prods || []).length + ((kt.prods || []).length === 1 ? ' produto · ' : ' produtos · ') + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
+    ${kt ? (+kt.min > 0 ? `<small class="muted">${kt.min} min (da etapa)</small>` : `<label class="pr-tam">Tempo estimado <input data-km inputmode="numeric" value="${+x.min > 0 ? x.min : ''}" placeholder="0"> min</label>`) : ''}
     <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="1" aria-label="Vezes"><span class="pr-x">vez${+x.q === 1 ? '' : 'es'}</span>
     <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar etapa">${icon('x', 14)}</button></div></div>`;
 }
 function prodsHtml(it, c, ml, comKits) {
-  return `<div class="pr-prods">${(it.prods || []).map((x, k) => { if (x.man) return manRow(x, k, c); if (x.kitId) return kitRow(x, k, c, ml); const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
+  return `<div class="pr-prods">${(it.prods || []).map((x, k) => { if (x.svc) return svcRow(x, k, c, ml); if (x.man) return manRow(x, k, c); if (x.kitId) return kitRow(x, k, c, ml); const p = db.get('products', x.productId), f = falta(x), un = p ? precoUnProd(p) : 0, t = p ? tamNum(p) : 0;
           return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(p ? p.nome : 'Produto apagado')}</b><small>${p ? (un ? eur(un) : 'sem preço') + (t ? ' / ' + ml(t) + ' ml' : '') : ''}${x.un === 'pump' || x.un === 'colher' ? ` · 1 ${UN[x.un]} = ${ml(fator(p, x.un, c))} ml` : ''}</small>
             ${p && x.un === 'uso' ? (() => { const e = estimaUsos(p), dd = d => d.split('-').reverse().slice(0, 2).join('/');
               return `<label class="pr-tam">1 embalagem dá para <input data-usos inputmode="numeric" value="${+p.usos > 0 ? p.usos : ''}" placeholder="${e && e.usos ? e.usos : '?'}"> usos</label>
@@ -162,13 +187,14 @@ function prodsHtml(it, c, ml, comKits) {
             ${p && x.un === 'pump' ? `<label class="pr-tam">1 pump deste = <input data-pump inputmode="decimal" value="${p.pumpMl ? ml(p.pumpMl) : ''}" placeholder="${ml(c.pump)}"> ml</label>` : ''}</div>
             <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="0" aria-label="Quantidade"><select data-un aria-label="Unidade">${Object.entries(UN).map(([k2, v]) => `<option value="${k2}"${x.un === k2 ? ' selected' : ''}>${v}</option>`).join('')}</select>
             <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar produto">${icon('x', 14)}</button></div></div>`; }).join('')}
-          <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto ou etapa…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
+          <input class="pr-ps" data-ps placeholder="${comKits ? '+ Juntar produto, etapa ou serviço…' : '+ Juntar produto do stock…'}" autocomplete="off"><div class="card res-list" data-pres hidden></div></div>`;
 }
 // linhas «quantidade unidade produto … custo» (lista guardada e avaliação de custos)
 function linhasLista(prods, c, ml) {
   return (prods || []).map(x => {
+    if (x.svc) { const sv = svcDe(x.svc); return sv ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(sv.nome)} <small class="muted">(serviço, ${minLinha(x)} min)</small></span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
     if (x.man) return `<div class="li"><span>${h(x.nome)} <small class="muted">(estimado)</small></span><span>${falta(x) ? '<i class="pr-dn">falta valor</i>' : eur(linhaCusto(x, c))}</span></div>`;
-    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}${+kt.min ? ` <small class="muted">(${kt.min} min)</small>` : ''}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
+    if (x.kitId) { const kt = kitDe(x.kitId); return kt ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)}× ${h(kt.nome)}${minLinha(x) ? ` <small class="muted">(${minLinha(x)} min)</small>` : ' <small class="muted">(sem tempo)</small>'}</span><span>${falta(x) ? '—' : eur(linhaCusto(x, c))}</span></div>` : ''; }
     const p = db.get('products', x.productId); return p ? `<div class="li"><span>${x.q === '' || x.q == null ? '?' : ml(x.q)} ${h(UN[x.un] || 'g')} ${h(p.nome)}</span><span>${falta(x) ? `<i class="pr-dn">falta ${falta(x)}</i>` : eur(linhaCusto(x, c))}</span></div>` : '';
   }).join('');
 }
@@ -185,7 +211,7 @@ function kitFim(k, c, B) {
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
 export function renderPrecos(el, args = []) {
   const aba = args[0] === 'etapas' ? 'etapas' : 'serv';
-  semeiaKits();
+  semeiaKits(); acertaTempos();
   const B = base(), c = B.c, L = itens();
   const ml = v => money(v).replace(/,00$/, '');
   el.innerHTML = aba === 'etapas'
@@ -218,19 +244,18 @@ export function renderPrecos(el, args = []) {
       const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
       const av = `        <div class="pr-av"><b>Avaliação de custos</b>
           ${linhasLista(it.prods, c, ml)}
-          <div class="li"><span>${r.min || 0} minutos hands on${it.tEtapas ? ' <small class="muted">(soma das etapas)</small>' : ''}</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
+          <div class="li"><span>${r.min || 0} minutos hands on${temEtapas(it) ? ` <small class="muted">(etapas ${minEtapas(it)} + outro ${+it.min || 0})</small>` : ''}</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
           <div class="li tot"><span>Custo</span><span>${eur(r.custo)}</span></div>
           <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
           <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
       if (it.ok) return `<div class="card pr-it pr-ok" data-it="${it.id}">
         <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b>${eBase ? '<small class="pill">base</small>' : ''}<button class="btn sm" data-dup>Duplicar</button><button class="btn sm" data-ed>Editar</button></div>
-        <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on${it.tEtapas ? ' (por etapas)' : ''}</small>
+        <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on</small>
         ${av}</div>`;
       return `<div class="card pr-it" data-it="${it.id}">
         <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
-        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label>${it.tEtapas ? `<span class="pr-me">Hands on <b>${minEtapas(it)} min</b></span>` : `<label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>`}</div>
-        <div class="chips pr-tm" data-tm><button class="chip${it.tEtapas ? '' : ' on'}" data-v="0">Tempo escrito</button><button class="chip${it.tEtapas ? ' on' : ''}" data-v="1">Tempo por etapas</button></div>
-        ${it.tEtapas ? '<small class="muted">Hands on = soma dos minutos das etapas juntas abaixo (cada etapa com o seu tempo, em Etapas).</small>' : ''}
+        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>${temEtapas(it) ? 'Outro tempo' : 'Hands on'} <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
+        ${temEtapas(it) ? `<div class="pr-me">Hands on total <b>${minDe(it)} min</b><small class="muted">= etapas ${minEtapas(it)} + outro tempo ${+it.min || 0} (fora das etapas)</small></div>` : ''}
         ${prodsHtml(it, c, ml, true)}
         ${av}
         <button class="btn primary pr-gd" data-gd>Guardar</button>
@@ -270,7 +295,7 @@ export function renderPrecos(el, args = []) {
 
   // juntar serviço: do precário (com preço, duração e produtos que já tenha) ou escrito à mão
   const nv = q('#pr-nv'), nvr = q('[data-nvres]');
-  const juntar = it => { guardaItens(itens().concat([Object.assign({ id: db.uid(), prods: [] }, it)])); toast('Juntado: ' + it.nome); };
+  const juntar = it => { guardaItens(itens().concat([Object.assign({ id: db.uid(), prods: [], vt: 2 }, it)])); toast('Juntado: ' + it.nome); };
   if (nv) nv.oninput = () => {
     const t = nv.value.trim(), w = norm(t).split(/\s+/).filter(Boolean);
     const R = w.length ? M.services().filter(s => { const n = norm(s.nome + ' ' + (s.cat || '')); return w.every(x => n.includes(x)); }).slice(0, 12) : [];
@@ -288,19 +313,19 @@ export function renderPrecos(el, args = []) {
   const ligar = (card, id, getL, setL, comKits) => {
     const qq = s => card.querySelector(s), muda = (_, f) => setL(getL().map(x => (x.id === id ? f(JSON.parse(JSON.stringify(x))) || x : x)));
     const dup = qq('[data-dup]'); if (dup) dup.onclick = () => { const L0 = getL(), i = L0.findIndex(x => x.id === id), cp = JSON.parse(JSON.stringify(L0[i])); cp.id = db.uid(); cp.nome += ' (cópia)'; delete cp.ok; L0.splice(i + 1, 0, cp); setL(L0.slice()); toast('Duplicado: muda o nome e as etapas'); };
-    const tm = qq('[data-tm]'); if (tm) tm.onclick = e => { const b = e.target.closest('[data-v]'); if (b) muda(id, it => { if (b.dataset.v === '1') it.tEtapas = true; else delete it.tEtapas; return it; }); };
     const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => muda(id, it => { delete it.ok; return it; }); return; }
     // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
     const gd = qq('[data-gd]'); let feito = false;
     gd.onpointerdown = gd.onclick = e => { if (feito) return; feito = true; e.preventDefault();
       muda(id, it => {
         card.querySelectorAll('[data-f]').forEach(i => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); });
-        card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'), ci = row.querySelector('[data-cu]'); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; if (x && ci) x.custo = Math.max(0, num(ci.value)); });
+        card.querySelectorAll('[data-k]').forEach(row => { const x = it.prods[+row.dataset.k], qi = row.querySelector('[data-q]'), ci = row.querySelector('[data-cu]'), mi = row.querySelector('[data-km]'); if (x && mi) x.min = Math.max(0, Math.round(num(mi.value))); if (x && qi) x.q = qi.value.trim() ? Math.max(0, num(qi.value)) : x.q; if (x && ci) x.custo = Math.max(0, num(ci.value)); });
         it.ok = true; return it; }); };
     card.querySelectorAll('[data-f]').forEach(i => (i.onchange = () => muda(id, it => { it[i.dataset.f] = i.dataset.f === 'nome' ? i.value.trim() || it.nome : Math.max(0, num(i.value)); return it; })));
     qq('[data-rm]').onclick = async () => { const it = getL().find(x => x.id === id); if (await confirmBox(comKits ? 'Tirar «' + it.nome + '» da lista da precificação? (o precário não muda)' : 'Apagar a etapa «' + it.nome + '»? (sai dos serviços onde estiver)', comKits ? 'Tirar' : 'Apagar', true)) setL(getL().filter(x => x.id !== id)); };
     card.querySelectorAll('[data-k]').forEach(row => {
       const k = +row.dataset.k, r = s => row.querySelector(s);
+      const km = r('[data-km]'); if (km) km.onchange = e => muda(id, it => { it.prods[k].min = Math.max(0, Math.round(num(e.target.value))); return it; });
       const cu = r('[data-cu]'); if (cu) cu.onchange = e => muda(id, it => { it.prods[k].custo = Math.max(0, num(e.target.value)); return it; });
       const rq = r('[data-q]'); if (rq) rq.onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
       const su = r('[data-un]'); if (su) su.onchange = e => muda(id, it => { it.prods[k].un = e.target.value; return it; });
@@ -316,10 +341,12 @@ export function renderPrecos(el, args = []) {
       const w = norm(ps.value.trim()).split(/\s+/).filter(Boolean);
       const R = w.length ? S.products().filter(p => { const t = norm(p.nome + ' ' + S.catKey(p)); return w.every(x => t.includes(x)); }).slice(0, 12) : [];
       const RK = comKits && w.length ? kits().filter(k => w.every(x => norm(k.nome + ' etapa').includes(x))) : [];
-      pr.innerHTML = RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>etapa · ${(k.prods || []).length} produto${(k.prods || []).length === 1 ? '' : 's'} · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') + (w.length ? `<button class="li btnli res res-add" data-man>${icon('plus', 16)} Juntar «${h(ps.value.trim())}» (fora do stock, com valor estimado)</button>` : '');
+      const RS = comKits && w.length ? itens().filter(z => z.id !== id && w.every(x => norm(z.nome + ' servico').includes(x))) : [];
+      pr.innerHTML = RS.map(z => `<button class="li btnli res" data-sv2="${z.id}"><span>${h(z.nome)}<small>serviço · ${minDe(z)} min · produtos ${eur(prodDe(z, c))}</small></span></button>`).join('') + RK.map(k => `<button class="li btnli res" data-kt="${k.id}"><span>${h(k.nome)}<small>etapa · ${(k.prods || []).length} produto${(k.prods || []).length === 1 ? '' : 's'} · ${eur(kitCusto(k, c))}</small></span></button>`).join('') + R.map(p => `<button class="li btnli res" data-p="${p.id}"><span>${h(p.nome)}<small>${h(S.catKey(p))}${precoUnProd(p) ? ' · ' + eur(precoUnProd(p)) : ''}${tamNum(p) ? ' / ' + ml(tamNum(p)) + ' ml' : ''}</small></span></button>`).join('') + (w.length ? `<button class="li btnli res res-add" data-man>${icon('plus', 16)} Juntar «${h(ps.value.trim())}» (fora do stock, com valor estimado)</button>` : '');
       pr.hidden = !w.length;
     };
     pr.onclick = async e => {
+      const bs = e.target.closest('[data-sv2]'); if (bs) { let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ svc: bs.dataset.sv2, q: 1 }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
       const bk = e.target.closest('[data-kt]'); if (bk) { let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ kitId: bk.dataset.kt, q: 1 }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
       if (e.target.closest('[data-man]')) { const t = ps.value.trim(); let k = -1; muda(id, it => { it.prods = it.prods || []; it.prods.push({ man: true, nome: t, custo: '' }); k = it.prods.length - 1; return it; }); foco = { id, k }; return; }
       const b = e.target.closest('[data-p]'); if (!b) return; let p = db.get('products', b.dataset.p);
