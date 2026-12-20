@@ -134,7 +134,7 @@ export function linhaCusto(x, c = conf()) {
 const falta = x => { if (x.svc) { const sv = svcDe(x.svc); return !sv ? 'serviço' : !(+x.q > 0) ? 'quantidade' : ''; } if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = kitDe(x.kitId); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 // tempo hands on: escrito no serviço, ou (balayages…) a soma dos minutos das etapas juntas a ele (× vezes)
 // hands on do serviço = Σ minutos das etapas (o da etapa, ou o estimado nessa linha do serviço `x.min` se a etapa não tiver) × vezes
-//   + «outro tempo» (`it.min`, fora das etapas; sem etapas é o hands on todo)
+//   + «tempo acessório» (`it.min`, entre processos, no fim das etapas; sem etapas é o hands on todo)
 // serviço dentro de serviço (como etapa): { svc: id do outro serviço da lista, q } → produtos e tempo dele × vezes
 // (fundo limitado para um serviço que se inclua a si próprio, direta ou indiretamente)
 const svcDe = id => itens().find(x => x.id === id);
@@ -251,7 +251,7 @@ export function renderPrecos(el, args = []) {
       const av = `        <div class="pr-av"><b>Avaliação de custos</b>
           ${linhasLista(it.prods, c, ml, c.despesas ? B.custoMin : 0)}
           ${temEtapas(it)
-            ? `${+it.min ? `<div class="li"><span>${+it.min} min de outro tempo <small class="muted">(fora das etapas)</small></span><span>${c.despesas ? eur(+it.min * B.custoMin) : '—'}</span></div>` : ''}
+            ? `${+it.min ? `<div class="li"><span>Tempo acessório <small class="muted">(${+it.min} min entre processos)</small></span><span>${c.despesas ? eur(+it.min * B.custoMin) : '—'}</span></div>` : ''}
           <div class="li"><span>Hands on total</span><span>${r.min || 0} min</span></div>`
             : `<div class="li"><span>${r.min || 0} minutos hands on</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>`}
           <div class="li tot"><span>Custo produtos</span><span>${eur(r.prod)}</span></div>
@@ -265,9 +265,10 @@ export function renderPrecos(el, args = []) {
         ${av}</div>`;
       return `<div class="card pr-it" data-it="${it.id}">
         <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
-        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label><label>${temEtapas(it) ? 'Outro tempo' : 'Hands on'} <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label></div>
-        ${temEtapas(it) ? `<div class="pr-me">Hands on total <b>${minDe(it)} min</b><small class="muted">= etapas ${minEtapas(it)} + outro tempo ${+it.min || 0} (fora das etapas)</small></div>` : ''}
+        <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label>${temEtapas(it) ? '' : `<label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>`}</div>
         ${prodsHtml(it, c, ml, true)}
+        ${temEtapas(it) ? `<label class="pr-ac">Tempo acessório <small class="muted">entre processos</small> <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>
+        <div class="pr-me">Hands on total <b>${minDe(it)} min</b><small class="muted">= etapas ${minEtapas(it)} + tempo acessório ${+it.min || 0}</small></div>` : ''}
         ${av}
         <button class="btn primary pr-gd" data-gd>Guardar</button>
       </div>`;
