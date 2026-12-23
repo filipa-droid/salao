@@ -266,10 +266,16 @@ function abreCalc(cid) {
 }
 const guardaCalc = () => { try { localStorage.setItem(calcK, JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
 const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
+// Na calculadora entram os standard e todos os serviços do precário (id 's:<serviceId>'): um serviço que não é standard
+// serve de base a si próprio (preço e duração do precário, produtos do custo antigo); «Devias cobrar» usa o lucro/h dele ao preço normal.
+const svcStd = s => ({ id: 's:' + s.id, nome: s.nome, preco: +s.preco || 0, min: +s.minCusto || +s.dur || 0, sid: s.id, vt: 2, prods: (s.custoProd || []).filter(x => +x.g > 0).map(x => ({ productId: x.productId, q: +x.g, un: 'g' })) });
+const stdDe = id => { if (!id) return null; if (id.startsWith('s:')) { const s = db.get('services', id.slice(2)); return s ? svcStd(s) : null; } return itens().find(x => x.id === id) || null; };
 function calcHtml(B, c, ml, cl) {
-  const L = itens(), std = calc && L.find(x => x.id === calc.std);
-  let h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Tipo de serviço</label><select id="pc-std"><option value="">Escolhe um serviço standard…</option>${L.map(x => `<option value="${x.id}"${std && x.id === std.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>
-    ${L.length ? '' : '<small class="muted">Ainda não há serviços standard: junta-os em Precificação.</small>'}</div>`;
+  const L = itens(), std = calc && stdDe(calc.std), sel = v => (calc && calc.std === v ? ' selected' : '');
+  const porCat = {}; M.services().filter(s => !s.zappy).forEach(s => (porCat[s.cat || 'Outros'] = porCat[s.cat || 'Outros'] || []).push(s));
+  let h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Tipo de serviço</label><select id="pc-std"><option value="">Escolhe um serviço…</option>
+    ${L.length ? `<optgroup label="Standard">${L.map(x => `<option value="${x.id}"${sel(x.id)}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}
+    ${Object.keys(porCat).map(k => `<optgroup label="${h(k)}">${porCat[k].map(s => `<option value="s:${s.id}"${sel('s:' + s.id)}>${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</optgroup>`).join('')}</select></div></div>`;
   if (!std || !calc.it) return h0;
   const it = calc.it, r0 = calcula(std, B), r = calcula(it, B), sug = arred(r.custo + r0.lucroH * r.min / 60), pr = +it.preco || 0;
   const lh = r.min > 0 ? (pr - r.custo) / (r.min / 60) : 0;
@@ -286,8 +292,8 @@ function calcHtml(B, c, ml, cl) {
       <div class="li"><span>Custo tempo</span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
       <div class="li tot"><span>Custo total</span><span>${eur(r.custo)}</span></div></div>
     <div class="pr-av pr-res"><b>Quanto cobrar</b>
-      <div class="li"><span>Standard «${h(std.nome)}»<small>${eur(r0.atual)} · ${r0.min} min · custo ${eur(r0.custo)}</small></span><span>${eur(r0.lucroH)}/h</span></div>
-      <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora do standard (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
+      <div class="li"><span>${std.id.startsWith("s:") ? "Preço normal" : "Standard"} «${h(std.nome)}»<small>${eur(r0.atual)} · ${r0.min} min · custo ${eur(r0.custo)}</small></span><span>${eur(r0.lucroH)}/h</span></div>
+      <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora ${std.id.startsWith("s:") ? "do preço normal" : "do standard"} (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
       <label class="pr-ac">Quanto cobras agora a esta cliente <input data-f="preco" inputmode="decimal" value="${pr ? money(pr) : ''}" placeholder="0,00"> €</label>
       ${pr ? `<div class="li"><span>A ${eur(pr)} ficas com</span><span class="pr-v"><b class="${lh >= r0.lucroH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(lh)}/h</b><small>${sug - pr >= 0.5 ? 'sobe ' + eur(sug - pr) : pr - sug >= 0.5 ? 'acima do standard' : 'alinhado ✓'}</small></span></div>` : ''}
       ${cl ? `<label class="pr-nt">Notas do orçamento<textarea id="pc-notas" rows="2" placeholder="Ex.: cabelo muito comprido, usei outra marca…">${h(calc.notas || '')}</textarea></label>
@@ -458,8 +464,8 @@ export function renderPrecos(el, args = []) {
   const rc = () => renderPrecos(el, ['calc', cl ? cid : '', args[2] || '']);
   // «quanto cobras agora»: com cliente, o preço dela para esse serviço do precário (pessoal ou do precário)
   const precoCli = sd => (cl && sd.sid && db.get('services', sd.sid) ? M.priceFor(cl.id, sd.sid, cl.famId).preco : 0);
-  const novaCalc = id => { const sd = itens().find(x => x.id === id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: precoCli(sd) }) } : null; if (calc) delete calc.it.ok; guardaCalc(); rc(); };
-  const gf = q('[data-gficha]'); if (gf) gf.onclick = () => { const c2 = db.get('clients', cid), sd = itens().find(x => x.id === calc.std); if (!c2 || !sd) return;
+  const novaCalc = id => { const sd = stdDe(id); calc = sd ? { std: id, it: Object.assign(JSON.parse(JSON.stringify(sd)), { id: 'calc', preco: precoCli(sd) }) } : null; if (calc) delete calc.it.ok; guardaCalc(); rc(); };
+  const gf = q('[data-gficha]'); if (gf) gf.onclick = () => { const c2 = db.get('clients', cid), sd = stdDe(calc.std); if (!c2 || !sd) return;
     c2.orcs = [{ id: db.uid(), em: todayIso(), nome: sd.nome, sug: +gf.dataset.sug, preco: +calc.it.preco || 0, min: +gf.dataset.min, custo: +gf.dataset.custo, ...((q('#pc-notas').value || '').trim() ? { notas: q('#pc-notas').value.trim() } : {}) }].concat(c2.orcs || []).slice(0, 20);
     db.put('clients', c2); toast('Guardado na ficha'); };
   const nt = q('#pc-notas'); if (nt) nt.oninput = () => { calc.notas = nt.value; guardaCalc(); };
