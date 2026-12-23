@@ -160,6 +160,13 @@ export const minLinha = x => { if (x.svc) { const sv = svcDe(x.svc); return sv ?
 export const temEtapas = it => (it.prods || []).some(x => x.kitId || x.svc);
 export const minEtapas = it => (it.prods || []).reduce((t, x) => (x.kitId || x.svc ? t + minLinha(x) * (+x.q || 0) : t), 0);
 export const minDe = it => minEtapas(it) + (+it.min || 0);
+// produtos de uma lista com as etapas e os serviços juntos espalhados (× vezes): para fazer de um serviço uma etapa personalizada
+const vezes = (x, n) => (x.man ? Object.assign({}, x, { custo: (+x.custo || 0) * n }) : Object.assign({}, x, { q: x.q === '' || x.q == null ? x.q : Math.round(+x.q * n * 1000) / 1000 }));
+export const plana = (L, n = 1) => comFundo(() => (L || []).flatMap(x => {
+  if (x.svc) { const sv = svcDe(x.svc); return sv ? plana(sv.prods, n * (+x.q || 0)) : []; }
+  if (x.kitId) { const k = etapaDe(x); return k ? plana(k.prods, n * (+x.q || 0)) : []; }
+  return [vezes(JSON.parse(JSON.stringify(x)), n)];
+}), []);
 // `incl` = minutos totais do serviço quando esse tempo já inclui as etapas: o tempo acessório é o que sobra; 0 = as etapas somam-se
 function acerta(it) {
   if (!(+it.incl > 0)) return it;
@@ -186,7 +193,8 @@ export function calcula(it, B = base()) {
 // produto fora do stock, escrito à mão, com valor estimado por vez: { man: true, nome, custo }
 function svcRow(x, k, c, ml) {
   const sv = svcDe(x.svc), f = falta(x);
-  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(sv ? sv.nome : 'Serviço tirado da lista')}</b><small>serviço${sv ? ` · ${minDe(sv)} min · produtos ${eur(prodDe(sv, c))}` : ''}</small></div>
+  return `<div class="pr-p" data-k="${k}"><div class="pr-pn">${sv ? `<button class="link pr-abre" data-abre>${h(nomeDe(sv))}</button>` : '<b>Serviço tirado da lista</b>'}<small>serviço${sv ? ` · ${minDe(sv)} min · produtos ${eur(prodDe(sv, c))}` : ''}</small></div>
+    ${sv ? '<button class="btn sm pr-pers" data-pers>Personalizar</button>' : ''}
     <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="1" aria-label="Vezes"><span class="pr-x">vez${+x.q === 1 ? '' : 'es'}</span>
     <span class="pr-pc">${f ? `<i class="pr-dn">falta ${f}</i>` : eur(linhaCusto(x, c))}</span><button class="icon-btn sm" data-pdel aria-label="Tirar serviço">${icon('x', 14)}</button></div></div>`;
 }
@@ -197,7 +205,7 @@ function manRow(x, k, c) {
 }
 function kitRow(x, k, c, ml) {
   const kt = etapaDe(x), f = falta(x);
-  return `<div class="pr-p" data-k="${k}"><div class="pr-pn"><b>${h(kt ? kt.nome : 'Etapa apagada')}</b><small>etapa${x.kit ? ' personalizada' : ''}${kt ? ' · ' + (kt.prods || []).length + ((kt.prods || []).length === 1 ? ' produto · ' : ' produtos · ') + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
+  return `<div class="pr-p" data-k="${k}"><div class="pr-pn">${kt ? `<button class="link pr-abre" data-abre>${h(kt.nome)}</button>` : '<b>Etapa apagada</b>'}<small>etapa${x.kit ? ' personalizada' : ''}${kt ? ' · ' + (kt.prods || []).length + ((kt.prods || []).length === 1 ? ' produto · ' : ' produtos · ') + eur(kitCusto(kt, c)) + ' por vez' : ''}</small></div>
     ${kt ? `<button class="btn sm pr-pers" data-pers>${x.kit ? 'Mudar etapa' : 'Personalizar'}</button>` : ''}
     ${kt ? (+kt.min > 0 ? `<small class="muted">${kt.min} min (da etapa)</small>` : `<label class="pr-tam">Tempo estimado <input data-km inputmode="numeric" value="${+x.min > 0 ? x.min : ''}" placeholder="0"> min</label>`) : ''}
     <div class="pr-pq"><input data-q inputmode="decimal" value="${x.q === '' || x.q == null ? '' : ml(x.q)}" placeholder="1" aria-label="Vezes"><span class="pr-x">vez${+x.q === 1 ? '' : 'es'}</span>
@@ -335,6 +343,8 @@ function linhasServ() {
   const junta2 = (k, it, novo) => { if (!g.has(k)) g.set(k, []); g.get(k).push({ it, novo }); };
   TS.forEach(s => { const L = I.filter(x => x.sid === s.id); if (L.length) L.forEach(it => junta2(s.cat || 'Outros', it)); else junta2(s.cat || 'Outros', novoTodos(s), true); });
   I.filter(x => !ids.has(x.sid)).forEach(it => junta2(catDe(it), it));
+  // grupos dentro da categoria (`it.sub`, ex.: «Casos específicos»): depois dos outros, pela ordem em que aparecem
+  for (const [k, L] of g) { const subs = [...new Set(L.map(x => x.it.sub || ''))]; g.set(k, subs.flatMap(sb => L.filter(x => (x.it.sub || '') === sb))); }
   return g;
 }
 function servicosHtml(g, B, abas) {
@@ -348,7 +358,7 @@ function servicosHtml(g, B, abas) {
     ${semRef ? '<a class="pr-av pr-dica" href="#/precos/definicoes">Escolhe o serviço de referência de cada categoria para veres o que está acima ou abaixo ›</a>' : ''}
     <button class="pr-nl" data-nvab>${icon('plus', 16)} Adicionar serviço fora do precário</button>
     <div class="pr-nvb" data-nvb hidden><input id="pr-nv" placeholder="Nome do serviço…" aria-label="Nome do serviço" autocomplete="off"></div>
-    <div class="groups">${[...g].map(([k, l]) => `<div class="group" data-gr><div class="ghd"><span class="gn">${h(k)}</span><span>${l.length}</span></div>${l.map(linha).join('')}</div>`).join('')}</div>
+    <div class="groups">${[...g].map(([k, l]) => `<div class="group" data-gr><div class="ghd"><span class="gn">${h(k)}</span><span>${l.length}</span></div>${l.map((x, i) => (x.it.sub && x.it.sub !== (l[i - 1] || { it: {} }).it.sub ? `<div class="pr-sub">${h(x.it.sub)}</div>` : '') + linha(x)).join('')}</div>`).join('')}</div>
     <p class="muted" data-nada hidden>Nenhum serviço com esse nome.</p>`;
 }
 function umServico(it, T, B, cartao) {
@@ -392,6 +402,7 @@ export function renderPrecos(el, args = []) {
         <div class="pr-hd">${tds ? `<b class="pr-tit">${h(nomeDe(it))}</b>` : `<input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">`}${tds ? '' : `<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button>`}</div>
         <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label>${temEtapas(it) ? '' : `<label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>`}</div>
         ${it.sid ? '' : `<label class="pr-ac">Categoria <select data-cat>${[...new Set(['Outros', ...M.services().map(x => x.cat || 'Outros'), catDe(it)])].map(x => `<option${x === catDe(it) ? ' selected' : ''}>${h(x)}</option>`).join('')}</select></label>`}
+        <label class="pr-ac">Grupo <small class="muted">opcional</small> <input data-sub list="pr-subs" value="${h(it.sub || '')}" placeholder="ex.: Casos específicos" autocomplete="off"><datalist id="pr-subs">${[...new Set(itens().filter(x => x.sub && catDe(x) === catDe(it)).map(x => x.sub))].map(x => `<option value="${h(x)}">`).join('')}</datalist></label>
         ${prodsHtml(it, c, ml, true)}
         ${temEtapas(it) ? `<label class="pr-ac">Tempo acessório <small class="muted">entre processos</small> <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>
         <div class="pr-me">Hands on total <b>${minDe(it)} min</b><small class="muted">= etapas ${minEtapas(it)} + tempo acessório ${+it.min || 0}</small></div>` : ''}
@@ -480,6 +491,7 @@ export function renderPrecos(el, args = []) {
       const sim = await confirmBox(`«${nomeDe(it)}» tem ${a.m} min. Esse tempo já inclui as etapas?`, 'Já inclui', false, 'Não, soma'); grava(z => { z.incl = sim ? a.m : 0; return z; }); };
     const ti = qq('[data-incl]'); if (ti) ti.onclick = () => grava(z => { z.incl = +ti.dataset.incl; return z; });
     const ct = qq('[data-cat]'); if (ct) ct.onchange = () => muda(id, it => { it.cat = ct.value; delete it.ref; return it; });
+    const sb = qq('[data-sub]'); if (sb) sb.onchange = () => muda(id, it => { const v = sb.value.trim(); if (v) it.sub = v; else delete it.sub; return it; });
     const dup = qq('[data-dup]'); if (dup) dup.onclick = async () => { const L0 = getL().slice(), i = L0.findIndex(x => x.id === id), cp = JSON.parse(JSON.stringify(L0[i])); cp.id = db.uid(); cp.nome = nomeDe(L0[i]) + ' (cópia)'; delete cp.ok; delete cp.ref; if (temEtapas(cp)) cp.incl = 0; L0.splice(i + 1, 0, cp); await setL(L0.slice()); toast('Duplicado: muda o nome e as etapas'); location.hash = '#/precos/' + cp.id; };
     const ed = qq('[data-ed]'); if (ed) { ed.onclick = () => { viaEd.add(id); muda(id, it => { delete it.ok; return it; }); }; return; }
     // Guardar: lê o que está escrito nos campos (mesmo sem ter saído do campo) e passa a lista
@@ -499,7 +511,14 @@ export function renderPrecos(el, args = []) {
       const cu = r('[data-cu]'); if (cu) cu.onchange = e => muda(id, it => { it.prods[k].custo = Math.max(0, num(e.target.value)); return it; });
       const rq = r('[data-q]'); if (rq) rq.onchange = e => muda(id, it => { it.prods[k].q = e.target.value.trim() ? Math.max(0, num(e.target.value)) : ''; return it; });
       const su = r('[data-un]'); if (su) su.onchange = e => muda(id, it => { it.prods[k].un = e.target.value; return it; });
-      const pe = r('[data-pers]'); if (pe) { pe.onmousedown = e => e.preventDefault(); pe.onclick = () => { if (card.contains(document.activeElement)) document.activeElement.blur(); personaliza(getL, id, k, n => muda(id, n)); }; }
+      const pe = r('[data-pers]'); if (pe) { pe.onmousedown = e => e.preventDefault(); pe.onclick = async () => { if (card.contains(document.activeElement)) document.activeElement.blur();
+        const x = getL().find(z => z.id === id).prods[k];
+        if (x.svc) { const sv = svcDe(x.svc); if (!sv) return; // serviço dentro deste → etapa só deste serviço, com os produtos e o tempo dele
+          await muda(id, it => { it.prods[k] = { kitId: 'svc:' + sv.id, q: x.q, kit: { nome: nomeDe(sv), min: minDe(sv), prods: plana(sv.prods) } }; return it; }); }
+        personaliza(getL, id, k, n => muda(id, n)); }; }
+      const ab = r('[data-abre]'); if (ab) { ab.onmousedown = e => e.preventDefault(); ab.onclick = () => { if (card.contains(document.activeElement)) document.activeElement.blur();
+        const x = getL().find(z => z.id === id).prods[k];
+        if (x.svc) abreServ(x.svc); else if (x.kit) personaliza(getL, id, k, n => muda(id, n)); else abreEtapa(x.kitId); }; }
       r('[data-pdel]').onclick = () => muda(id, it => { it.prods.splice(k, 1); return it; });
       const pid = getL().find(x => x.id === id).prods[k].productId;
       const tm = r('[data-tam]'); if (tm) tm.onchange = () => { const p = db.get('products', pid), v = num(tm.value); if (p && v > 0) db.put('products', Object.assign(p, { tam: ml(v) + ' ml' })); };
@@ -532,26 +551,55 @@ export function renderPrecos(el, args = []) {
     let tmp = Object.assign({ id: KP }, JSON.parse(JSON.stringify({ nome: etapaDe(x0).nome, min: +etapaDe(x0).min || +x0.min || 0, prods: etapaDe(x0).prods || [] })));
     let pessoal = !!x0.kit, vivo = true;
     const pn = sheet(sheetHead('Personalizar etapa') + '<div data-kp></div>', { onClose: () => { vivo = false; larga(); } }), box = pn.querySelector('[data-kp]');
-    const grava = kit => muda2(it => { const x = it.prods[k]; if (!x || x.kitId !== kid) return it; if (kit) x.kit = kit; else delete x.kit; return it; });
+    const doSvc = /^svc:/.test(kid) ? svcDe(kid.slice(4)) : null; // etapa feita a partir de um serviço da lista
+    const grava = kit => muda2(it => { const x = it.prods[k]; if (!x || x.kitId !== kid) return it; if (kit) x.kit = kit; else if (doSvc) it.prods[k] = { svc: doSvc.id, q: x.q }; else delete x.kit; return it; });
     const desenha = () => {
       if (!vivo) return;
       const B2 = base(), c2 = B2.c, y = pn.scrollTop, or = kitDe(kid);
-      box.innerHTML = `<div class="pr-kit pr-kp" data-kit="${KP}"><p class="muted">Só muda neste serviço${or ? ': a etapa «' + h(or.nome) + '» fica igual nos outros' : ''}.</p>
+      box.innerHTML = `<div class="pr-kit pr-kp" data-kit="${KP}"><p class="muted">Só muda neste serviço${or ? ': a etapa «' + h(or.nome) + '» fica igual nos outros' : doSvc ? ': o serviço «' + h(nomeDe(doSvc)) + '» fica igual' : ''}.</p>
         <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(tmp.nome)}" aria-label="Nome da etapa"></div>
         <div class="pr-pm"><label>Tempo <input data-f="min" inputmode="numeric" value="${tmp.min || ''}" placeholder="—"> min</label></div>
         ${prodsHtml(tmp, c2, ml, false)}
         ${kitFim(tmp, c2, B2, alvoDe(getL().find(x => x.id === id), B2))}
-        <button class="btn primary pr-gd" data-gd>Guardar</button>${pessoal && or ? '<button class="link" data-orig>Voltar à etapa original</button>' : ''}</div>`;
+        <button class="btn primary pr-gd" data-gd>Guardar</button>${pessoal && or ? '<button class="link" data-orig>Voltar à etapa original</button>' : doSvc ? `<button class="link" data-orig>Voltar ao serviço «${h(nomeDe(doSvc))}»</button>` : ''}</div>`;
       pn.scrollTop = y;
       const cd = box.firstElementChild;
       ligar(cd, KP, () => [tmp], L2 => { const n = JSON.parse(JSON.stringify(L2[0])), fim = n.ok; delete n.ok; tmp = n; pessoal = true;
         const kit = Object.assign({}, n); delete kit.id; grava(kit);
         if (fim) pn.close(); else setTimeout(desenha); }, false);
       const gd = cd.querySelector('[data-gd]'); gd.onpointerdown = null; gd.onmousedown = e => e.preventDefault(); // só no clique: a folha fecha e o toque não pode passar para baixo
-      const og = cd.querySelector('[data-orig]'); if (og) og.onclick = () => { grava(null); pn.close(); toast('Etapa original reposta'); };
+      const og = cd.querySelector('[data-orig]'); if (og) og.onclick = () => { grava(null); pn.close(); toast(doSvc ? 'Serviço reposto' : 'Etapa original reposta'); };
       if (foco && foco.id === KP) { const i = cd.querySelector(`[data-k="${foco.k}"] :is([data-q],[data-cu])`); foco = null; if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }
     };
     // tamanho da embalagem, usos… gravam-se no produto: volta a desenhar (sem interromper quem está a escrever)
+    const larga = db.onChange(() => { if (!box.contains(document.activeElement) || !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) desenha(); });
+    desenha();
+  }
+  // tocar no nome de um serviço junto: abre a página dele
+  function abreServ(sid) { location.hash = '#/precos/' + sid; }
+  // tocar no nome de uma etapa: folha para editar a etapa original (muda em todos os serviços onde está)
+  function abreEtapa(kid) {
+    if (!kitDe(kid)) return;
+    const k0ok = !!kitDe(kid).ok; let vivo = true;
+    const pn = sheet(sheetHead('Editar etapa') + '<div data-kp></div>', { onClose: () => { vivo = false; larga(); } }), box = pn.querySelector('[data-kp]');
+    const getK = () => kits().map(x => { if (x.id !== kid) return x; const n = Object.assign({}, x); delete n.ok; return n; });
+    const desenha = () => {
+      if (!vivo) return;
+      const k = getK().find(x => x.id === kid); if (!k) { pn.close(); return; }
+      const B2 = base(), c2 = B2.c, y = pn.scrollTop, usos = itens().filter(it => (it.prods || []).some(x => x.kitId === kid && !x.kit)).length;
+      box.innerHTML = `<div class="pr-kit pr-kp" data-kit="${h(kid)}"><p class="muted">Muda em todos os serviços com esta etapa${usos ? ` (${usos})` : ''}. Para mudar só num serviço, usa «Personalizar».</p>
+        <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(k.nome)}" aria-label="Nome da etapa"></div>
+        <div class="pr-pm"><label>Tempo <input data-f="min" inputmode="numeric" value="${k.min || ''}" placeholder="—"> min</label></div>
+        ${prodsHtml(k, c2, ml, false)}
+        ${kitFim(k, c2, B2)}
+        <button class="btn primary pr-gd" data-gd>Guardar</button></div>`;
+      pn.scrollTop = y;
+      const cd = box.firstElementChild;
+      ligar(cd, kid, getK, async L2 => { const n = L2.find(x => x.id === kid), fim = !!(n && n.ok); if (n && k0ok) n.ok = true;
+        await guardaKits(L2); if (fim) pn.close(); else setTimeout(desenha); }, false);
+      const gd = cd.querySelector('[data-gd]'); gd.onpointerdown = null; gd.onmousedown = e => e.preventDefault();
+      if (foco && foco.id === kid) { const i = cd.querySelector(`[data-k="${foco.k}"] :is([data-q],[data-cu])`); foco = null; if (i) { i.focus(); i.scrollIntoView({ block: 'center' }); } }
+    };
     const larga = db.onChange(() => { if (!box.contains(document.activeElement) || !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) desenha(); });
     desenha();
   }
@@ -565,7 +613,7 @@ export function renderPrecos(el, args = []) {
   }
   const fl = q('[data-fl]');
   if (fl) {
-    const filtra = () => { const w = norm(filtro).split(/\s+/).filter(Boolean); let n = 0;
+    const filtra = () => { const w = norm(filtro).split(/\s+/).filter(Boolean); let n = 0; el.querySelectorAll('.pr-sub').forEach(x => (x.hidden = w.length > 0));
       el.querySelectorAll('[data-gr]').forEach(g => { let m = 0; g.querySelectorAll('[data-sv1]').forEach(x => { x.hidden = !w.every(y => x.dataset.n.includes(y)); if (!x.hidden) m++; }); g.hidden = !m; n += m; });
       q('[data-nada]').hidden = n > 0; };
     fl.oninput = () => { filtro = fl.value; filtra(); }; filtra();
