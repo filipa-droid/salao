@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v180`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v181`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -94,6 +94,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - Tempo: `it.incl` = minutos totais quando esse tempo já inclui as etapas (o acessório `it.min` é o que sobra, `acerta`); `0` = somam-se; sem valor = ainda não se perguntou (pergunta ao juntar a primeira etapa com tempo). Na Calculadora e nas cópias é sempre `0`.
   - Gravar definições é assíncrono: esperar por `guardaItens`/`guardaKits` antes de voltar a ler `itens()`.
 - Etapa personalizada: linha `{kitId, q, kit:{nome, min, prods}}` num serviço (botão «Personalizar»); ler sempre a etapa de uma linha com `etapaDe(x)`, nunca `kitDe(x.kitId)`. A etapa original não muda.
+  - v181: Calculadora «Devias cobrar pelo menos» = máx(cálculo, preço do standard) — nunca desce abaixo do valor mínimo do serviço; «Guardar na ficha» grava também `base` (preço do standard) e a ficha mostra «X acima do valor mínimo para <serviço>».
   - v180: tocar no nome de uma etapa abre a original numa folha (`abreEtapa`, muda em todos os serviços); no nome de um serviço junto abre a página dele. Serviço junto também tem «Personalizar»: passa a `{kitId:'svc:'+id, q, kit}` com os produtos espalhados (`plana`, porque `kitCusto` ignora etapas dentro de etapas) e `min = minDe(serviço)`; «Voltar ao serviço» repõe `{svc, q}`.
 - Agenda do dia: só a fórmula da ficha (`c.formula`) e as notas da marcação (sem as linhas da Zappy: `M.notasUteis`), nunca as observações, sem repetir (`textos`), em várias linhas até ao fundo do bloco (`linhasNotas` em `agenda.js`).
 - Números escritos (`num` em `util.js`): o ponto vale como vírgula («0.125» = 0,125; «1.250» = 1,25); com os dois sinais o último é o decimal.
