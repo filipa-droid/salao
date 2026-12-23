@@ -758,3 +758,5 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .zfold>summary i{font-style:normal;color:var(--lav-t);font-weight:700;transition:transform .15s}
 .zfold[open]>summary i{transform:rotate(90deg)}
 .zfold .zf-hd{margin-top:6px}
+.pr-cls{display:flex;align-items:center;gap:8px;margin:4px 0 6px;font-size:13px;font-weight:700}
+.pr-cls select{flex:1;min-width:0;font:inherit;font-weight:400;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
