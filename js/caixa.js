@@ -54,7 +54,8 @@ export function bookingActions(b) {
     }
     else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
     // calculadora de preços desta cliente num pop-up (o mesmo cálculo da ficha, «Guardar na ficha» incluído)
-    else if (k === 'calc') { const P = await import('./precos.js'); const sp = sheet(sheetHead('Calculadora de preços') + '<div class="calc-pop"></div>', { wide: true }); P.renderPrecos(sp.querySelector('.calc-pop'), ['calc', b.clientId, 'pop']); }
+    else if (k === 'calc') { const P = await import('./precos.js'); let off = null; const sp = sheet(sheetHead('Calculadora de preços') + '<div class="calc-pop"></div>', { wide: true, onClose: () => off && off() });
+      const dr = () => P.renderPrecos(sp.querySelector('.calc-pop'), ['calc', b.clientId, 'pop']); dr(); off = db.onChange(dr); } // etapa mudada num pop-up por cima → volta a calcular
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && b.famId !== M.FAM && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
     else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
