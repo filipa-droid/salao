@@ -293,14 +293,14 @@ export function renderFicha(el, [id, fid]) {
         ${c.obs ? `<button class="obs-ver" data-obsver aria-label="Editar observações">${h(c.obs)}</button>` : '<button class="link for-ver for-nova" data-obsver>+ Adicionar observação</button>'}</section>
       ${c.zappy && c.zappy.obs ? `<section class="card zappy"><div class="card-hd"><h3>Dados da Zappy</h3><button class="icon-btn sm" data-zdel="obs" aria-label="Apagar dados da Zappy">${icon('trash', 18)}</button></div>
         <p class="muted">Observações e fórmulas que estavam na Zappy. Passa-as para a ficha e depois apaga esta caixa.</p><div class="ztxt">${h(c.zappy.obs)}</div></section>` : ''}
+      <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
+        ${hist.length ? histFiltros(c.id, hist, c, membros) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
       <section class="card"><div class="card-hd"><h3>Calculadora de preços</h3><button class="btn sm primary" data-calcp>Calcular preço</button></div>
-        ${(c.orcs || []).length ? (c.orcs || []).map(o => `<div class="li"><span>${h(o.nome)}<small>${h(dShort(o.em))} · ${o.min} min${o.preco ? ' · cobras ' + eur(o.preco) : ''}</small>${o.notas ? `<small class="orc-nt">${h(o.notas)}</small>` : ''}</span><span><b>${eur(o.sug)}</b><button class="icon-btn sm" data-orcdel="${o.id}" aria-label="Apagar cálculo">${icon('x', 14)}</button></span></div>`).join('') : '<p class="muted">Calcula quanto cobrar a esta cliente a partir de qualquer serviço (outras gramas, outra marca, mais tempo…).</p>'}</section>
+        ${(c.orcs || []).length ? (c.orcs || []).map(o => `<div class="li"><span>${h(o.nome)}<small>${h(dShort(o.em))} · ${o.min} min${o.preco ? ' · cobras ' + eur(o.preco) : ''}</small>${o.notas ? `<small class="orc-nt">${h(o.notas)}</small>` : ''}</span><span><b>${eur(o.sug)}</b><button class="icon-btn sm" data-orcdel="${o.id}" aria-label="Apagar cálculo">${icon('x', 14)}</button></span></div>`).join('') : '<p class="muted">Calcula quanto cobrar a esta cliente a partir de um serviço standard (outras gramas, outra marca, mais tempo…).</p>'}</section>
       ${familiaCard(c)}
       <section class="card"><div class="card-hd"><h3>Preços desta cliente</h3><button class="link" data-addpr>+ Adicionar</button></div>
         ${precos.length ? precosLista(c.precos) : ultimaVez(c, null) || '<p class="muted">Se esta cliente paga outro valor ou demora mais num serviço, fica aqui e entra sozinho na marcação.</p>'}</section>
       ${zappyCard(c)}
-      <section class="card hist"><div class="card-hd"><h3>Histórico de marcações</h3><button class="btn sm primary" data-hadd>Adicionar</button></div>
-        ${hist.length ? histFiltros(c.id, hist, c, membros) + '<button class="link" data-hclr hidden>Limpar filtros</button><div data-hlist></div>' : '<p class="muted">Ainda sem marcações. Toca em <b>Adicionar</b> para pôr marcações antigas.</p>'}</section>
     </div>`;
   const q = s => el.querySelector(s);
   q('[data-back]').onclick = back;
@@ -527,12 +527,15 @@ function histLigar(el, key, hist, redraw, c, membros = [], daqui = p => p.client
     q('[data-hftxt]').innerHTML = [f.de || f.ate ? (f.de ? 'desde ' + dShort(f.de) : '') + (f.de && f.ate ? ' ' : '') + (f.ate ? 'até ' + dShort(f.ate) : '') : 'Sempre',
       f.est ? EST[f.est] : 'todos os estados', f.serv || 'todos os serviços'].map((t, i) => i && !/^todos/.test(t) || (i === 0 && t !== 'Sempre') ? '<b>' + h(t) + '</b>' : h(t)).join(' · ');
     el.querySelectorAll('[data-quem]').forEach(x => x.classList.toggle('on', x.dataset.quem === f.quem));
-    q('[data-hlist]').innerHTML = (L.length ? L.slice(0, 300).map(b => { const e = estadoDe(b); return `<button class="hrow" data-bk="${b.id}">
+    const lim = f.tudo || on ? 300 : 5; // sem filtros, só as 5 mais recentes; «Ver todas» mostra o resto
+    q('[data-hlist]').innerHTML = (L.length ? L.slice(0, lim).map(b => { const e = estadoDe(b); return `<button class="hrow" data-bk="${b.id}">
         <span class="hd"><b>${h(dShort(b.data))}</b><small>${b.inicio}</small></span>
         <span class="hs">${comFam ? `<i class="quem${b.famId || b.clientId !== c.id ? ' f' : ''}">${h(quem(b))}</i>` : ''}${h(M.servDe(b, meu) || '—')}${b.pago && b.pago.em ? `<small>Pago${h(porQuem(b))} ${h(dShort(iso(new Date(b.pago.em))))} · ${h(b.pago.metodo || '')}${h(inclui(b))}</small>` : ''}</span>
         <span class="hv"><b>${eur(M.valorDe(b, paga(b)))}</b><small class="est e-${e}">${EST[e]}</small></span></button>`; }).join('')
       : `<p class="muted">Nenhuma marcação${on ? ' com estes filtros' : ''}.</p>`)
+      + (!on && L.length > 5 ? `<button class="link" data-htudo>${f.tudo ? 'Ver só as 5 mais recentes' : 'Ver todas (' + L.length + ')'}</button>` : '')
       + (L.length ? `<div class="li tot"><span>${L.length} ${L.length === 1 ? 'marcação' : 'marcações'}</span><span>${pago ? eur(pago) + ' pagos' : ''}</span></div>` : '');
+    const ht = q('[data-htudo]'); if (ht) ht.onclick = () => { f.tudo = !f.tudo; draw(); };
     q('[data-hlist]').querySelectorAll('[data-bk]').forEach(x => (x.onclick = () => bookingActions(db.get('bookings', x.dataset.bk))));
   };
   [['#h-de', 'de'], ['#h-ate', 'ate'], ['#h-est', 'est'], ['#h-serv', 'serv']].forEach(([s, k]) => { const i = q(s); if (i) i.addEventListener('change', () => { f[k] = i.value; draw(); }); });
@@ -708,6 +711,10 @@ async function fundir(k, o) {
     k.zappy = { obs: junta(z.obs, o.zappy.obs), hist: (z.hist || []).concat((o.zappy.hist || []).filter(x => !tem.has(ch(x)))) };
     if (!k.zappy.obs) delete k.zappy.obs; if (!k.zappy.hist.length) delete k.zappy.hist; if (!k.zappy.obs && !k.zappy.hist) delete k.zappy;
   }
+  // orçamentos guardados (máx. 20, os mais recentes), blacklist e pedidos na lista de espera
+  if ((o.orcs || []).length) k.orcs = (k.orcs || []).concat(o.orcs).sort((x, y) => (y.em || '').localeCompare(x.em || '')).slice(0, 20);
+  if (o.blacklist && !k.blacklist) k.blacklist = o.blacklist;
+  for (const e of db.all('espera').filter(x => x.clientId === o.id)) { e.clientId = k.id; await db.put('espera', e); }
   if (!k.agregado && o.agregado && o.agregado !== k.id) k.agregado = o.agregado;
   if (k.agregado === o.id) delete k.agregado;
   for (const x of M.completas(o.id)) if (x.id !== k.id) { x.agregado = k.id; await db.put('clients', x); }
@@ -733,15 +740,21 @@ function familiaCard(c) {
   const mem = M.completas(c.id), fam = c.familia || [];
   return `<section class="card fam-mini"><div class="card-hd"><h3>Família</h3><button class="link" data-addfam>+ Adicionar</button></div>
     ${fam.length || mem.length ? `<div class="chips">${fam.map(f => chipF(c, f)).join('')}${mem.map(chipC).join('')}</div>${mem.length ? '<p class="hint">Com contorno: ficha completa.</p>' : ''}` : ''}
-    <button class="link ina-lnk" data-juntar>Juntar uma ficha que já existe a este agregado</button>
-    <button class="link ina-lnk" data-juntarme>Juntar esta ficha ao agregado de outra pessoa</button></section>`;
+    <button class="link ina-lnk" data-juntar>Juntar com outra ficha</button></section>`;
 }
 function familiaLigar(el, c) {
   el.querySelectorAll('[data-famgo]').forEach(x => (x.onclick = () => go(x.dataset.famgo)));
   const q = s => el.querySelector(s);
   if (q('[data-addfam]')) q('[data-addfam]').onclick = () => famForm(c);
-  if (q('[data-juntar]')) q('[data-juntar]').onclick = () => escolherFicha('Juntar ao agregado de ' + c.nome.split(' ')[0], 'Escolhe a ficha que entra no agregado de ' + c.nome + '.', c, x => juntarAgregado(x, c));
-  if (q('[data-juntarme]')) q('[data-juntarme]').onclick = () => escolherFicha('Juntar ' + c.nome.split(' ')[0] + ' a…', 'Escolhe uma pessoa do agregado a que ' + c.nome + ' vai pertencer.', c, x => juntarAgregado(c, x));
+  // um só botão: primeiro pergunta em que sentido se juntam
+  if (q('[data-juntar]')) q('[data-juntar]').onclick = () => {
+    const n = c.nome.split(' ')[0], pn = sheet(sheetHead('Juntar com outra ficha') + `<div class="form"><p class="muted">As duas fichas continuam completas. Muda só quem é a pessoa principal da família.</p>
+      <button class="btn big" data-ca>${h(n)} é a principal</button><button class="btn big" data-la>A outra pessoa é a principal</button></div>`);
+    pn.querySelector('[data-ca]').onclick = () => { pn.close(); outraEntra(); };
+    pn.querySelector('[data-la]').onclick = () => { pn.close(); estaEntra(); };
+  };
+  const outraEntra = () => escolherFicha('Juntar ao agregado de ' + c.nome.split(' ')[0], 'Escolhe a ficha que entra no agregado de ' + c.nome + '.', c, x => juntarAgregado(x, c));
+  const estaEntra = () => escolherFicha('Juntar ' + c.nome.split(' ')[0] + ' a…', 'Escolhe uma pessoa do agregado a que ' + c.nome + ' vai pertencer.', c, x => juntarAgregado(c, x));
   if (q('[data-sair]')) q('[data-sair]').onclick = async () => {
     const hd = M.cabeca(c);
     if (!(await confirmBox(`Tirar ${c.nome} do agregado de ${hd.nome}? A ficha e as marcações dela ficam iguais.`, 'Sair do agregado'))) return;
@@ -768,6 +781,7 @@ async function juntarAgregado(x, quem) {
     for (const b of M.clientBookings(x.id).filter(b => M.pessoas(b).some(p => ids.has(p.famId)))) { M.trocaPessoa(b, p => ids.has(p.famId) && { clientId: hd.id, famId: p.famId }); await db.put('bookings', b); }
     const zm = ((x.zappy && x.zappy.hist) || []).filter(z => ids.has(z.famId));
     if (zm.length) { x.zappy.hist = x.zappy.hist.filter(z => !ids.has(z.famId)); hd.zappy = hd.zappy || {}; hd.zappy.hist = (hd.zappy.hist || []).concat(zm); }
+    for (const e of db.all('espera').filter(e => e.clientId === x.id && ids.has(e.famId))) { e.clientId = hd.id; await db.put('espera', e); }
     hd.familia = (hd.familia || []).concat(fs); x.familia = [];
     await db.put('clients', hd);
   }
@@ -788,6 +802,7 @@ async function passarCompleta(c, f) {
   const n = await db.put('clients', { num: f.num, nome: f.nome, tel: '', disp: '', obs: f.notas || '', formula: '', formulas: [], familia: [], precos: f.precos || {},
     criada: datas[0] || todayIso(), agregado: c.id, ...(zm.length ? { zappy: { hist: zm } } : {}) });
   for (const b of bs) { M.trocaPessoa(b, p => p.clientId === c.id && p.famId === f.id && { clientId: n.id, famId: null }); await db.put('bookings', b); }
+  for (const e of db.all('espera').filter(e => e.clientId === c.id && e.famId === f.id)) { e.clientId = n.id; e.famId = null; await db.put('espera', e); }
   toast(f.nome + ' tem agora ficha completa');
   go('cliente/' + n.id, true);
 }

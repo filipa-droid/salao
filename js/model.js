@@ -126,7 +126,16 @@ export function services() {
     || (a.ordem ?? 1e6) - (b.ordem ?? 1e6) || a.nome.localeCompare(b.nome, 'pt'));
 }
 export const service = id => db.get('services', id);
+// notas sem as linhas que vieram da importação da Zappy («Zappy: OLD Corte 30€ · Pagou», e as listas de serviços e preços por baixo).
+// Só para mostrar: nas notas guardadas nada muda; o que a dona escreveu (ex.: «Fiz 6+7 a 20v») fica.
+export function notasUteis(t) {
+  const L = String(t || '').split('\n'); if (!L.some(l => /^\s*zappy\s*:/i.test(l))) return String(t || '');
+  const imp = l => /^\s*(zappy\s*:|(old|new)\b)/i.test(l) || (/€/.test(l) && /^[\d.,€\s·-]+$/.test(l)) || (/\d+,\d\d\s*€/.test(l) && /·|^\s*\+/.test(l));
+  return L.filter(l => !imp(l)).join('\n').trim();
+}
 // marcação com algum serviço da lista escondida «Serviços Zappy» (fica azul bebé na agenda até a mudares)
+// é a 1.ª vez da pessoa deste bloco? Sem pessoa: de alguma das pessoas da marcação
+export const eNova = (b, p) => (p ? [p] : pessoas(b)).some(x => primeiras().has(b.id + '|' + x.clientId + '|' + (x.famId || '')));
 export const bZappy = b => (b.items || []).some(i => { const s = i.serviceId && service(i.serviceId); return !!(s && s.zappy); });
 // Preços personalizados de quem vem: do familiar (se a marcação é para ele) ou da própria cliente
 export function precosDe(clientId, famId) {
@@ -149,7 +158,7 @@ export function primeiras() {
       if (!o || (b.data + b.inicio) < (o.data + o.inicio)) first[k] = b;
     }
   }
-  _prim = { n: L.length, t, s: new Set(Object.values(first).map(b => b.id)) };
+  _prim = { n: L.length, t, s: new Set(Object.entries(first).map(([k, b]) => b.id + '|' + k)) }; // id da marcação | cliente | familiar: só a pessoa que vem pela 1.ª vez
   return _prim.s;
 }
 // Copiar / colar na agenda: guarda uma marcação ou um bloqueio; ao colar fica tudo igual, só muda o dia
@@ -158,7 +167,7 @@ export function copiar(tipo, o) { clip.v = { tipo, o: JSON.parse(JSON.stringify(
 export async function colar(dia) {
   const c = clip.v; if (!c) return null;
   const n = JSON.parse(JSON.stringify(c.o));
-  for (const k of ['id', 'updatedAt', 'serie', 'separado', 'oculta', 'rep', 'ate']) delete n[k];
+  for (const k of ['id', 'updatedAt', 'serie', 'separado', 'oculta', 'rep', 'ate', 'lembrete']) delete n[k];
   n.data = dia;
   if (c.tipo === 'bk') { delete n.pago; delete n.manual; if (n.estado !== 'pre') n.estado = 'marcada'; return db.put('bookings', n); }
   n.rep = ''; return db.put('blocks', n);
@@ -204,9 +213,9 @@ export function partes(b) {
     // serviços da mesma pessoa que se sobrepõem (ou com intervalo entre eles) vão para blocos diferentes; os seguidos ficam juntos
     const L = [];
     for (const x of its) { const l = L.find(l => l[l.length - 1].z === x.a) || null; l ? l.push(x) : L.push([x]); }
-    L.forEach(l => R.push({ b, ini: i0 + l[0].a, fim: i0 + l[l.length - 1].z, nome: P.length < 2 ? whoName(b) : nomeUm(p), serv: juntaServ(l.map(x => x.it.nome)), cli: client(p.clientId) }));
+    L.forEach(l => R.push({ b, ini: i0 + l[0].a, fim: i0 + l[l.length - 1].z, nome: P.length < 2 ? whoName(b) : nomeUm(p), serv: juntaServ(l.map(x => x.it.nome)), cli: client(p.clientId), fam: p.famId || null }));
   });
-  if (!R.length) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), um: true }];
+  if (!R.length) return [{ b, ini: i0, fim: bEnd(b), nome: whoName(b), serv: bServ(b), cli: client(b.clientId), fam: b.famId || null, um: true }];
   R.sort((x, y) => x.ini - y.ini)[0].um = true; // as notas vão só no primeiro bloco
   return R;
 }

@@ -17,9 +17,9 @@ const ROUTES = {
   cliente: (el, p) => clientes.renderFicha(el, p),
   menu: () => { go('agenda/dia', true); menu.openDrawer(); },
   servicos: el => menu.renderServicos(el),
-  precos: el => precos.renderPrecos(el),
+  precos: (el, p) => precos.renderPrecos(el, p[0] === 'definicoes' ? ['defs'] : ['serv', ...p]),
+  todos: (el, p) => go('precos' + (p[0] ? '/sv-' + p[0] : ''), true), // ligação antiga
   etapas: el => precos.renderPrecos(el, ['etapas']),
-  precserv: el => precos.renderPrecos(el, ['todos']),
   calc: (el, p) => precos.renderPrecos(el, ['calc', ...(p || [])]),
   notas: el => menu.renderNotas(el),
   definicoes: el => menu.renderDefinicoes(el),
@@ -75,7 +75,20 @@ async function start() {
   try { await db.load(); } catch (e) { $('#screen').innerHTML = '<div class="empty"><p>Não foi possível abrir os dados deste aparelho.</p><p>' + e.message + '</p></div>'; return; }
   try { await (await import('./espera.js')).limpar(); } catch (e) { console.error(e); } // pedidos da lista de espera já fora de prazo
   window.addEventListener('hashchange', () => { sessionStorage.setItem('nav', '1'); route(); });
-  db.onChange(route);
+  // Dados que chegam do outro aparelho não redesenham o ecrã enquanto se escreve (perdia-se o texto): espera-se que acabe.
+  // As alterações feitas aqui redesenham sempre.
+  const mexidos = new WeakSet(); let verLocal = db.localVer, adiado = false;
+  $('#screen').addEventListener('input', e => mexidos.add(e.target));
+  const aMeio = () => [...$('#screen').querySelectorAll('input, textarea')].some(e => {
+    if (e.matches('[type=date], [type=file], [type=checkbox], [type=radio]') || e.closest('.prod-ed') || e.offsetParent === null) return false; // a página do produto guarda o seu rascunho
+    return e === document.activeElement || (mexidos.has(e) && !e.matches('[type=search], [data-q], [data-fl]') && e.value !== e.defaultValue);
+  });
+  db.onChange(() => {
+    const daqui = db.localVer !== verLocal; verLocal = db.localVer;
+    if (!daqui && aMeio()) { adiado = true; return; }
+    adiado = false; route();
+  });
+  document.addEventListener('focusout', () => setTimeout(() => { if (adiado && !aMeio()) { adiado = false; route(); } }, 400));
   // iPhone: ao abrir o teclado o iOS rola a página para mostrar o campo e, ao fechá-lo, às vezes não a devolve ao topo;
   // a agenda não deixa rolar à mão, por isso o cabeçalho ficava escondido debaixo da barra de estado.
   // A página em si nunca rola (só as listas e a grelha lá dentro): fora de um campo a escrever, volta sempre ao topo.

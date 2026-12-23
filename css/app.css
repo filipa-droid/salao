@@ -758,7 +758,26 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .zfold>summary i{font-style:normal;color:var(--lav-t);font-weight:700;transition:transform .15s}
 .zfold[open]>summary i{transform:rotate(90deg)}
 .zfold .zf-hd{margin-top:6px}
-.pr-cls{display:flex;align-items:center;gap:8px;margin:4px 0 6px;font-size:13px;font-weight:700}
-.pr-cls select{flex:1;min-width:0;font:inherit;font-weight:400;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
-.pr-abk{padding:0;margin:0;min-height:0;font:inherit;font-weight:700;color:var(--lav-t);text-align:left;background:none;border:0}
-.et-pop .card.pr-kit{margin:0;box-shadow:none}
+
+/* Precificação › Todos */
+.pr-sv{text-decoration:none;color:inherit}.pr-sv[hidden],.group[hidden]{display:none}.pr-fl{width:100%;margin:0 0 10px}.pr-nav{margin-top:10px}.pr-nav .btn[disabled]{opacity:.4}
+.pr-nl{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;margin:0 0 8px;padding:6px 2px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--lav-t);font:inherit;font-weight:700;text-align:left;cursor:pointer}.pr-nl[hidden],.pr-nvb[hidden]{display:none}.pr-nvb{margin:0 0 10px}.pr-nvb input{width:100%}
+.pr-sv b+.pill{display:inline-block;width:auto;font-size:9.5px;color:var(--ink)}
+/* Agenda do dia: notas/fórmula em várias linhas (linhasNotas em agenda.js) */
+.bk:not(.sm) i{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;flex:none}.bk i[hidden]{display:none!important}
+.bk:not(.sm):not(.curta) b,.bk:not(.sm):not(.curta) span{flex-shrink:0}
+.pr-pers{margin-left:auto}.pr-kp{border:0;padding:0;display:flex;flex-direction:column}
+.bk.junta{display:grid;grid-template-columns:fit-content(60%) minmax(0,1fr);column-gap:6px;row-gap:1px;align-content:start}.bk.junta i{grid-column:1/-1}
+
+/* v177: «Anular» no aviso; tamanhos por preencher */
+#toast.com-bt{pointer-events:auto;display:flex;align-items:center;gap:14px;padding:6px 8px 6px 16px}
+#toast button{border:0;background:none;color:var(--save);font-weight:700;min-height:36px;padding:0 10px}
+.tam-r label{flex:1;min-width:0}
+.tam-r label small{display:block;color:var(--muted);font-weight:400}
+.tam-r input{width:96px!important;min-width:0;flex:none;text-align:right}
+.tam-t label{font-weight:700}
+
+/* Precificação numa só entrada (v178) */
+.pr-st{font-style:normal;color:#B8860B}.pr-mk{margin:0 0 8px}.pr-dica{display:block;text-decoration:none;color:var(--lav-t);font-weight:600;font-size:13px;margin:0 0 8px}
+.pr-dup{gap:8px;font-size:13px}.pr-dup .btn{align-self:flex-start}.pr-ac select{width:auto;flex:1;min-width:0}
+.pr-tabs{flex-wrap:nowrap}.pr-tabs .chip{flex:0 1 auto;padding:0 13px;white-space:nowrap}@media(max-width:420px){.pr-tabs{gap:5px}.pr-tabs .chip{flex:1 1 auto;padding:0 8px;font-size:12px}}

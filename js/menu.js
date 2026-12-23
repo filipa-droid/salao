@@ -3,7 +3,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import { h, icon, sheet, sheetHead, toast, eur, money, num, durTxt, todayIso, dShort, dWeek, download, confirmBox, MF, parse, sortable, toHM, toMin, norm } from './util.js';
 import { go, back } from './app.js';
-import { lerPrecif, gravarPrecif, itens as classes } from './precos.js';
+import { lerPrecif, gravarPrecif } from './precos.js';
 import { pausaServ, sozinhoServ, leveServ } from './vagas.js';
 
 // Itens do menu (usados no menu que abre por cima e na barra lateral do ecrã grande)
@@ -11,15 +11,13 @@ export function menuHtml() {
   const s = db.settings();
   const dias = s.ultimaCopia ? Math.floor((Date.now() - s.ultimaCopia) / 864e5) : null;
   const cur = (location.hash.replace(/^#\/?/, '').split('/')[0]) || 'agenda';
-  const sec = { cliente: 'clientes', produto: 'stock', grafico: 'compras' }[cur] || cur;
+  const sec = { cliente: 'clientes', produto: 'stock', grafico: 'compras', todos: 'precos', etapas: 'precos', calc: 'precos' }[cur] || cur;
   const it = (k, ic, t, to, o = {}) => `<button class="dr-it${sec === k ? ' on' : ''}${o.sub ? ' sub' : ''}${o.soon ? ' soon' : ''}" ${o.soon ? 'data-soon' : `data-to="${to}"`}>${ic ? icon(ic) : ''}<span>${t}</span>${o.soon ? '<em>em breve</em>' : ''}</button>`;
   return `<nav aria-label="Menu principal">
       ${it('agenda', 'agenda', 'Agenda', 'agenda/dia')}
       ${it('clientes', 'clientes', 'Clientes', 'clientes')}
       ${it('servicos', 'scissors', 'Serviços', 'servicos')}
-      ${it('calc', '', 'Calculadora de preços', 'calc', { sub: 1 })}
       ${it('precos', '', 'Precificação', 'precos', { sub: 1 })}
-      ${it('etapas', '', 'Etapas', 'etapas', { sub: 1 })}
       ${it('contabilidade', 'wallet', 'Contabilidade', 'contabilidade')}
       ${it('relatorios', '', 'Relatórios', 'relatorios/mes', { sub: 1 })}
       ${it('despesas', '', 'Despesas gerais', 'despesas', { sub: 1 })}
@@ -96,14 +94,11 @@ function servForm(s0) {
   const s = s0 ? Object.assign({}, s0) : { nome: '', cat: '', dur: 45, preco: 0 };
   const cats = [...new Set(M.services().map(x => x.cat).filter(Boolean))];
   const pz = pausaServ(s), md = modo(s);
-  // classe de lucro (service.cls = id de precif.itens): a do serviço, ou a classe feita a partir dele (sid)
-  const CL = classes(), clsAtual = (s.cls && CL.some(x => x.id === s.cls) ? s.cls : '') || (s.id && (CL.find(x => x.sid === s.id) || {}).id) || '';
   const pn = sheet(sheetHead(s0 ? 'Editar serviço' : 'Novo serviço') + `<div class="form">
     <div class="row2 nome-pvp"><div class="fld"><label for="s-n">Nome</label><input id="s-n" value="${h(s.nome)}" placeholder="Ex.: Coloração raiz" autofocus></div>
       <div class="fld"><label for="s-pvp">PVP</label><input id="s-pvp" type="text" inputmode="text" value="${h(pvpTxt(s.pvp))}" placeholder="Ex.: 50€ - 65€" autocomplete="off"></div></div>
     <div class="fld"><label for="s-nc">Nome na mensagem à cliente <small>(lembretes do WhatsApp)</small></label><input id="s-nc" value="${h(s.nomeCli || '')}" placeholder="${h(s.nome || 'Igual ao nome')}"></div>
     <div class="fld"><label for="s-c">Categoria</label><input id="s-c" list="s-cats" value="${h(s.cat || '')}" placeholder="Ex.: Coloração"><datalist id="s-cats">${cats.map(c => `<option value="${h(c)}">`).join('')}</datalist></div>
-    ${CL.length ? `<div class="fld"><label for="s-cls">Classe de lucro <small>(para a calculadora de preços)</small></label><select id="s-cls"><option value="">Nenhuma (escolhe pela categoria)</option>${CL.map(x => `<option value="${x.id}"${clsAtual === x.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>` : ''}
     <div class="row2"><div class="fld"><label for="s-d">Duração (min)</label><input id="s-d" inputmode="numeric" value="${s.dur}"></div><div class="fld"><label for="s-p">Valor (€)</label><input id="s-p" inputmode="decimal" value="${money(s.preco)}"></div></div>
     <div class="fld"><label for="s-modo">Sobreposições <small>(para as vagas)</small></label><select id="s-modo">
       <option value="maos"${md === 'maos' ? ' selected' : ''}>Mãos ocupadas o tempo todo</option>
@@ -120,7 +115,6 @@ function servForm(s0) {
     s.nome = q('#s-n').value.trim(); if (!s.nome) { toast('Escreve o nome do serviço'); return; }
     s.cat = q('#s-c').value.trim(); s.dur = Math.max(5, parseInt(q('#s-d').value, 10) || 30); s.preco = num(q('#s-p').value);
     s.pvp = q('#s-pvp').value.trim(); // texto livre, escrito à mão
-    const cs = q('#s-cls'); if (cs) { if (cs.value) s.cls = cs.value; else delete s.cls; }
     s.nomeCli = q('#s-nc').value.trim(); if (!s.nomeCli || s.nomeCli === s.nome) delete s.nomeCli; // vazio = usa o nome
     const m = q('#s-modo').value;
     s.leve = m === 'leve'; s.sozinho = m === 'sozinho';
@@ -153,7 +147,7 @@ export function renderNotas(el) {
   el.querySelector('[data-add]').onclick = add;
   el.querySelector('[data-txt]').onkeydown = e => { if (e.key === 'Enter') add(); };
   el.querySelectorAll('[data-tick]').forEach(b => (b.onclick = async () => { const n = db.get('notes', b.dataset.tick); n.feita = n.feita ? 0 : 1; await db.put('notes', n); }));
-  el.querySelectorAll('[data-del]').forEach(b => (b.onclick = async () => { await db.del('notes', b.dataset.del); toast('Nota apagada'); }));
+  el.querySelectorAll('[data-del]').forEach(b => (b.onclick = async () => { const n = db.get('notes', b.dataset.del); await db.del('notes', b.dataset.del); toast('Nota apagada', async () => { await db.put('notes', n); toast('Nota reposta'); }); }));
 }
 
 // ---------- Cópia no servidor (só na app do iPhone) ----------

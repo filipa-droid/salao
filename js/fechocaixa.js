@@ -43,7 +43,7 @@ function relatorio(L, d, tips) {
 
 export function caixaSheet(d, onChange) {
   let sair = null;
-  const pn = sheet(sheetHead('Caixa') + '<div class="form" data-cx></div>', { onClose: () => sair && sair() });
+  const pn = sheet(sheetHead('Caixa') + '<div class="form" data-cx></div>', { livre: true, onClose: () => sair && sair() });
   const box = pn.querySelector('[data-cx]');
   const draw = async () => {
     // um fecho nunca se refaz sozinho: se os pagamentos mudaram, aparece o aviso com «Atualizar fecho»

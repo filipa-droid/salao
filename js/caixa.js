@@ -21,7 +21,7 @@ export function bookingActions(b) {
       <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
       ${b.pago && b.pago.com && db.get('bookings', b.pago.com) ? `<p class="hint">Pago junto com ${h(M.whoName(db.get('bookings', b.pago.com)))}</p>` : ''}
       ${M.temFamSimples(b) ? `<p class="hint">${b.pago ? 'Pago por' : 'Paga'}: ${h(M.pagadores(b).map(M.nomeUm).join(' e '))}</p>` : ''}
-      ${b.notas ? `<p class="note">${h(b.notas)}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
+      ${M.notasUteis(b.notas) ? `<p class="note">${h(M.notasUteis(b.notas))}</p>` : ''}${c && c.obs ? `<p class="note">${h(c.obs)}</p>` : ''}</div>
     <div class="acts">
       ${canc ? '<button class="btn big" data-a="repor">Voltar a marcar</button>' : ''}
       ${!b.pago && !canc && b.estado !== 'falta' ? `<button class="btn primary big" data-a="caixa">Receber ${eur(M.bTotal(b))}</button>` : ''}
@@ -54,10 +54,13 @@ export function bookingActions(b) {
     }
     else if (k === 'copiar') { M.copiar('bk', b); pn.close(); toast('Copiada. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); }
     // calculadora de preços desta cliente num pop-up (o mesmo cálculo da ficha, «Guardar na ficha» incluído)
-    else if (k === 'calc') { const P = await import('./precos.js'); let off = null; const sp = sheet(sheetHead('Calculadora de preços') + '<div class="calc-pop"></div>', { wide: true, onClose: () => off && off() });
-      const dr = () => P.renderPrecos(sp.querySelector('.calc-pop'), ['calc', b.clientId, 'pop']); dr(); off = db.onChange(dr); } // etapa mudada num pop-up por cima → volta a calcular
+    else if (k === 'calc') { const P = await import('./precos.js'); const sp = sheet(sheetHead('Calculadora de preços') + '<div class="calc-pop"></div>', { wide: true }); P.renderPrecos(sp.querySelector('.calc-pop'), ['calc', b.clientId, 'pop']); }
     else if (k === 'cliente') { pn.close(); go('cliente/' + b.clientId + (b.famId && b.famId !== M.FAM && M.famMember(M.client(b.clientId), b.famId) ? '/' + b.famId : '')); }
-    else if (k === 'falta') { b.estado = b.estado === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada'); pn.close(); }
+    else if (k === 'falta') {
+      const est = b.estado, oc = b.oculta;
+      b.estado = est === 'falta' ? 'marcada' : 'falta'; if (b.estado !== 'falta') delete b.oculta; await db.put('bookings', b); pn.close();
+      toast(b.estado === 'falta' ? 'Falta registada' : 'Falta tirada', async () => { const x = db.get('bookings', b.id); if (!x || x.pago) return; x.estado = est; if (oc) x.oculta = oc; await db.put('bookings', x); toast('Anulado'); });
+    }
     // falta escondida: sai da agenda (dia e semana) mas continua no histórico da cliente e nos relatórios
     else if (k === 'ocultar') { if (b.oculta) delete b.oculta; else b.oculta = true; await db.put('bookings', b); toast(b.oculta ? 'Escondida da agenda (continua no histórico da cliente)' : 'Volta a aparecer na agenda'); pn.close(); }
     else if (k === 'anular') { if (await confirmBox('Anular o pagamento de ' + eur(b.pago.total) + '?' + ((b.pago.junto || []).length ? ' As marcações pagas juntas também voltam a ficar por receber.' : ' A marcação volta a ficar por receber.'), 'Anular', true)) {
@@ -154,14 +157,17 @@ export function caixa(b, resto, editar) {
       toast('Pagamento corrigido · ' + eur(n.total) + ' · ' + p.metodo); pn.close(); return;
     }
     const em = new Date().toISOString(), Jon = J.filter(x => x.on), r2 = v => Math.round(v * 100) / 100;
-    // cada marcação fica com o seu valor (o desconto fica na que abriste); juntas ficam ligadas por pago.com / pago.junto
-    b.pago = { metodo: p.metodo, itens: it, desconto: p.desconto, total: r2(Math.max(0, tot() - extra())), em };
+    // cada marcação fica com o seu valor; juntas ficam ligadas por pago.com / pago.junto
+    // o desconto fica na que abriste; se for maior do que os serviços dela, o resto desconta nas outras (a soma é sempre o total recebido)
+    const desc = Jon.length ? Math.min(p.desconto, soma(it)) : p.desconto; let sobra = r2(p.desconto - desc);
+    b.pago = { metodo: p.metodo, itens: it, desconto: r2(desc), total: r2(Math.max(0, soma(it) - desc)), em };
     if (so) b.pago.proprio = true;
     if (Jon.length) b.pago.junto = Jon.map(x => x.b.id);
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
     await db.put('bookings', b);
     for (const x of Jon) {
-      x.b.pago = { metodo: p.metodo, itens: x.it, desconto: 0, total: r2(soma(x.it)), em, com: b.id };
+      const dx = r2(Math.min(sobra, soma(x.it))); sobra = r2(sobra - dx);
+      x.b.pago = { metodo: p.metodo, itens: x.it, desconto: dx, total: r2(soma(x.it) - dx), em, com: b.id };
       if (x.b.estado === 'pre' || x.b.estado === 'falta') x.b.estado = 'marcada';
       await db.put('bookings', x.b);
     }

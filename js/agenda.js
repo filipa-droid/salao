@@ -73,7 +73,8 @@ const diaTodo = d => { const hr = M.horario(d); return M.dayBlocks(d).filter(k =
 const cxDia = d => { const t = todayIso(), m = iso(monday(parse(d))); return t >= m && t <= addIso(m, 6) ? t : d; };
 // barra de colar: aparece depois de tocares em Copiar numa marcação ou bloqueio
 // cor por cima do estado: amarelo = 1ª vez da cliente, azul bebé = ainda com serviço da Zappy (faltas ficam a vermelho)
-const corExtra = (b, st) => st === 'falta' || st === 'desm' ? '' : M.primeiras().has(b.id) ? ' nova' : M.bZappy(b) ? ' zap' : '';
+// p: pessoa do bloco (numa marcação com mãe e filha, só fica a amarelo quem vem pela 1.ª vez)
+const corExtra = (b, st, p) => st === 'falta' || st === 'desm' ? '' : M.eNova(b, p) ? ' nova' : M.bZappy(b) ? ' zap' : '';
 function clipBar(vista) {
   const c = M.clip.v; if (!c) return '';
   const o = c.o, txt = c.tipo === 'bk' ? M.whoName(o) + ' · ' + M.bServ(o) + ' · ' + o.inicio : 'Bloqueio' + (o.motivo ? ' · ' + o.motivo : '') + ' · ' + o.inicio + '–' + o.fim;
@@ -87,6 +88,31 @@ function newMenu(d, hm) {
 // ---------- Diária ----------
 const nAt = L => L.filter(b => !M.isDesm(b)).length; // as desmarcadas veem-se mas não contam
 let verOcultas = false; // «N faltas escondidas»: tocar mostra-as por momentos
+// Vista do dia: textos de uma marcação: fórmula da ficha (não para um familiar sem ficha) e notas da marcação, sem repetir.
+// As observações da ficha não aparecem na agenda (pedido da dona)
+function textos(pt) {
+  const c = pt.cli, s = x => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const L = [c && !pt.fam ? c.formula : '', pt.um ? M.notasUteis(pt.b.notas) : ''].filter(x => s(x));
+  return L.filter((x, i) => !L.some((y, k) => k !== i && s(y).includes(s(x)) && (s(y) !== s(x) || k < i)));
+}
+// Ocupam as linhas de que precisam, até ao fundo do bloco. Se faltar espaço, nome e serviço passam para a mesma linha (.junta);
+// se mesmo assim não couberem, acabam numa linha inteira com «…».
+function linhasNotas(g) {
+  const L = [...g.querySelectorAll('.bk:not(.sm)')].map(k => ({ k, is: [...k.querySelectorAll('i')] })).filter(x => x.is.length);
+  L.forEach(x => { x.k.classList.remove('junta'); x.is.forEach(i => { i.style.webkitLineClamp = ''; i.hidden = false; }); });
+  const R = L.map(({ k, is }) => { // primeiro mede tudo, só depois escreve
+    const cs = getComputedStyle(k), lh = parseFloat(getComputedStyle(is[0]).lineHeight) || 13;
+    const fundo = k.querySelector('em') ? 14 : 0; // «✓ Pago» no canto de baixo
+    const alto = k.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), hb = k.querySelector('b').offsetHeight, hs = k.querySelector('span').offsetHeight;
+    const pede = is.map(i => Math.max(1, Math.round(i.offsetHeight / lh))), total = pede.reduce((t, n) => t + n * lh + 1, 0);
+    let livre = alto - hb - hs - 1; const junta = total + fundo > livre + 0.5;
+    if (junta) livre = alto - Math.max(hb, hs);
+    if (total > livre - fundo && livre - fundo >= is.length * (lh + 1)) livre -= fundo;
+    const ls = is.map((i, n) => { const cabe = m => Math.floor((livre - m * (lh + 1) - 1 + 0.5) / lh), c = Math.max(0, Math.min(pede[n], Math.max(n ? 0 : Math.min(1, cabe(0)), cabe(is.length - 1 - n)))); if (c) livre -= c * lh + 1; return { i, c, pede: pede[n] }; });
+    return { k, junta, ls };
+  });
+  R.forEach(({ k, junta, ls }) => { k.classList.toggle('junta', junta); ls.forEach(({ i, c, pede }) => { if (!c) i.hidden = true; else if (c < pede) i.style.webkitLineClamp = c; }); });
+}
 function renderDay(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours([d]);
   const todas = M.agendaDay(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
@@ -98,7 +124,7 @@ function renderDay(el, d) {
     <p class="sub">${diaTodo(d).map(k => `<b class="fer">${h(k.motivo || 'Bloqueado')}</b> · `).join('')}${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
-    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.primeiras().has(x.id)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
+    <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.eNova(x)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
     <div class="grid-wrap" data-scroll><div class="day-grid" data-grid></div></div>`;
   wireTop(el, 'dia', d);
   const bo = el.querySelector('[data-ocultas]'); if (bo) bo.onclick = () => { verOcultas = !verOcultas; renderDay(el, d); };
@@ -118,18 +144,19 @@ function renderDay(el, d) {
   M.layout(list.flatMap(M.partes), x => x.ini, x => x.fim).forEach(({ x: pt, col, cols }) => {
     const b = pt.b, c = pt.cli, hi = toHM(pt.ini);
     const ht = Math.max(22, (pt.fim - pt.ini) / 60 * PX - 6); // 6 px de folga: marcações seguidas não ficam coladas
-    const st = M.stCls(b);
+    const st = M.stCls(b), tx = ht >= 34 ? textos(pt) : []; // 34 px: nome e serviço numa linha e o texto noutra
     // marcações curtas (ex.: 30 min) não têm altura para duas linhas: nome, hora e serviço vão numa linha só
     // sobrepostas: ligeiramente umas por cima das outras, em degrau (como na Zappy)
     const off = cols > 1 ? col * 45 / (cols - 1) : 0, wd = cols > 1 && !col ? 88 : 100 - off;
-    html += `<button class="bk ${st}${corExtra(b, st)}${ht < 40 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(hi) + 3}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
-      <b>${M.blDot(c)}${h(pt.nome)}</b><span>${hi} · ${h(pt.serv)}</span>${ht > 50 && pt.um && b.notas ? `<i>${h(b.notas)}</i>` : ''}${ht > 64 && c && c.obs ? `<i>${h(c.obs)}</i>` : ''}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
+    html += `<button class="bk ${st}${corExtra(b, st, { clientId: (pt.cli || {}).id || b.clientId, famId: pt.fam })}${ht < 40 && !tx.length ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(hi) + 3}px;height:${ht}px;left:calc(52px + (100% - 56px) * ${off / 100});width:calc((100% - 56px) * ${wd / 100} - 3px);z-index:${2 + col}">
+      <b>${M.blDot(c)}${h(pt.nome)}</b><span>${hi} · ${h(pt.serv)}</span>${tx.map(x => `<i>${h(x)}</i>`).join('')}${b.pago ? '<em>✓ Pago</em>' : ''}</button>`;
   });
   if (d === todayIso()) {
     const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
     if (m >= ini * 60 && m <= fim * 60) html += `<div class="now" style="top:${(m / 60 - ini) * PX + 10}px"></div>`;
   }
   g.innerHTML = html;
+  linhasNotas(g); if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (g.isConnected) linhasNotas(g); });
   g.addEventListener('click', e => {
     const bk = e.target.closest('[data-bk]');
     if (bk) return bookingActions(db.get('bookings', bk.dataset.bk));
@@ -201,7 +228,7 @@ function renderWeek(el, d) {
       // na semana: 1.º e 2.º nome e o serviço (a hora vê-se pela posição), com o texto a passar para a linha seguinte;
       // se não cabem duas linhas fica só o nome. Sobrepostas: em degrau (a de cima a começar mais à direita), não divididas ao meio,
       // para cada uma ter mais largura e a primeira ficar com o nome inteiro à vista
-      html += `<button class="bk sm ${st}${corExtra(b, st)}${hw < 17 ? ' curta mini' : hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(toHM(pt.ini)) + 2}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(pt.cli)}${h(pt.nome.split(' ').slice(0, 2).join(' '))}</b><span>${h(pt.serv)}</span></button>`;
+      html += `<button class="bk sm ${st}${corExtra(b, st, { clientId: (pt.cli || {}).id || b.clientId, famId: pt.fam })}${hw < 17 ? ' curta mini' : hw < 26 ? ' curta' : ''}${col ? ' sob' : ''}" data-bk="${b.id}" style="top:${top(toHM(pt.ini)) + 2}px;height:${hw}px;left:calc(${off}% + 1px);width:calc(${wd}% - 2px);z-index:${2 + col}"><b>${M.blDot(pt.cli)}${h(pt.nome.split(' ').slice(0, 2).join(' '))}</b><span>${h(pt.serv)}</span></button>`;
     });
     html += '</div>';
   });

@@ -158,7 +158,7 @@ async function umaVez() {
 // ---------- Aviso ----------
 const hora = ms => {
   const d = new Date(ms), hoje = new Date().toDateString() === d.toDateString();
-  return hoje ? 'as ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
+  return hoje ? 'às ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })
     : d.toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 

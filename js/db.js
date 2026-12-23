@@ -93,7 +93,9 @@ export async function applyRemote(puts, dels) {
   });
   for (const s in puts) {
     const a = cache[s] || (cache[s] = []);
-    for (const o of puts[s]) { const i = a.findIndex(x => x.id === o.id); if (i >= 0) a[i] = o; else a.push(o); }
+    for (const o of puts[s]) { const i = a.findIndex(x => x.id === o.id);
+      // muda o próprio objeto: um ecrã aberto que o tenha na mão fica logo com os dados novos e não os tapa ao gravar
+      if (i < 0) a.push(o); else if (a[i] !== o) { for (const k of Object.keys(a[i])) delete a[i][k]; Object.assign(a[i], o); } }
   }
   for (const s in dels) { const ids = new Set(dels[s]); cache[s] = all(s).filter(x => !ids.has(x.id)); }
   ver++; subs.forEach(f => f());

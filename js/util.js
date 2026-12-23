@@ -100,9 +100,13 @@ export function eur(v, dec = 2) {
   return (n < 0 ? '−' : '') + s + ' €';
 }
 export const eur0 = v => (Math.round(v) === Math.round(v * 100) / 100 ? eur(v, 0) : eur(v));
+// O ponto vale como vírgula: «0.125» = «0,125» e «1.5» = «1,5». Com os dois, o último é o decimal («1.234,50»);
+// o mesmo sinal repetido são milhares («1.234.567»).
 export function num(s) {
   if (typeof s === 'number') return s;
-  const t = String(s || '').replace(/[€\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  let t = String(s || '').replace(/[€\s]/g, '');
+  const p = t.lastIndexOf('.'), v_ = t.lastIndexOf(','), dec = p > v_ ? '.' : ',', k = Math.max(p, v_);
+  if (k >= 0) t = (p >= 0 && v_ >= 0) || t.indexOf(dec) === k ? t.slice(0, k).replace(/[.,]/g, '') + '.' + t.slice(k + 1) : t.replace(/[.,]/g, '');
   const v = parseFloat(t);
   return isNaN(v) ? 0 : v;
 }
@@ -137,14 +141,23 @@ export function icon(name, size = 22) {
 
 // ---------- Avisos e janelas ----------
 let tt;
-export function toast(msg) {
+// anular (opcional): função que desfaz o que se acabou de fazer; aparece um botão «Anular» durante uns segundos
+export function toast(msg, anular) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.add('on');
-  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2600);
+  t.textContent = msg; t.classList.add('on'); t.classList.toggle('com-bt', !!anular);
+  if (anular) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Anular';
+    b.onclick = () => { clearTimeout(tt); t.classList.remove('on', 'com-bt'); anular(); };
+    t.append(b);
+  }
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on', 'com-bt'), anular ? 7000 : 2600);
 }
 
 // Janela que sobe de baixo. Devolve o elemento do painel.
-export function sheet(html, { onClose, wide } = {}) {
+// Formulários (com botão principal de guardar) onde já se mexeu: tocar fora, ✕ ou Esc perguntam antes de fechar.
+// pn.close() (usado ao guardar) fecha sempre. livre: nunca pergunta.
+const MEXE = 'button.chip, .seg:not([role]) button, .sugs button, .res, [data-rm], [data-rmrow], [data-dec], [data-inc], [data-additem], [data-addfam], [data-addpr]';
+export function sheet(html, { onClose, wide, livre } = {}) {
   const root = $('#sheets');
   const wrap = document.createElement('div');
   wrap.className = 'sheet';
@@ -154,12 +167,31 @@ export function sheet(html, { onClose, wide } = {}) {
   enhanceDates(pn); autoGrow(pn);
   const close = () => { if (!wrap.isConnected) return; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
   pn.close = close;
-  wrap.firstElementChild.addEventListener('click', close);
-  pn.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+  let mexido = false, aPerguntar = false;
+  const escreveu = e => { if (!e.target.matches('[type=search], #a-p')) mexido = true; }; // as pesquisas não contam
+  pn.addEventListener('input', escreveu, true); pn.addEventListener('change', escreveu, true);
+  pn.addEventListener('click', e => { if (e.target.closest(MEXE)) mexido = true; }, true);
+  const tentar = async () => {
+    if (aPerguntar) return;
+    if (livre || !mexido || !pn.querySelector('.btn.primary.big')) return close();
+    aPerguntar = true;
+    const sair = await confirmBox('Tens alterações por guardar. Sair sem guardar?', 'Sair sem guardar', true, 'Continuar aqui');
+    aPerguntar = false; if (sair) close();
+  };
+  wrap.tentar = tentar;
+  wrap.firstElementChild.addEventListener('click', tentar);
+  pn.addEventListener('click', e => { if (e.target.closest('[data-close]')) tentar(); });
   requestAnimationFrame(() => wrap.classList.add('on'));
   setTimeout(() => { const f = pn.querySelector('[autofocus]'); if (f) f.focus(); }, 260);
   return pn;
 }
+// Esc fecha a janela de cima (as listas de horas e as pesquisas tratam do seu próprio Esc primeiro)
+if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('.tpop')) return;
+  if (e.target.matches && e.target.matches('[type=search]') && e.target.value) return;
+  const w = [...document.querySelectorAll('#sheets > .sheet.on')].pop();
+  if (w && w.tentar) { e.preventDefault(); w.tentar(); }
+});
 export const sheetHead = t => `<div class="sh-hd"><h2>${h(t)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div>`;
 
 export function confirmBox(msg, okTxt = 'Confirmar', danger = false, noTxt = 'Cancelar') {

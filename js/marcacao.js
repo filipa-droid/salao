@@ -48,7 +48,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   if (itens && itens.length && !edit && !copia) b.items = itens.map(i => ({ serviceId: i.serviceId || '', nome: i.nome, dur: +i.dur || 30, preco: 0 }));
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
   const st = { rep: '', ate: addIso(b.data, 91) };
-  // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); o pagamento continua fechado no dia da marcação
+  // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); a data do pagamento não muda
   const pg = edit && edit.pago, somaIt = () => b.items.reduce((t, i) => t + (+i.preco || 0), 0);
   const mets = pg ? [...new Set([...M.METODOS, pg.metodo].filter(Boolean))] : [];
   const pn = sheet(sheetHead(edit ? 'Editar marcação' : passada ? 'Adicionar marcação anterior' : copia ? 'Copiar marcação' : 'Nova marcação') + `<div class="form">
@@ -65,7 +65,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       <div class="fld"><label for="f-pdat">Data de pagamento</label><input type="date" id="f-pdat" data-ph="No dia da marcação"></div></div>`
     : pg ? `<div class="paged"><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" value="${money(pg.total)}"${Math.abs(pg.total - somaIt()) > 0.005 ? ' data-mao="1"' : ''}></div>
       <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${mets.map(m => `<option${m === pg.metodo ? ' selected' : ''}>${h(m)}</option>`).join('')}</select></div></div>
-      <p class="hint">Já está paga. O pagamento fica fechado no dia da marcação e acompanha as alterações que fizeres.</p></div>`
+      <p class="hint">Já está paga. O valor acompanha as alterações que fizeres; a data do pagamento fica a mesma.</p></div>`
     : `<label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>`}
     ${edit || passada ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option><option value="35">De 5 em 5 semanas</option><option value="42">De 6 em 6 semanas</option><option value="49">De 7 em 7 semanas</option><option value="56">De 8 em 8 semanas</option><option value="63">De 9 em 9 semanas</option><option value="70">De 10 em 10 semanas</option><option value="77">De 11 em 11 semanas</option><option value="84">De 12 em 12 semanas (3 meses)</option></select></div>
     <div class="fld" data-atebox hidden><label for="f-ate">Até</label><input type="date" id="f-ate" value="${st.ate}"></div>`}
@@ -171,7 +171,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     const ini = q('#f-hora').value, d = q('#f-data').value, dur = M.bDur(b), end = toMin(ini) + dur;
     M.itemHoras(b.items).forEach(([a], n) => { const s = q(`[data-i="${n}"] [data-k=ini]`); if (s) poeHora(s, toHM(toMin(ini) + a)); });
     q('[data-fim]').textContent = `${dLong(d)} · ${ini} às ${toHM(end)} (${durTxt(dur)})`;
-    const clash = M.dayBookings(d).filter(x => x.id !== b.id && !x.oculta && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
+    const clash = M.dayBookings(d).filter(x => x.id !== b.id && !x.oculta && x.estado !== 'falta' && toMin(x.inicio) < end && M.bEnd(x) > toMin(ini));
     const blk = M.dayBlocks(d).filter(k => toMin(k.inicio) < end && toMin(k.fim) > toMin(ini));
     const w = q('[data-warn]');
     const msgs = [];
@@ -214,10 +214,12 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       b.manual = true;
     } else if (pg) {
       const tot = somaIt(), v = q('#f-pval').value.trim() ? num(q('#f-pval').value) : tot;
-      b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100, em: b.data + 'T' + b.inicio + ':00' });
+      b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100 }); // `em` fica: editar não muda a data em que pagou
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
     const antes = edit && db.get('bookings', edit.id), mudouDia = !passada && (!antes || antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId);
+    // mudou de dia, hora ou pessoa: o lembrete que já foi (com a data antiga) deixa de valer
+    if (antes && (antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId)) delete b.lembrete;
     const every = rep ? rep.value : '';
     if (every) {
       const ate = q('#f-ate').value || ateDef(every), serie = db.uid();
@@ -231,6 +233,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
         const delta = Math.round((parse(b.data) - parse(edit.data)) / 864e5); let n = 0;
         for (const x of serieAbertas(edit)) {
           if (x.id === b.id) continue;
+          if (delta || x.inicio !== b.inicio || x.clientId !== b.clientId) delete x.lembrete;
           Object.assign(x, { clientId: b.clientId, famId: b.famId, items: JSON.parse(JSON.stringify(b.items)), notas: b.notas, inicio: b.inicio, data: addIso(x.data, delta) });
           if (b.estado === 'pre' || b.estado === 'marcada') x.estado = b.estado;
           await db.put('bookings', x); n++;

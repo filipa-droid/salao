@@ -4,6 +4,7 @@
 import * as db from './db.js';
 import { enhanceDates, h, icon, eur, num, money, sheet, sheetHead, toast, confirmBox, todayIso, dShort, today, parse, norm, MF, MS, periodOf, periodByYM, periodYM, shiftPeriod } from './util.js';
 import { go, back } from './app.js';
+import { tamNum } from './precos.js';
 
 const r2 = v => Math.round((v || 0) * 100) / 100;
 
@@ -128,6 +129,7 @@ export function renderStock(el) {
     ${lowBox()}
     <div class="card tbl" data-tbl></div>` : `<div class="empty"><p>Ainda não tens produtos no stock.</p><p>Cria os produtos que usas (tintas, oxidantes, tratamentos…) com a quantidade que tens agora. Depois as compras somam e os consumos tiram.</p></div>`}
     <div class="row-btns"><button class="btn big" data-newp>+ Novo produto</button><button class="btn big" data-linha>+ Coloração (vários números)</button></div>
+    ${semTam().length ? `<button class="btn big" data-tams>Tamanhos por preencher (${semTam().length})</button>` : ''}
     ${list.length ? '<button class="btn big primary enc-bt" data-enc>Fazer encomenda (até ao stock base)</button>' : ''}
     <div class="row-btns">${list.length ? '<button class="btn big" data-contar>Contar stock</button>' : ''}<button class="btn big" data-imp>Importar produtos</button></div>
     ${inativos().length ? `<button class="link" data-inat>Produtos inativos (${inativos().length})</button>` : ''}`;
@@ -140,6 +142,7 @@ export function renderStock(el) {
     const pn = sheet(sheetHead('Produtos inativos') + `<div class="form"><p class="muted">Não aparecem no Stock nem ao registar consumos. Toca em Reativar para voltarem.</p><div class="card">${inativos().map(p => `<div class="li"><span><b>${h(p.nome)}</b><small>${h(catKey(p))}</small></span><button class="btn sm" data-ra="${p.id}">Reativar</button></div>`).join('')}</div></div>`);
     pn.querySelectorAll('[data-ra]').forEach(b => (b.onclick = async () => { const p = product(b.dataset.ra); delete p.inativo; await db.put('products', p); toast(p.nome + ' voltou à lista'); b.closest('.li').remove(); }));
   };
+  const tm = el.querySelector('[data-tams]'); if (tm) tm.onclick = tamanhosSheet;
   const ec = el.querySelector('[data-enc]'); if (ec) ec.onclick = () => encomendaSheet();
   const ct = el.querySelector('[data-contar]'); if (ct) ct.onclick = () => contarSheet(products().filter(p => stCat === 'Tudo' || (p.cat || 'Sem categoria') === stCat), stCat === 'Tudo' ? 'Todos os produtos' : stCat);
   const tbl = el.querySelector('[data-tbl]');
@@ -163,6 +166,33 @@ export function renderStock(el) {
   el.querySelectorAll('[data-cat]').forEach(b => (b.onclick = () => { stCat = b.dataset.cat; el.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('on', x === b)); draw(); }));
 }
 
+// ---------- Tamanhos por preencher ----------
+// Produtos sem tamanho de embalagem (nem no campo nem no nome): a Precificação precisa dele para o custo por g/ml.
+// Nunca se sugere um valor: é a dona que o escreve. Em cada grupo, «Todos iguais» preenche os campos ainda vazios.
+const semTam = () => products().filter(p => !tamNum(p));
+function tamanhosSheet() {
+  const L = semTam(), G = [...new Set(L.map(catKey))];
+  const pn = sheet(sheetHead('Tamanhos por preencher') + `<div class="form">
+    <p class="muted">Escreve quanto vem em cada embalagem (ex.: 60 ml, 500 g, 1 L). Só o número conta como ml. Os que deixares vazios ficam para depois.</p>
+    ${G.map((g, n) => { const P = L.filter(p => catKey(p) === g); return `<div class="card tam-g"><div class="ghd">${h(g)}</div>
+      ${P.length > 1 ? `<div class="li tam-r tam-t"><label for="tg-${n}">Todos iguais<small>preenche os vazios deste grupo</small></label><input id="tg-${n}" data-tg="${n}" autocomplete="off" placeholder="—"></div>` : ''}
+      ${P.map(p => `<div class="li tam-r"><label for="tp-${p.id}">${h(p.nome)}</label><input id="tp-${p.id}" data-tp="${p.id}" data-g="${n}" autocomplete="off" placeholder="—"></div>`).join('')}</div>`; }).join('')}
+    <button class="btn primary big" data-save>Guardar tamanhos</button></div>`);
+  const auto = new Set(); // campos preenchidos por «Todos iguais» (acompanham-no até se mexer neles à mão)
+  pn.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.tp) auto.delete(t);
+    if (t.dataset.tg) pn.querySelectorAll(`[data-g="${t.dataset.tg}"]`).forEach(i => { if (!i.value.trim() || auto.has(i)) { i.value = t.value; auto.add(i); } });
+  });
+  pn.querySelector('[data-save]').onclick = async () => {
+    const F = [...pn.querySelectorAll('[data-tp]')].filter(i => i.value.trim()).map(i => { const t = i.value.trim(); return { i, tam: /^\d+([.,]\d+)?$/.test(t) ? t + ' ml' : t }; });
+    if (!F.length) { toast('Escreve pelo menos um tamanho'); return; }
+    const mau = F.find(x => !tamNum({ tam: x.tam })); if (mau) { toast('Não percebi «' + mau.i.value.trim() + '». Escreve, por exemplo, 60 ml'); mau.i.focus(); return; }
+    for (const x of F) { const p = product(x.i.dataset.tp); if (p) { p.tam = x.tam; await db.put('products', p); } }
+    pn.close(); toast(F.length + (F.length === 1 ? ' tamanho guardado' : ' tamanhos guardados'));
+  };
+}
+
 // ---------- Encomenda ----------
 // Lista do que falta para completar o stock base, por marca. Dá para mudar as quantidades e copiar ou partilhar a lista.
 function encomendaSheet() {
@@ -181,7 +211,7 @@ function encomendaSheet() {
     <div class="row-btns"><button class="btn primary big" data-ecp>Copiar lista</button>${navigator.share ? '<button class="btn big" data-esh>Partilhar</button>' : ''}</div>`
     : '<p class="ok-line">Todos os produtos estão no stock base. Não há nada para encomendar.</p>'}
     ${notaNR}
-    ${semBase ? `<p class="hint">${semBase} ${semBase === 1 ? 'produto não tem' : 'produtos não têm'} stock base definido e não ${semBase === 1 ? 'entra' : 'entram'} na encomenda (defines no produto › Editar).</p>` : ''}</div>`);
+    ${semBase ? `<p class="hint">${semBase} ${semBase === 1 ? 'produto não tem' : 'produtos não têm'} stock base definido e não ${semBase === 1 ? 'entra' : 'entram'} na encomenda (defines no produto › Editar).</p>` : ''}</div>`, { livre: true });
   pn.querySelectorAll('[data-nr]').forEach(b => (b.onclick = () => { pn.close(); go('produto/' + b.dataset.nr); }));
   if (!L.length) return;
   const tot = () => { let n = 0, v = 0; L.forEach(p => { n += q[p.id]; v += q[p.id] * precoUn(p); }); pn.querySelector('[data-etot]').innerHTML = `<b>${n} ${n === 1 ? 'unidade' : 'unidades'}</b>${v ? ' · cerca de ' + eur(v) : ''}`; };
