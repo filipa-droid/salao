@@ -58,10 +58,7 @@ export function base() {
   const custos = d.tot + (+c.acerto || 0);
   const custoMin = c.despesas && horas > 0 ? custos / (horas * 60) : 0; // por agora, por defeito, sem despesas do salão
   const B = { c, d, ag, horario, abertas, ocup, ocupAuto, horas, custos, custoMin };
-  // lucro por hora que se quer: o do serviço base da lista (por defeito o «corte normal») ao preço dele, ou um valor escrito
-  const L = itens();
-  B.base = (c.base && L.find(x => x.id === c.base)) || L.find(x => /corte\s+normal/i.test(x.nome)) || L[0] || null;
-  B.alvoH = 0; B.alvoH = c.lucroModo === 'hora' ? (+c.lucroHora || 0) : B.base ? calcula(B.base, B).lucroH : 0;
+  B.alvoH = 0; // já não há serviço base: cada classe de lucro vale por si (a calculadora usa a classe escolhida)
   return B;
 }
 export const precoUnProd = p => S.precoUn(p);
@@ -208,10 +205,10 @@ function linhasLista(prods, c, ml, cm = 0) {
 function kitFim(k, c, B) {
   const prod = kitCusto(k, c), min = +k.min || 0;
   if (!min) return `<div class="li tot"><span>Custo de cada vez</span><span>${eur(prod)}</span></div>`;
-  const h0 = B.alvoH + (c.despesas ? B.custoMin * 60 : 0), tempo = h0 * min / 60;
-  if (!(h0 > 0)) return `<div class="li tot"><span>Custo de cada vez</span><span>${eur(prod)}</span></div><small class="pr-est">${min} min: falta o lucro por hora de referência (em Serviços) para dar valor ao tempo.</small>`;
+  const h0 = c.despesas ? B.custoMin * 60 : 0, tempo = h0 * min / 60; // sem serviço base: o tempo só tem valor com o custo do salão
+  if (!(h0 > 0)) return `<div class="li tot"><span>Custo de cada vez</span><span>${eur(prod)}</span></div><small class="pr-est">${min} min (entram no lucro por hora do serviço).</small>`;
   return `<div class="li"><span>Produtos</span><span>${eur(prod)}</span></div>
-    <div class="li"><span>${min} min a ${eur(h0)}/h<small>${c.despesas ? 'lucro por hora de referência + custo do salão' : 'lucro por hora de referência'}</small></span><span>${eur(tempo)}</span></div>
+    <div class="li"><span>${min} min a ${eur(h0)}/h<small>custo do salão</small></span><span>${eur(tempo)}</span></div>
     <div class="li tot"><span>Preço da etapa</span><span>${eur(prod + tempo)}</span></div>`;
 }
 // Importar só a precificação de uma cópia de segurança completa (ex.: da app do GitHub para a nativa). Não mexe em clientes,
@@ -256,8 +253,8 @@ export async function gravarPrecif(r) {
   await db.saveSettings({ precif: r.precif });
 }
 let foco = null; // depois de juntar um produto, o cursor vai para a quantidade dele
-// Calculadora de preços: cópia de um serviço standard, editável (gramas, outra marca, etapas, tempo), só neste aparelho
-// (localStorage 'salao.calc'); preço sugerido = custo da cópia + lucro por hora do standard × horas da cópia
+// Calculadora de preços: cópia de um serviço, editável (gramas, outra marca, etapas, tempo), só neste aparelho
+// (localStorage 'salao.calc'); preço sugerido = custo da cópia + lucro por hora da classe de lucro × horas da cópia
 // com cliente (Ficha › Calcular preço, #/calc/<id>) cada cliente tem o seu cálculo; «Guardar na ficha» grava em client.orcs
 let calc = null, calcK = null;
 function abreCalc(cid) {
@@ -266,24 +263,26 @@ function abreCalc(cid) {
 }
 const guardaCalc = () => { try { localStorage.setItem(calcK, JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
 const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
-// Na calculadora entram os standard e todos os serviços do precário (id 's:<serviceId>'): um serviço que não é standard
-// serve de base a si próprio (preço e duração do precário, produtos do custo antigo); «Devias cobrar» usa o lucro/h dele ao preço normal.
+// Na calculadora entram todos os serviços do precário, por categoria. Um serviço que é classe de lucro (sid) abre a cópia
+// da classe (com as etapas e produtos dela); os outros (id 's:<serviceId>') começam com o preço e a duração do precário.
+// Classes sem serviço no precário aparecem num grupo à parte.
 const svcStd = s => ({ id: 's:' + s.id, nome: s.nome, preco: +s.preco || 0, min: +s.minCusto || +s.dur || 0, sid: s.id, vt: 2, prods: (s.custoProd || []).filter(x => +x.g > 0).map(x => ({ productId: x.productId, q: +x.g, un: 'g' })) });
 const stdDe = id => { if (!id) return null; if (id.startsWith('s:')) { const s = db.get('services', id.slice(2)); return s ? svcStd(s) : null; } return itens().find(x => x.id === id) || null; };
+// classe de lucro por defeito: a do próprio serviço, ou uma da mesma categoria, ou a primeira
 function clsDe(std) {
   const L = itens(); if (!L.length || !std) return null;
   if (!std.id.startsWith('s:')) return L.find(x => x.id === std.id);
   const sv = db.get('services', std.sid), cat = sv && sv.cat;
-  return L.find(x => x.sid === std.sid) || (cat && L.find(x => { const s2 = x.sid && db.get('services', x.sid); return s2 && s2.cat === cat; })) || L.find(x => x.id === (conf().base || '')) || L[0];
+  return L.find(x => x.sid === std.sid) || (cat && L.find(x => { const s2 = x.sid && db.get('services', x.sid); return s2 && s2.cat === cat; })) || L[0];
 }
 function calcHtml(B, c, ml, cl) {
   const L = itens(), std = calc && stdDe(calc.std), sel = v => (calc && calc.std === v ? ' selected' : '');
   const porCat = {}; M.services().filter(s => !s.zappy).forEach(s => (porCat[s.cat || 'Outros'] = porCat[s.cat || 'Outros'] || []).push(s));
   let h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Tipo de serviço</label><select id="pc-std"><option value="">Escolhe um serviço…</option>
-    ${L.length ? `<optgroup label="Standard">${L.map(x => `<option value="${x.id}"${sel(x.id)}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}
-    ${Object.keys(porCat).map(k => `<optgroup label="${h(k)}">${porCat[k].map(s => `<option value="s:${s.id}"${sel('s:' + s.id)}>${h(s.nome)} · ${eur(s.preco)}</option>`).join('')}</optgroup>`).join('')}</select></div></div>`;
+    ${Object.keys(porCat).map(k => `<optgroup label="${h(k)}">${porCat[k].map(s => { const cl = L.find(x => x.sid === s.id), v = cl ? cl.id : 's:' + s.id; return `<option value="${v}"${sel(v)}>${h(s.nome)} · ${eur(s.preco)}${cl ? ' · classe de lucro' : ''}</option>`; }).join('')}</optgroup>`).join('')}
+    ${L.some(x => !x.sid || !db.get('services', x.sid)) ? `<optgroup label="Classes de lucro fora do precário">${L.filter(x => !x.sid || !db.get('services', x.sid)).map(x => `<option value="${x.id}"${sel(x.id)}>${h(x.nome)}</option>`).join('')}</optgroup>` : ''}</select></div></div>`;
   if (!std || !calc.it) return h0;
-  // classe de lucro: um standard dá o lucro por hora alvo (calc.cls; por defeito o standard do próprio serviço, ou um da mesma categoria, ou o base)
+  // classe de lucro: dá o lucro por hora alvo (calc.cls; por defeito clsDe)
   const ref = (calc.cls && L.find(x => x.id === calc.cls)) || clsDe(std) || std;
   const it = calc.it, r0 = calcula(ref, B), r = calcula(it, B), sug = arred(r.custo + r0.lucroH * r.min / 60), pr = +it.preco || 0;
   const clsSel = L.length ? `<label class="pr-cls">Classe de lucro <select id="pc-cls">${L.map(x => `<option value="${x.id}"${x.id === ref.id ? ' selected' : ''}>${h(x.nome)} · ${eur(calcula(x, B).lucroH)}/h</option>`).join('')}</select></label>` : '';
@@ -302,7 +301,7 @@ function calcHtml(B, c, ml, cl) {
       <div class="li tot"><span>Custo total</span><span>${eur(r.custo)}</span></div></div>
     <div class="pr-av pr-res"><b>Quanto cobrar</b>
       ${clsSel}
-      <div class="li"><span>${ref.id.startsWith("s:") ? "Preço normal" : "Standard"} «${h(ref.nome)}»<small>${eur(r0.atual)} · ${r0.min} min · custo ${eur(r0.custo)}</small></span><span>${eur(r0.lucroH)}/h</span></div>
+      <div class="li"><span>${ref.id.startsWith("s:") ? "Preço normal" : "Classe"} «${h(ref.nome)}»<small>${eur(r0.atual)} · ${r0.min} min · custo ${eur(r0.custo)}</small></span><span>${eur(r0.lucroH)}/h</span></div>
       <div class="li tot pr-sug"><span>Devias cobrar<small>mesmo lucro por hora ${ref.id.startsWith("s:") ? "do preço normal" : "desta classe"} (arredondado a 0,50 €)</small></span><span>${eur(sug)}</span></div>
       <label class="pr-ac">Quanto cobras agora a esta cliente <input data-f="preco" inputmode="decimal" value="${pr ? money(pr) : ''}" placeholder="0,00"> €</label>
       ${pr ? `<div class="li"><span>A ${eur(pr)} ficas com</span><span class="pr-v"><b class="${lh >= r0.lucroH - 0.5 ? 'pr-up' : 'pr-dn'}">${eur(lh)}/h</b><small>${sug - pr >= 0.5 ? 'sobe ' + eur(sug - pr) : pr - sug >= 0.5 ? 'acima da classe' : 'alinhado ✓'}</small></span></div>` : ''}
@@ -319,10 +318,10 @@ export function renderPrecos(el, args = []) {
   const B = base(), c = B.c, L = itens();
   const ml = v => money(v).replace(/,00$/, '');
   el.innerHTML = aba === 'calc'
-    ? args[2] === 'pop' ? `${cl ? `<p class="muted">Para ${h(cl.nome)}</p>` : ''}${calcHtml(B, c, ml, cl)}` : `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">${cl ? 'Para ' + h(cl.nome) + ' · ' : ''}Orçamento a partir de um serviço standard</p></div></header>${cl ? `<a class="back" href="#/cliente/${cl.id}">‹ Ficha de ${h(cl.nome)}</a>` : ''}${calcHtml(B, c, ml, cl)}`
+    ? args[2] === 'pop' ? `${cl ? `<p class="muted">Para ${h(cl.nome)}</p>` : ''}${calcHtml(B, c, ml, cl)}` : `<header class="scr-hd"><div class="ttl"><h1>Calculadora de preços</h1><p class="sub">${cl ? 'Para ' + h(cl.nome) + ' · ' : ''}Orçamento a partir de qualquer serviço</p></div></header>${cl ? `<a class="back" href="#/cliente/${cl.id}">‹ Ficha de ${h(cl.nome)}</a>` : ''}${calcHtml(B, c, ml, cl)}`
     : aba === 'etapas'
-    ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
-    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
+    ? `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Classes de lucro: serviços que servem de referência de lucro por hora aos outros'}</p></div></header>
+    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Classes de lucro</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
     <p class="muted">Cada etapa (lavagem, styling…) tem os produtos que gastas nela. Não são serviços: juntam-se a um serviço em Serviços, na pesquisa «+ Juntar produto ou etapa» desse serviço.</p>
     ${kits().map(k => { const usos = itens().filter(it => (it.prods || []).some(x => x.kitId === k.id)).length, emN = usos ? `<small class="muted">Em ${usos} serviço${usos > 1 ? 's' : ''} da precificação</small>` : '';
       return k.ok ? `<div class="card pr-kit pr-ok" data-kit="${k.id}">
@@ -342,12 +341,12 @@ export function renderPrecos(el, args = []) {
       <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
       <div class="li in"><label for="pr-pp">1 pump<small>por defeito; cada produto pode ter o seu</small></label><span><input id="pr-pp" inputmode="decimal" value="${ml(c.pump)}"> ml</span></div>
       <small class="muted">Gramas e ml contam igual (em cremes, máscaras e champôs a diferença é pequena). Para acertar um pump: carrega 5 vezes para uma colher de sopa (15 ml) e vê quantas enche.</small></div>`
-    : `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Serviços standard: a base de cada categoria, com o custo e o lucro por hora'}</p></div></header>
-    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Standard</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
-    <div class="card pr-add"><label for="pr-nv"><b>Juntar serviço standard</b></label><input id="pr-nv" placeholder="Do precário ou escreve um novo…" autocomplete="off"><div class="card res-list" data-nvres hidden></div></div>
+    : `<header class="scr-hd"><div class="ttl"><h1>Precificação</h1><p class="sub">${aba === 'etapas' ? 'Produtos gastos em cada etapa (lavagem, styling…)' : 'Classes de lucro: serviços que servem de referência de lucro por hora aos outros'}</p></div></header>
+    <div class="chips pr-tabs"><a class="chip${aba === 'etapas' ? '' : ' on'}" href="#/precos">Classes de lucro</a><a class="chip${aba === 'etapas' ? ' on' : ''}" href="#/etapas">Etapas</a></div>
+    <div class="card pr-add"><label for="pr-nv"><b>Juntar classe de lucro</b></label><input id="pr-nv" placeholder="Do precário ou escreve um novo…" autocomplete="off"><div class="card res-list" data-nvres hidden></div></div>
     ${L.length ? '' : '<p class="muted">A lista está vazia. Junta serviços acima: do precário (vêm com o preço e a duração) ou escritos à mão.</p>'}
     ${L.map(it => {
-      const r = calcula(it, B), ok = r.lucroH >= B.alvoH - 0.5, eBase = B.base && it.id === B.base.id && c.lucroModo !== 'hora', dif = r.sug - r.atual;
+      const r = calcula(it, B); // cada classe de lucro vale por si: sem serviço base nem comparação
       const av = `        <div class="pr-av"><b>Avaliação de custos</b>
           ${linhasLista(it.prods, c, ml, c.despesas ? B.custoMin : 0)}
           ${temEtapas(it)
@@ -358,13 +357,13 @@ export function renderPrecos(el, args = []) {
           <div class="li"><span>Custo tempo <small class="muted">${c.despesas ? `${r.min || 0} min a ${eur(B.custoMin * 60)}/h` : 'despesas do salão não contam'}</small></span><span>${c.despesas ? eur(r.tempo) : '—'}</span></div>
           <div class="li tot"><span>Custo total</span><span>${eur(r.custo)}</span></div>
           <div class="li tot"><span>Lucro <small>(${eur(r.atual)} − custo)</small></span><span>${eur(r.lucro)}</span></div>
-          <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b class="${ok ? 'pr-up' : 'pr-dn'}">${eur(r.lucroH)}/h</b>${!eBase && r.min ? `<small>${Math.abs(dif) >= 0.5 ? 'para igualar: ' + eur(r.sug) : 'consistente ✓'}</small>` : ''}</span></div></div>`;
+          <div class="li"><span>Lucro por hora hands on</span><span class="pr-v"><b>${eur(r.lucroH)}/h</b></span></div></div>`;
       if (it.ok) return `<div class="card pr-it pr-ok" data-it="${it.id}">
-        <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b>${eBase ? '<small class="pill">base</small>' : ''}<button class="btn sm" data-dup>Duplicar</button><button class="btn sm" data-ed>Editar</button></div>
+        <div class="pr-hd"><b class="pr-tit">${h(it.nome)}</b><button class="btn sm" data-dup>Duplicar</button><button class="btn sm" data-ed>Editar</button></div>
         <small class="muted">Preço ${eur(r.atual)} · ${r.min || 0} min hands on</small>
         ${av}</div>`;
       return `<div class="card pr-it" data-it="${it.id}">
-        <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço">${eBase ? '<small class="pill">base</small>' : ''}<button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
+        <div class="pr-hd"><input class="pr-nome" data-f="nome" value="${h(it.nome)}" aria-label="Nome do serviço"><button class="icon-btn sm" data-rm aria-label="Tirar da lista">${icon('x', 16)}</button></div>
         <div class="pr-pm"><label>Preço <input data-f="preco" inputmode="decimal" value="${it.preco ? money(it.preco) : ''}" placeholder="0,00"> €</label>${temEtapas(it) ? '' : `<label>Hands on <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>`}</div>
         ${prodsHtml(it, c, ml, true)}
         ${temEtapas(it) ? `<label class="pr-ac">Tempo acessório <small class="muted">entre processos</small> <input data-f="min" inputmode="numeric" value="${it.min || ''}" placeholder="0"> min</label>
@@ -373,13 +372,6 @@ export function renderPrecos(el, args = []) {
         <button class="btn primary pr-gd" data-gd>Guardar</button>
       </div>`;
     }).join('')}
-    ${L.length ? `<div class="card pr-base">
-      <div class="fld"><label>Lucro por hora de referência</label><div class="chips" data-lm><button class="chip${c.lucroModo !== 'hora' ? ' on' : ''}" data-m="base">Igual a um serviço</button><button class="chip${c.lucroModo === 'hora' ? ' on' : ''}" data-m="hora">Escrevo o valor</button></div></div>
-      ${c.lucroModo === 'hora'
-        ? `<div class="li in"><label for="pr-lh">Lucro que queres por hora</label><span><input id="pr-lh" inputmode="decimal" value="${money(c.lucroHora)}"> €</span></div>`
-        : `<div class="fld"><label for="pr-bs">Serviço base</label><select id="pr-bs">${L.map(x => `<option value="${x.id}"${B.base && x.id === B.base.id ? ' selected' : ''}>${h(x.nome)}</option>`).join('')}</select></div>`}
-      <div class="li tot"><span>Lucro por hora</span><span>${eur(B.alvoH)}</span></div>
-      <small class="muted">Verde = dá o mesmo lucro por hora ou mais; vermelho = menos. «Para igualar» = preço que daria o mesmo (arredondado a 0,50 €, sem IVA).</small></div>` : ''}
     <div class="card pr-base"><b>Conversões</b>
       <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
       <div class="li in"><label for="pr-pp">1 pump<small>por defeito; cada produto pode ter o seu</small></label><span><input id="pr-pp" inputmode="decimal" value="${ml(c.pump)}"> ml</span></div>
@@ -398,8 +390,6 @@ export function renderPrecos(el, args = []) {
   ao('#pr-ac', 'acerto', v => Math.max(0, num(v)));
   ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0));
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
-  ao('#pr-lh', 'lucroHora', v => Math.max(0, num(v)));
-  ao('#pr-bs', 'base', v => v);
   ao('#pr-cl', 'colher', v => num(v) > 0 ? num(v) : 15);
   ao('#pr-pp', 'pump', v => num(v) > 0 ? num(v) : 3);
   if (q('[data-dp]')) q('[data-dp]').onclick = e => { const b = e.target.closest('[data-v]'); if (b) guarda({ despesas: b.dataset.v === '1' }); };
