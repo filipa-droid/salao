@@ -271,9 +271,9 @@ const stdDe = id => { if (!id) return null; if (id.startsWith('s:')) { const s =
 // classe de lucro por defeito: a do próprio serviço, ou uma da mesma categoria, ou a primeira
 function clsDe(std) {
   const L = itens(); if (!L.length || !std) return null;
-  if (!std.id.startsWith('s:')) return L.find(x => x.id === std.id);
+  if (!std.id.startsWith('s:')) { const sv = std.sid && db.get('services', std.sid); return (sv && sv.cls && L.find(x => x.id === sv.cls)) || L.find(x => x.id === std.id); }
   const sv = db.get('services', std.sid), cat = sv && sv.cat;
-  return L.find(x => x.sid === std.sid) || (cat && L.find(x => { const s2 = x.sid && db.get('services', x.sid); return s2 && s2.cat === cat; })) || L[0];
+  return (sv && sv.cls && L.find(x => x.id === sv.cls)) || L.find(x => x.sid === std.sid) || (cat && L.find(x => { const s2 = x.sid && db.get('services', x.sid); return s2 && s2.cat === cat; })) || L[0];
 }
 function calcHtml(B, c, ml, cl) {
   const L = itens(), std = calc && stdDe(calc.std), sel = v => (calc && calc.std === v ? ' selected' : '');
