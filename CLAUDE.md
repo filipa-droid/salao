@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v182`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v183`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -92,6 +92,8 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - Serviços = precário inteiro por categoria + os escritos à mão (`linhasServ`), tudo em `precif.itens`. Standard (★, usados na Calculadora) = itens sem `todos`. Serviço do precário ainda por fazer: `novoTodos`, id `'sv-'+sid`, só se grava com a primeira alteração. Categoria: `catDe(it)` (a do precário, ou `it.cat` nos escritos à mão).
   - Comparação: nunca um serviço para tudo. Cada categoria tem o seu de referência, escolhido pela dona (`it.ref`, `refDe(cat)`); sem referência não há cores nem «para igualar» (`calcula(it).alvo === null`). `lucroModo:'hora'` = um valor escrito para tudo. `precif.base` e `B.alvoH` já não existem.
   - Tempo: `it.incl` = minutos totais quando esse tempo já inclui as etapas (o acessório `it.min` é o que sobra, `acerta`); `0` = somam-se; sem valor = ainda não se perguntou (pergunta ao juntar a primeira etapa com tempo). Na Calculadora e nas cópias é sempre `0`.
+  - **Tempo = horas que a cliente está no salão (v183), não hands on**: `tempoDe(it)` = `it.dur` escrito («Tempo da cliente no salão», `tempoIn`) ou a duração do precário (`service.dur`, com pausas), ou nos escritos à mão a soma antiga `minDe`; `contas` usa `tempoDe`. As etapas continuam a dar produtos; os minutos delas já não somam (`tempoHtml` vazio, `linhasLista(…, 0)`).
+  - **Custo do salão por hora conta sempre** (`conf().despesas = true`, sem botão): custos do mês ÷ horas com clientes. **O ordenado da dona não entra**: `contaDesp(x)` tira por defeito despesas com ordenado/salário/vencimento no nome; em Definições toca-se numa despesa para contar ou não (`precif.desp = {id: bool}`). Lucro por hora = o que ela ganha por hora.
   - Gravar definições é assíncrono: esperar por `guardaItens`/`guardaKits` antes de voltar a ler `itens()`.
 - Etapa personalizada: linha `{kitId, q, kit:{nome, min, prods}}` num serviço (botão «Personalizar»); ler sempre a etapa de uma linha com `etapaDe(x)`, nunca `kitDe(x.kitId)`. A etapa original não muda.
   - v181: Calculadora «Devias cobrar pelo menos» = custo + lucro/h do standard × horas (é o mínimo; não se compara com o preço do standard, porque a cópia pode ser um serviço mais pequeno). Com «Quanto cobras agora»: abaixo → «sobe X»; acima → «X acima do mínimo: mantém» (nunca baixar). A ficha mostra o mesmo para cada cálculo guardado (`preco` vs `sug`).

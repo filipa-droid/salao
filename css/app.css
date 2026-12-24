@@ -787,3 +787,5 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .pr-ac [data-sub]{flex:1 1 160px;width:auto!important;min-width:140px;max-width:none;text-align:left}
 .orc-mn{display:block;color:var(--lav-t)!important;font-weight:600}
 .orc-mn.orc-dn{color:var(--red, #b3261e)!important}
+.pr-desp.fora{opacity:.55}
+.pr-desp.fora span:first-child{text-decoration:line-through}
