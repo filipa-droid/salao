@@ -55,8 +55,16 @@ export function daAgenda() {
   if (!aberto || !nb) return null;
   return { horasMes: aberto / 60 * (365 / 12) / DIAS, ocup: Math.min(100, Math.round(ocup / aberto * 100)), nb, ini, fim };
 }
+// Horário do salão para as contas, em semanas alternadas (precif.semanas = [semana A, semana B], cada uma {1..6: 'HH:MM-HH:MM'};
+// 0 = domingo). Por defeito o que a dona disse: A ter–sex 10:30–18:00, sáb 09:00–15:00; B ter–sex 10:30–20:30, sáb 09:00–20:00.
+export const SEM_DEF = [{ 2: '10:30-18:00', 3: '10:30-18:00', 4: '10:30-18:00', 5: '10:30-18:00', 6: '09:00-15:00' },
+  { 2: '10:30-20:30', 3: '10:30-20:30', 4: '10:30-20:30', 5: '10:30-20:30', 6: '09:00-20:00' }];
+const minTxt = t => { const m = /^\s*(\d{1,2})[:h.]?(\d{2})?\s*[-–a]\s*(\d{1,2})[:h.]?(\d{2})?\s*$/.exec(t || ''); return m ? Math.max(0, (+m[3] * 60 + +(m[4] || 0)) - (+m[1] * 60 + +(m[2] || 0))) : 0; };
+export const horasSemana = sem => Object.values(sem || {}).reduce((t, x) => t + minTxt(x), 0) / 60;
+// horas abertas por mês = média das semanas × 52 ÷ 12
+export const horasSalao = (c = conf()) => { const S2 = c.semanas || SEM_DEF; return S2.reduce((t, w) => t + horasSemana(w), 0) / S2.length * 52 / 12; };
 export function base() {
-  const c = conf(), d = despesasMes(), ag = daAgenda(), horario = horasAbertas(), abertas = ag ? ag.horasMes : horario;
+  const c = conf(), d = despesasMes(), ag = daAgenda(), horario = horasAbertas(), abertas = horasSalao(c);
   const ocupAuto = ag ? ag.ocup : 80, ocup = c.ocup > 0 ? +c.ocup : ocupAuto;
   const horas = c.horas > 0 ? +c.horas : abertas * (ocup / 100);
   const custos = d.tot + (+c.acerto || 0);
@@ -457,7 +465,8 @@ export function renderPrecos(el, args = []) {
     ${`
       <div class="li"><span><b>Custos gerais por mês</b><small>Despesas de ${h(B.d.mes)} que contam${B.d.L.length ? '' : ' · ainda sem despesas'}${B.d.fora ? ' · sem ' + eur(B.d.fora) + ' que não contam' : ''} · <a href="#/despesas">ver</a></small></span><span>${eur(B.d.tot)}</span></div>
       <div class="li in"><label for="pr-ac">Outros custos por mês<small>que não estão nas despesas (sem o teu ordenado)</small></label><span><input id="pr-ac" inputmode="decimal" value="${c.acerto ? money(c.acerto) : ''}" placeholder="0,00"> €</span></div>
-      <div class="li"><span><b>Horas abertas por mês</b><small>${B.ag ? `Pela agenda dos últimos ${DIAS} dias (sem dias fechados, feriados e bloqueios)` : 'Pelo horário de trabalho'}</small></span><span>${ml(B.abertas)} h</span></div>
+      <div class="li"><span><b>Horas abertas por mês</b><small>Pelo horário do salão, semanas alternadas (média × 52 ÷ 12)</small></span><span>${ml(Math.round(B.abertas * 10) / 10)} h</span></div>
+      <div class="pr-sem">${(c.semanas || SEM_DEF).map((w, i) => `<div class="pr-sw"><b>Semana ${i ? 'B' : 'A'} <small class="muted">${ml(horasSemana(w))} h</small></b>${[[2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [1, 'Seg'], [0, 'Dom']].map(([d, n]) => `<label>${n} <input data-sem="${i}:${d}" value="${h(w[d] || '')}" placeholder="fechado" autocomplete="off"></label>`).join('')}</div>`).join('')}</div>
       <div class="li in"><label for="pr-oc">Ocupação<small>${B.ag ? 'pela agenda: ' + B.ocupAuto + ' %' : 'sem dados da agenda: 80 %'}${c.ocup > 0 ? ' · escrita à mão' : ''}</small></label><span><input id="pr-oc" inputmode="numeric" value="${c.ocup > 0 ? c.ocup : ''}" placeholder="${B.ocupAuto}"> %</span></div>
       <div class="li in"><label for="pr-hr">Horas com clientes por mês</label><span><input id="pr-hr" inputmode="decimal" value="${c.horas > 0 ? ml(c.horas) : ''}" placeholder="${ml(B.horas)}"> h</span></div>
       <div class="li tot"><span>Custo do salão por hora</span><span>${eur(B.custoMin * 60)}</span></div>`}</div>`;
@@ -466,6 +475,8 @@ export function renderPrecos(el, args = []) {
   ao('#pr-ac', 'acerto', v => Math.max(0, num(v)));
   ao('#pr-oc', 'ocup', v => (v.trim() ? Math.min(100, Math.max(1, Math.round(num(v)))) : 0));
   ao('#pr-hr', 'horas', v => Math.max(0, num(v)));
+  el.querySelectorAll('[data-sem]').forEach(i => (i.onchange = () => { const [w, d] = i.dataset.sem.split(':'), S2 = JSON.parse(JSON.stringify(conf().semanas || SEM_DEF)), v = i.value.trim();
+    if (v && !minTxt(v)) { toast('Escreve assim: 10:30-18:00'); return; } if (v) S2[+w][d] = v.replace(/\s+/g, ''); else delete S2[+w][d]; guarda({ semanas: S2 }); }));
   ao('#pr-lh', 'lucroHora', v => Math.max(0, num(v)));
   ao('#pr-cl', 'colher', v => num(v) > 0 ? num(v) : 15);
   ao('#pr-pp', 'pump', v => num(v) > 0 ? num(v) : 3);

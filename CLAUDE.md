@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v183`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v184`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -94,6 +94,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - Tempo: `it.incl` = minutos totais quando esse tempo já inclui as etapas (o acessório `it.min` é o que sobra, `acerta`); `0` = somam-se; sem valor = ainda não se perguntou (pergunta ao juntar a primeira etapa com tempo). Na Calculadora e nas cópias é sempre `0`.
   - **Tempo = horas que a cliente está no salão (v183), não hands on**: `tempoDe(it)` = `it.dur` escrito («Tempo da cliente no salão», `tempoIn`) ou a duração do precário (`service.dur`, com pausas), ou nos escritos à mão a soma antiga `minDe`; `contas` usa `tempoDe`. As etapas continuam a dar produtos; os minutos delas já não somam (`tempoHtml` vazio, `linhasLista(…, 0)`).
   - **Custo do salão por hora conta sempre** (`conf().despesas = true`, sem botão): custos do mês ÷ horas com clientes. **O ordenado da dona não entra**: `contaDesp(x)` tira por defeito despesas com ordenado/salário/vencimento no nome; em Definições toca-se numa despesa para contar ou não (`precif.desp = {id: bool}`). Lucro por hora = o que ela ganha por hora.
+  - **Horas abertas por mês = horário do salão em semanas alternadas** (v184, não a agenda): `precif.semanas = [A, B]`, cada `{dia 0–6: 'HH:MM-HH:MM'}`, por defeito `SEM_DEF` (A ter–sex 10:30–18:00, sáb 09:00–15:00; B ter–sex 10:30–20:30, sáb 09:00–20:00 → 36 h + 51 h); `horasSalao` = média × 52 ÷ 12 (188,5 h); editável em Definições. Horas com clientes = abertas × ocupação (a da agenda ou escrita), ou escritas à mão.
   - Gravar definições é assíncrono: esperar por `guardaItens`/`guardaKits` antes de voltar a ler `itens()`.
 - Etapa personalizada: linha `{kitId, q, kit:{nome, min, prods}}` num serviço (botão «Personalizar»); ler sempre a etapa de uma linha com `etapaDe(x)`, nunca `kitDe(x.kitId)`. A etapa original não muda.
   - v181: Calculadora «Devias cobrar pelo menos» = custo + lucro/h do standard × horas (é o mínimo; não se compara com o preço do standard, porque a cópia pode ser um serviço mais pequeno). Com «Quanto cobras agora»: abaixo → «sobe X»; acima → «X acima do mínimo: mantém» (nunca baixar). A ficha mostra o mesmo para cada cálculo guardado (`preco` vs `sug`).

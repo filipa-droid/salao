@@ -789,3 +789,9 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .orc-mn.orc-dn{color:var(--red, #b3261e)!important}
 .pr-desp.fora{opacity:.55}
 .pr-desp.fora span:first-child{text-decoration:line-through}
+.pr-sem{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 8px}
+.pr-sw{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.pr-sw label{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.pr-sw input{width:96px!important;font:inherit;font-size:12px;padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.pr-sw input{width:104px!important;min-height:0!important;height:30px!important;padding:3px 6px!important;font-size:12.5px!important;border-radius:8px!important}
+.pr-sw label{min-height:0}
