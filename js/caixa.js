@@ -123,7 +123,7 @@ export function caixa(b, resto, editar) {
   // outras marcações do mesmo agregado nesse dia, por receber (ex.: mãe e filha marcadas à parte): pagam-se juntas aqui
   const J = ant || resto ? [] : juntaveis(b).map(x => ({ b: x, on: true, it: x.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 })), pvp: x.items.map(pvpDe) }));
   // sugestão do registo de gastos (só ao receber a marcação inteira)
-  const cg = !ant && !so && temGasto(b) ? contaGasto(b) : null, sug = cg ? cg.sug : 0;
+  const sug = !ant && !so && temGasto(b) ? contaGasto(b).sug : 0;
   const pn = sheet(sheetHead((ant ? 'Editar pagamento · ' : 'Caixa · ') + M.whoName(b)) + `<div class="form">
     ${ant && !M.METODOS.includes(p.metodo) ? `<p class="hint">Estava como «${h(p.metodo)}». Escolhe como foi pago.</p>` : ''}
     ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
@@ -153,7 +153,7 @@ export function caixa(b, resto, editar) {
     const r = v => Math.round(v * 100) / 100, outros = soma(it) - it[k].preco;
     if (sug - outros >= 0) it[k].preco = r(sug - outros); else { const t = soma(it); let falta = sug; it.forEach((i, n) => { i.preco = n === it.length - 1 ? r(falta) : r(i.preco * sug / t); falta -= i.preco; }); }
     p.desconto = 0; q('#cx-desc').value = money(0); it.forEach((i, n) => { q('#cx-' + n).value = money(i.preco); }); upd(); };
-  const upd = () => { if (usa) { const ig = Math.abs(soma(it) - p.desconto - sug) < 0.005; usa.hidden = ig; q('[data-sgt]').textContent = `Sugestão pelos gastos: ${eur(sug)}${ig ? ' ✓' : ''}${cg.semSty ? ' (sem styling)' : ''}`; }
+  const upd = () => { if (usa) { const ig = Math.abs(soma(it) - p.desconto - sug) < 0.005; usa.hidden = ig; q('[data-sgt]').textContent = `Sugestão pelos gastos: ${eur(sug)}${ig ? ' ✓' : ''}`; }
     q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = (ant ? 'Guardar · ' : 'Receber ') + eur(tot()); };
   q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
