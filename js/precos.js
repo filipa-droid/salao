@@ -599,7 +599,7 @@ export function perguntaTam(p) {
     let feito = false; const [cq, cu] = tamConhecido(p).split(' ');
     const pn = sheet(sheetHead('Quanto vem na embalagem?') + `<div class="form"><p><b>${h(p.nome)}</b><br><small class="muted">${h(S.catKey(p))}</small></p>
       <div class="row2"><div class="fld"><label for="pt-v">Quantidade</label><input id="pt-v" inputmode="decimal" placeholder="ex.: 1000" value="${cq || ''}" autofocus></div>
-      <div class="fld"><label for="pt-u">Unidade</label><select id="pt-u"><option value="ml">ml</option><option value="g"${cu === 'g' ? ' selected' : ''}>g</option><option value="L">L</option><option value="kg">kg</option></select></div></div>
+      <div class="fld"><label for="pt-u">Unidade</label><select id="pt-u"><option value="ml">ml</option><option value="g"${cu === 'g' ? ' selected' : ''}>g</option><option value="L"${cu === 'L' ? ' selected' : ''}>L</option><option value="kg">kg</option></select></div></div>
       <button class="btn primary big" data-ok>Guardar</button><button class="link" data-close>Não sei agora</button></div>`, { onClose: () => { if (!feito) res(false); } });
     pn.querySelector('[data-ok]').onclick = async () => {
       const v = num(pn.querySelector('#pt-v').value), u = pn.querySelector('#pt-u').value;
