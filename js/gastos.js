@@ -80,7 +80,7 @@ export function abreGastos(bid, aoFechar) {
         <div class="li"><span>Despesas do salão <small class="muted">${r.min} min a ${eur(r.custoH)}/h</small></span><span>${eur(r.salao)}</span></div>
         <div class="li"><span>O teu valor hora <small class="muted">${r.min} min a ${eur(r.meta)}/h</small></span><span>${eur(r.ganho)}</span></div>
         <div class="li tot"><span>Sugestão <small class="muted">arredondada a 0,50 €</small></span><span>${eur(r.sug)}</span></div></details>` : ''}
-      ${x.pago ? `<p class="muted">Recebeste ${eur(x.pago.total)}.</p>` : `<p class="muted">Está marcado a ${eur(M.bTotal(x))}. A sugestão aparece ao receber; o preço não muda sozinho.</p>`}`;
+      ${x.pago ? `<p class="muted">Recebeste ${eur(x.pago.total)}.</p>` : `<p class="muted">Está marcado a ${eur(M.bTotal(x))}. O preço não muda sozinho: se quiseres cobrar a sugestão, escreve-a ao receber.</p>`}`;
     const d = q('[data-fim] details'); if (d) d.ontoggle = () => { det = d.open; };
     q('[data-gm]').onchange = e => { const v = Math.round(num(e.target.value)); grava(z => { if (v > 0 && v !== M.bDur(b())) z.min = v; else delete z.min; }); };
     q('[data-gh]').onchange = e => { const v = num(e.target.value); grava(z => { if (v > 0 && Math.abs(v - r.ref) >= 0.005) z.meta = v; else delete z.meta; }); };

@@ -6,7 +6,7 @@ import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
 import * as SR from './series.js';
 import { waNum } from './espera.js';
-import { abreGastos, contaGasto, gastoTxt, temGasto } from './gastos.js';
+import { abreGastos, gastoTxt, temGasto } from './gastos.js';
 
 export function bookingActions(b) {
   if (!b) return;
@@ -122,15 +122,12 @@ export function caixa(b, resto, editar) {
   const p = ant ? { metodo: ant.metodo || 'Dinheiro', desconto: +ant.desconto || 0 } : { metodo: 'Dinheiro', desconto: 0 };
   // outras marcações do mesmo agregado nesse dia, por receber (ex.: mãe e filha marcadas à parte): pagam-se juntas aqui
   const J = ant || resto ? [] : juntaveis(b).map(x => ({ b: x, on: true, it: x.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 })), pvp: x.items.map(pvpDe) }));
-  // sugestão do registo de gastos (só ao receber a marcação inteira)
-  const sug = !ant && !so && temGasto(b) ? contaGasto(b).sug : 0;
   const pn = sheet(sheetHead((ant ? 'Editar pagamento · ' : 'Caixa · ') + M.whoName(b)) + `<div class="form">
     ${ant && !M.METODOS.includes(p.metodo) ? `<p class="hint">Estava como «${h(p.metodo)}». Escolhe como foi pago.</p>` : ''}
     ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
       : M.temFamSimples(b) ? `<p class="hint">Paga: <b>${h((so ? M.pessoas(b) : M.pagadores(b)).map(M.nomeUm).join(' e '))}</b></p>` : ''}
     <div data-its></div>
     ${J.length ? `<div class="fld"><label>Pagar também (mesma família, neste dia)</label><div class="chips" data-jun>${J.map((x, j) => `<button class="chip on" data-j="${j}">${h(M.whoName(x.b))} · ${x.b.inicio}</button>`).join('')}</div></div><div data-jits></div>` : ''}
-    ${sug ? '<div class="gs-cx"><span data-sgt></span><button class="btn sm primary" data-usar>Usar</button></div>' : ''}
     <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="${money(p.desconto)}"> €</span></div>
     <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
     <div class="li tot big"><span>Total</span><span data-tot></span></div>
@@ -147,14 +144,7 @@ export function caixa(b, resto, editar) {
     q('[data-jun]').onclick = e => { const c = e.target.closest('[data-j]'); if (!c) return; const x = J[+c.dataset.j]; x.on = !x.on; c.classList.toggle('on', x.on); jits(); upd(); };
     q('[data-jits]').addEventListener('input', e => { const v = e.target.dataset.jx; if (!v) return; const [j, k] = v.split(':').map(Number); J[j].it[k].preco = num(e.target.value); upd(); });
   }
-  const usa = q('[data-usar]');
-  if (usa) usa.onclick = () => { // a diferença vai para o serviço mais demorado; os outros ficam como estão (se não couber, reparte-se por todos)
-    let k = 0; b.items.forEach((i, n) => { if ((+i.dur || 0) > (+b.items[k].dur || 0)) k = n; });
-    const r = v => Math.round(v * 100) / 100, outros = soma(it) - it[k].preco;
-    if (sug - outros >= 0) it[k].preco = r(sug - outros); else { const t = soma(it); let falta = sug; it.forEach((i, n) => { i.preco = n === it.length - 1 ? r(falta) : r(i.preco * sug / t); falta -= i.preco; }); }
-    p.desconto = 0; q('#cx-desc').value = money(0); it.forEach((i, n) => { q('#cx-' + n).value = money(i.preco); }); upd(); };
-  const upd = () => { if (usa) { const ig = Math.abs(soma(it) - p.desconto - sug) < 0.005; usa.hidden = ig; q('[data-sgt]').textContent = `Sugestão pelos gastos: ${eur(sug)}${ig ? ' ✓' : ''}`; }
-    q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = (ant ? 'Guardar · ' : 'Receber ') + eur(tot()); };
+  const upd = () => { q('[data-tot]').textContent = eur(tot()); q('[data-pay]').textContent = (ant ? 'Guardar · ' : 'Receber ') + eur(tot()); };
   q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
