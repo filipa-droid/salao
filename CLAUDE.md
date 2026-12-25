@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v184`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v185`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -96,6 +96,12 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
   - **Custo do salão por hora conta sempre** (`conf().despesas = true`, sem botão): custos do mês ÷ horas com clientes. **O ordenado da dona não entra**: `contaDesp(x)` tira por defeito despesas com ordenado/salário/vencimento no nome; em Definições toca-se numa despesa para contar ou não (`precif.desp = {id: bool}`). Lucro por hora = o que ela ganha por hora.
   - **Horas abertas por mês = horário do salão em semanas alternadas** (v184, não a agenda): `precif.semanas = [A, B]`, cada `{dia 0–6: 'HH:MM-HH:MM'}`, por defeito `SEM_DEF` (A ter–sex 10:30–18:00, sáb 09:00–15:00; B ter–sex 10:30–20:30, sáb 09:00–20:00 → 36 h + 51 h); `horasSalao` = média × 52 ÷ 12 (188,5 h); editável em Definições. Horas com clientes = abertas × ocupação (a da agenda ou escrita), ou escritas à mão.
   - Gravar definições é assíncrono: esperar por `guardaItens`/`guardaKits` antes de voltar a ler `itens()`.
+- **Preços (v185; prevalece sobre as notas da Precificação acima e abaixo)**: a lista (`servicosHtml`) mostra **quanto rende cada serviço por hora** = (preço − produtos − salão por hora × horas) ÷ horas. **Sem objetivo de ganho nem comparação entre serviços** (a dona não quis os 25 €/h): já não há ★ Standard, referência por categoria, «para igualar», `incl` nem `lucroModo`. Vista «Por categoria» ou «Os que rendem mais».
+  - Página do serviço (`umServico`): `resumoHtml` (Cobras, Custo, Rende/hora, «Ver a conta») + lista de etapas (`etapasHtml`, `ligaEtapas`). `etapasDe(it)`: produtos soltos + `it.min` = uma etapa (key 'p', nome em `it.et0`), cada `{kitId}`/`{svc}` é outra. Grava sempre logo; `it.ok` só quer dizer «Está pronto».
+  - Mudar uma etapa num serviço cria a versão só dele (`poeEtapa` → `x.kit`; `min0` guarda os minutos estimados da linha para «Repor original»); «Mudar em todos» passa-a para a etapa guardada. «Trocar» (`escolheProd`) mantém a quantidade.
+  - Tempo: `precif.tempoModo` 'salao' (defeito: cliente no salão) ou 'etapas' (soma), em Definições. Ocupação pela agenda dos 90 dias até ao fim do mês passado: o custo por hora só muda uma vez por mês.
+  - Calculadora: parte de qualquer serviço; «Pelo menos» = custo da cópia + o que o serviço de partida rende por hora × horas.
+  - `acerto` («Outros custos por mês») nunca leva o ordenado da dona.
 - Etapa personalizada: linha `{kitId, q, kit:{nome, min, prods}}` num serviço (botão «Personalizar»); ler sempre a etapa de uma linha com `etapaDe(x)`, nunca `kitDe(x.kitId)`. A etapa original não muda.
   - v181: Calculadora «Devias cobrar pelo menos» = custo + lucro/h do standard × horas (é o mínimo; não se compara com o preço do standard, porque a cópia pode ser um serviço mais pequeno). Com «Quanto cobras agora»: abaixo → «sobe X»; acima → «X acima do mínimo: mantém» (nunca baixar). A ficha mostra o mesmo para cada cálculo guardado (`preco` vs `sug`).
   - v180: tocar no nome de uma etapa abre a original numa folha (`abreEtapa`, muda em todos os serviços); no nome de um serviço junto abre a página dele. Serviço junto também tem «Personalizar»: passa a `{kitId:'svc:'+id, q, kit}` com os produtos espalhados (`plana`, porque `kitCusto` ignora etapas dentro de etapas) e `min = minDe(serviço)`; «Voltar ao serviço» repõe `{svc, q}`.
