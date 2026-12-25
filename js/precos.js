@@ -10,6 +10,7 @@
 // product.pumpMl = ml de um pump desse produto (se for diferente do valor geral)
 // un 'uso' (styling: laca, spray, protetor térmico…): custo = q × preço da embalagem ÷ product.usos (utilizações por embalagem);
 // estimaUsos(p) calcula a média pelos consumos registados e pelos serviços feitos que levam esse produto na precificação
+import { tamConhecido } from './tamanhos.js';
 import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
@@ -595,10 +596,10 @@ export function renderPrecos(el, args = []) {
 // Pergunta quanto vem na embalagem (quando o produto não tem tamanho no stock nem no nome); grava em product.tam
 export function perguntaTam(p) {
   return new Promise(res => {
-    let feito = false;
+    let feito = false; const [cq, cu] = tamConhecido(p).split(' ');
     const pn = sheet(sheetHead('Quanto vem na embalagem?') + `<div class="form"><p><b>${h(p.nome)}</b><br><small class="muted">${h(S.catKey(p))}</small></p>
-      <div class="row2"><div class="fld"><label for="pt-v">Quantidade</label><input id="pt-v" inputmode="decimal" placeholder="ex.: 1000" autofocus></div>
-      <div class="fld"><label for="pt-u">Unidade</label><select id="pt-u"><option value="ml">ml</option><option value="g">g</option><option value="L">L</option><option value="kg">kg</option></select></div></div>
+      <div class="row2"><div class="fld"><label for="pt-v">Quantidade</label><input id="pt-v" inputmode="decimal" placeholder="ex.: 1000" value="${cq || ''}" autofocus></div>
+      <div class="fld"><label for="pt-u">Unidade</label><select id="pt-u"><option value="ml">ml</option><option value="g"${cu === 'g' ? ' selected' : ''}>g</option><option value="L">L</option><option value="kg">kg</option></select></div></div>
       <button class="btn primary big" data-ok>Guardar</button><button class="link" data-close>Não sei agora</button></div>`, { onClose: () => { if (!feito) res(false); } });
     pn.querySelector('[data-ok]').onclick = async () => {
       const v = num(pn.querySelector('#pt-v').value), u = pn.querySelector('#pt-u').value;

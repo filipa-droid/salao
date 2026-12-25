@@ -1,6 +1,7 @@
 // Gestão de Stock: produtos, compras, consumos (gastos) e gráfico
 // O stock não é guardado à parte: é calculado a partir do stock inicial, das compras e dos consumos,
 // por ordem de data. O consumo gasta primeiro a compra mais antiga (FIFO).
+import { tamConhecido } from './tamanhos.js';
 import * as db from './db.js';
 import { enhanceDates, h, icon, eur, num, money, sheet, sheetHead, toast, confirmBox, todayIso, dShort, today, parse, norm, MF, MS, periodOf, periodByYM, periodYM, shiftPeriod } from './util.js';
 import { go, back } from './app.js';
@@ -173,10 +174,10 @@ const semTam = () => products().filter(p => !tamNum(p));
 function tamanhosSheet() {
   const L = semTam(), G = [...new Set(L.map(catKey))];
   const pn = sheet(sheetHead('Tamanhos por preencher') + `<div class="form">
-    <p class="muted">Escreve quanto vem em cada embalagem (ex.: 60 ml, 500 g, 1 L). Só o número conta como ml. Os que deixares vazios ficam para depois.</p>
+    <p class="muted">Escreve quanto vem em cada embalagem (ex.: 60 ml, 500 g, 1 L). Só o número conta como ml. Os que deixares vazios ficam para depois.${L.some(tamConhecido) ? ' Os que já conheço vêm preenchidos: confirma e guarda.' : ''}</p>
     ${G.map((g, n) => { const P = L.filter(p => catKey(p) === g); return `<div class="card tam-g"><div class="ghd">${h(g)}</div>
       ${P.length > 1 ? `<div class="li tam-r tam-t"><label for="tg-${n}">Todos iguais<small>preenche os vazios deste grupo</small></label><input id="tg-${n}" data-tg="${n}" autocomplete="off" placeholder="—"></div>` : ''}
-      ${P.map(p => `<div class="li tam-r"><label for="tp-${p.id}">${h(p.nome)}</label><input id="tp-${p.id}" data-tp="${p.id}" data-g="${n}" autocomplete="off" placeholder="—"></div>`).join('')}</div>`; }).join('')}
+      ${P.map(p => `<div class="li tam-r"><label for="tp-${p.id}">${h(p.nome)}</label><input id="tp-${p.id}" data-tp="${p.id}" data-g="${n}" autocomplete="off" placeholder="—" value="${h(tamConhecido(p))}"></div>`).join('')}</div>`; }).join('')}
     <button class="btn primary big" data-save>Guardar tamanhos</button></div>`);
   const auto = new Set(); // campos preenchidos por «Todos iguais» (acompanham-no até se mexer neles à mão)
   pn.addEventListener('input', e => {

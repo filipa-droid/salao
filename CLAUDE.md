@@ -18,7 +18,7 @@ A dona do salão é a única utilizadora. **Responde sempre em português europe
 ## Como publicar uma alteração
 
 1. Editar os ficheiros.
-2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v191`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
+2. **Subir a versão da cache em `sw.js`** (`const V = 'salao-vNN'`, atual: `salao-v192`). Se se criar um ficheiro JS novo, juntá-lo à lista `APP` em `sw.js`.
 3. `git add -A && git commit` (autor `filipa-droid <filipa-droid@users.noreply.github.com>`).
 4. `git pull --rebase && git push`.
 5. Confirmar que o GitHub Pages publicou (`gh run list` / `gh api repos/filipa-droid/salao/actions/runs`). Se não aparecer nenhuma execução, fazer um commit vazio "Republicar".
@@ -113,6 +113,7 @@ Abrir http://localhost:8765. Para testes automáticos usar Playwright (viewport 
 - Pagamento junto: o desconto que passar dos serviços da marcação aberta desconta nas outras (`pago.desconto` de cada uma). Editar uma marcação paga não muda `pago.em`. Mudar dia/hora/pessoa ou colar tira `lembrete`.
 - `M.eNova(b, pessoa)`: 1.ª vez por pessoa (não pela marcação toda). Faltas não contam no aviso «Já tens a esta hora». Séries por cima de feriados: ficam como estão (a dona quis assim).
 - Ficha: Dados, Fórmula/Observações, Histórico (5 mais recentes, «Ver todas»), Calculadora, Família, Preços, Zappy. «Juntar com outra ficha» pergunta quem é a principal.
+- Tamanhos conhecidos (v192, `js/tamanhos.js`, `tamConhecido(p)`): Farmavita e Subrina permanente 100 g, Subrina Demi e Dia 60 ml (ditos pela dona), outros confirmados na internet; vêm preenchidos em «Tamanhos por preencher» e em `perguntaTam`, para confirmar. Os que se vendem em vários tamanhos perguntam-se.
 - Stock › «Tamanhos por preencher»: produtos sem tamanho no campo nem no nome (`semTam`), com «Todos iguais» por grupo.
 - Definições › Importar precificação (`lerPrecif`/`gravarPrecif` em `js/precos.js`): de uma cópia completa traz só `settings.precif` e `tam`/`usos`/`pumpMl` dos produtos; liga produtos e serviços por id ou nome; produto que não exista passa a linha `man` sem valor.
 - Ideias antigas não feitas: proteção da data da contagem de stock, bloqueio com PIN, cópias de segurança encriptadas.
