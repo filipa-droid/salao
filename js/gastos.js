@@ -1,6 +1,6 @@
 // Registo de gastos de uma marcação (Marcação › Calculadora de preços): vai-se juntando produto durante o serviço, grava logo
 // na própria marcação e no fim sugere quanto cobrar.
-// booking.gasto = { prods: [{ id, t (ms em que se juntou), productId, q, un, c? (custo nessa altura) } | { id, t, man: true, nome, custo }], min? (tempo acertado), meta? (€/h só aqui) }
+// booking.gasto = { prods: [{ id, t (ms em que se juntou), productId, q, un, c? (custo nessa altura) } | { id, t, man: true, nome, custo }], min? (tempo acertado), meta? (€/h só aqui), f? (já se juntou a sugestão da fórmula) }
 // O styling não conta (todas levam, mas o valor é irrisório): os produtos das etapas de styling também não aparecem em «Costuma levar».
 // Sugestão = produtos + salão por hora × horas + valor hora de referência × horas, para cima a 0,50 €.
 // Valor hora de referência: precif.metas = { cat: {categoria: €}, sid: {serviço: €} }; o do serviço ganha ao da categoria.
@@ -9,6 +9,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import * as P from './precos.js';
+import { sugereFormula } from './formula.js';
 import { h, icon, eur, num, money, norm, sheet, sheetHead, toHM } from './util.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -30,6 +31,17 @@ function habituais(b) {
     if (x.productId && !noSty.has(x.productId) && !R.has(x.productId) && db.get('products', x.productId)) R.set(x.productId, { productId: x.productId, q: x.q, un: x.un || 'g' });
   return [...R.values()].slice(0, 14);
 }
+// sugestão pela fórmula da ficha: uma por pessoa com serviço de cor. Sem gramas na fórmula, usa as do costume desse serviço (Precificação)
+const eCor = i => { const v = db.get('services', i.serviceId); return /balay|colora|correc/.test(norm((v && !v.zappy && v.cat) || '')) || /balay|colora|\bcor\b|raiz|matiz|gloss|esfumad/.test(norm(i.nome || '')); };
+function pelaFormula(b) {
+  return M.pessoas(b).map(p => {
+    const I = (b.items || []).filter(i => { const x = M.pesItem(b, i); return x.clientId === p.clientId && (x.famId || null) === (p.famId || null) && eCor(i); }), c = !p.famId && p.clientId && db.get('clients', p.clientId);
+    if (!I.length || !c || !(c.formula || '').trim()) return null;
+    const u = { cor: 0, ox: 0, ids: [] };
+    for (const i of I) for (const it of P.itens().filter(x => x.sid && x.sid === i.serviceId)) for (const x of it.prods || []) { const pr = x.productId && db.get('products', x.productId), k = pr ? norm(pr.cat || '') : ''; if (!pr || !['g', 'ml', undefined].includes(x.un)) continue; if (/permanente/.test(k)) { u.cor += +x.q || 0; u.ids.push(pr.id); } else if (/oxidante/.test(k)) { u.ox += +x.q || 0; u.ids.push(pr.id); } }
+    return { p, txt: c.formula.trim(), L: sugereFormula(c.formula, S.products(), u) };
+  }).filter(x => x && x.L.length);
+}
 export function abreGastos(bid, aoFechar) {
   let sel = null, det = false; // sel = produto escolhido, à espera de «Juntar»
   const b = () => db.get('bookings', bid);
@@ -39,6 +51,7 @@ export function abreGastos(bid, aoFechar) {
   const comCusto = x => { delete x.c; if (!x.man && !P.falta(x)) x.c = r2(P.linhaCusto(x)); return x; };
   const b0 = b(); if (!b0) return;
   const pn = sheet(sheetHead('Calculadora de preços') + `<div class="form gs"><p class="muted">${h(M.whoName(b0))} · ${h(M.bServ(b0))}</p>
+    <section data-for hidden></section>
     <section class="gs-ad"><div data-hab></div>
       <input type="search" data-gq placeholder="Que produto gastaste?" autocomplete="off" aria-label="Procurar produto"><div class="card res-list" data-gr hidden></div>
       <div data-sel hidden></div></section>
@@ -47,7 +60,18 @@ export function abreGastos(bid, aoFechar) {
   // produto escolhido com quantidade escrita, ainda sem «Juntar»: ao sair também fica (não se perde)
   const pronto = () => { if (!sel) return null; const v = num((q('[data-sq]') || {}).value || ''); if (!(v > 0)) return null; return sel.man ? { man: true, nome: sel.nome, custo: v } : { productId: sel.productId, q: v, un: q('[data-su]').value }; };
   const junta = async p => { sel = null; await grava(g => g.prods.push(comCusto(Object.assign({ id: db.uid(), t: Date.now() }, p)))); };
-  const hab = () => { const L = habituais(b() || b0); q('[data-hab]').innerHTML = L.length ? `<small class="muted">Costuma levar:</small><div class="chips gs-ch">${L.map((x, i) => `<button class="chip" data-h="${i}">${h(db.get('products', x.productId).nome)}${+x.q > 0 ? ` <small>${ml(x.q)} ${h(P.UN[x.un] || 'g')}</small>` : ''}</button>`).join('')}</div>` : '';
+  // fórmula → linhas que se corrigem antes de juntar
+  const pf = pelaFormula(b0), nomeP = id => (db.get('products', id) || {}).nome || '';
+  const desFor = () => { const s = q('[data-for]'); if (!pf.length) return;
+    s.innerHTML = `<h3 class="pr-h3">Pela fórmula</h3>${pf.map((F, a) => `${pf.length > 1 ? `<b>${h(M.nomeUm(F.p))}</b>` : ''}<p class="muted gs-fx">${h(F.txt)}</p><div class="gs-l">${F.L.map((x, i) => `<div class="gs-r" data-fl="${a}:${i}"><span class="gs-n">${x.cands && x.cands.length > 1 ? `<select data-fp aria-label="Produto">${x.cands.map(id => `<option value="${id}"${id === x.productId ? ' selected' : ''}>${h(nomeP(id))}</option>`).join('')}</select>` : h(x.txt || nomeP(x.productId))}<small>${h(x.txt ? (/volumes/.test(x.txt) ? 'escolhe-o na pesquisa' : 'não está no stock: não entra') : [x.cands ? 'a fórmula não diz a marca' : '', x.semOx ? 'a fórmula não diz o oxidante' : x.mist ? `para fazer ${ml(x.mist)}v` : '', x.q === '' ? 'escreve as gramas' : x.est ? 'gramas do costume' : ''].filter(Boolean).join(' · '))}</small></span>${x.txt ? `<span class="muted">${x.q ? x.q + ' g' : ''}</span>` : `<label><input data-fq inputmode="decimal" value="${x.q === '' ? '' : ml(x.q)}" placeholder="0" aria-label="Gramas"> g</label>`}<button class="icon-btn sm" data-fx aria-label="Tirar">${icon('x', 14)}</button></div>`).join('')}</div>`).join('')}
+      <button class="btn primary" data-fj>Juntar aos gastos</button>`;
+    s.querySelectorAll('[data-fl]').forEach(l => { const [a, i] = l.dataset.fl.split(':').map(Number), x = pf[a].L[i], fq = l.querySelector('[data-fq]'), fp = l.querySelector('[data-fp]');
+      if (fq) fq.oninput = () => { x.q = fq.value.trim() === '' ? '' : num(fq.value); }; if (fp) fp.onchange = () => { x.productId = fp.value; };
+      l.querySelector('[data-fx]').onclick = () => { pf[a].L.splice(i, 1); if (!pf[a].L.length) pf.splice(a, 1); if (pf.length) desFor(); else s.hidden = true; hab(); }; });
+    s.querySelector('[data-fj]').onclick = async e => { const bt = e.currentTarget, L = pf.flatMap(F => F.L).filter(x => x.productId && x.q > 0); if (!L.length) { const v = s.querySelector('[data-fq]'); if (v) v.focus(); return; } bt.disabled = true;
+      for (const id of new Set(L.map(x => x.productId))) { const p = db.get('products', id); if (p && !P.tamNum(p)) await P.perguntaTam(p); }
+      await grava(g => { g.f = true; for (const x of L) g.prods.push(comCusto({ id: db.uid(), t: Date.now(), productId: x.productId, q: x.q, un: 'g' })); }); bt.disabled = false; }; };
+  const hab = () => { const cores = pf.length > 0, L = habituais(b() || b0).filter(x => !cores || !/permanente|oxidante/.test(norm(db.get('products', x.productId).cat || ''))); q('[data-hab]').innerHTML = L.length ? `<small class="muted">Costuma levar:</small><div class="chips gs-ch">${L.map((x, i) => `<button class="chip" data-h="${i}">${h(db.get('products', x.productId).nome)}${+x.q > 0 ? ` <small>${ml(x.q)} ${h(P.UN[x.un] || 'g')}</small>` : ''}</button>`).join('')}</div>` : '';
     q('[data-hab]').onclick = e => { const c = e.target.closest('[data-h]'); if (c) escolhe(Object.assign({}, L[+c.dataset.h])); }; };
   async function escolhe(x) {
     if (!x.man) { const p = db.get('products', x.productId); if (x.un !== 'uso' && !P.tamNum(p)) await P.perguntaTam(p); }
@@ -70,6 +94,7 @@ export function abreGastos(bid, aoFechar) {
   const desenha = () => {
     const x = b(); if (!x) { pn.close(); return; }
     const g = x.gasto || {}, L = g.prods || [], r = contaGasto(x), hora = t => { const d = new Date(t); return toHM(d.getHours() * 60 + d.getMinutes()); };
+    q('[data-for]').hidden = !pf.length || !!g.f || !!x.pago;
     q('[data-lst]').innerHTML = `<h3 class="pr-h3">Já gastaste</h3>${L.length ? `<div class="gs-l">${L.map(y => { const p = !y.man && db.get('products', y.productId), f = !y.man && y.c == null && P.falta(y);
       return `<div class="gs-r" data-i="${y.id}"><span class="gs-t">${hora(y.t)}</span><span class="gs-n">${h(y.man ? y.nome : p ? p.nome : 'Produto apagado')}<small>${f ? `<i class="pr-dn">falta ${h(f)}</i>` : eur(custoDe(y))}</small></span><label><input data-lq inputmode="decimal" value="${ml(y.man ? y.custo : y.q)}" aria-label="${y.man ? 'Valor' : 'Quantidade'}"> ${y.man ? '€' : h(P.UN[y.un] || 'g')}</label><button class="icon-btn sm" data-ld aria-label="Tirar">${icon('x', 14)}</button></div>`; }).join('')}
       <div class="li tot"><span>Produtos</span><span>${eur(r.prod)}</span></div></div>` : '<p class="muted">Ainda nada. Junta à medida que gastas: fica logo guardado e podes sair e voltar.</p>'}`;
@@ -90,5 +115,5 @@ export function abreGastos(bid, aoFechar) {
   };
   // redesenha depois de cada gravação (também as do outro aparelho), sem tirar o cursor de um campo desta parte
   const larga = db.onChange(() => { if (!pn.isConnected) return; const a = document.activeElement; if (a && a.tagName === 'INPUT' && a.value !== a.defaultValue && (q('[data-lst]').contains(a) || q('[data-fim]').contains(a))) return; desenha(); });
-  hab(); desenha();
+  desFor(); hab(); desenha();
 }
