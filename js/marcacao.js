@@ -217,6 +217,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100 }); // `em` fica: editar não muda a data em que pagou
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
+    const agora = edit && db.get('bookings', edit.id); if (agora) { if (agora.gasto) b.gasto = agora.gasto; else delete b.gasto; } // pode ter mudado no outro aparelho
     const antes = edit && db.get('bookings', edit.id), mudouDia = !passada && (!antes || antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId);
     // mudou de dia, hora ou pessoa: o lembrete que já foi (com a data antiga) deixa de valer
     if (antes && (antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId)) delete b.lembrete;
@@ -225,7 +226,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       const ate = q('#f-ate').value || ateDef(every), serie = db.uid();
       const prox = d0 => addIso(d0, +every);
       let d = b.data, n = 0;
-      while (d <= ate && n < 60) { await db.put('bookings', Object.assign(JSON.parse(JSON.stringify(b)), { id: null, data: d, serie })); n++; d = prox(d); }
+      while (d <= ate && n < 60) { await db.put('bookings', Object.assign(JSON.parse(JSON.stringify(b)), { id: null, data: d, serie, gasto: undefined })); n++; d = prox(d); }
       toast(n + ' marcações guardadas');
     } else {
       await db.put('bookings', b);

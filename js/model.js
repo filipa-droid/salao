@@ -52,7 +52,7 @@ export function separa(b, p) {
   const H = itemHoras(b.items), dela = JSON.parse(JSON.stringify(b)), resto = JSON.parse(JSON.stringify(b));
   const eDela = b.items.map(i => mesma(pesItem(b, i), p));
   for (const x of [dela, resto]) { x.items.forEach((i, n) => { i.desl = H[n][0]; }); x.items = x.items.filter((_, n) => eDela[n] === (x === dela)); acertaPessoas(x); acertaHoras(x); }
-  for (const k of ['id', 'updatedAt', 'serie']) delete dela[k];
+  for (const k of ['id', 'updatedAt', 'serie', 'gasto']) delete dela[k]; // o registo de gastos fica na marcação original
   resto.separado = true; // quem ficar por último também paga o seu
   return { dela, resto };
 }
@@ -167,7 +167,7 @@ export function copiar(tipo, o) { clip.v = { tipo, o: JSON.parse(JSON.stringify(
 export async function colar(dia) {
   const c = clip.v; if (!c) return null;
   const n = JSON.parse(JSON.stringify(c.o));
-  for (const k of ['id', 'updatedAt', 'serie', 'separado', 'oculta', 'rep', 'ate', 'lembrete']) delete n[k];
+  for (const k of ['id', 'updatedAt', 'serie', 'separado', 'oculta', 'rep', 'ate', 'lembrete', 'gasto']) delete n[k];
   n.data = dia;
   if (c.tipo === 'bk') { delete n.pago; delete n.manual; if (n.estado !== 'pre') n.estado = 'marcada'; return db.put('bookings', n); }
   n.rep = ''; return db.put('blocks', n);

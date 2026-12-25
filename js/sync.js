@@ -17,7 +17,7 @@ const GUARDA_APAGADOS = 365 * DIA; // o registo do que se apagou fica um ano
 const KEY = 'salao.sync';
 // Formato dos dados: subir quando os registos ganham campos novos que uma versão antiga da app perderia ao gravar.
 // Um aparelho com formato mais antigo do que o do ficheiro no servidor não sincroniza (pede para atualizar a app).
-export const FORMATO = 2;
+export const FORMATO = 3;
 
 // ---------- Junção (função pura, testável) ----------
 const t = o => (o && o.updatedAt) || 0;

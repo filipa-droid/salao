@@ -78,6 +78,10 @@ export function base() {
 }
 // Categoria de um item: a do serviço do precário; os escritos à mão têm a sua (`cat`)
 export const catDe = it => { const s = it.sid && db.get('services', it.sid); return (s ? s.cat : it.cat) || 'Outros'; };
+// valor hora de referência para orçamentos (€ por hora, já sem produtos nem salão): o do serviço, senão o da categoria; 0 = sem valor
+const metas = () => Object.assign({ cat: {}, sid: {} }, conf().metas || {});
+export const metaServ = sid => { const s = sid && db.get('services', sid), m = metas(); return s ? +m.sid[sid] || +m.cat[s.cat || 'Outros'] || 0 : 0; };
+const poeMeta = (tipo, k, v) => { const m = JSON.parse(JSON.stringify(metas())); if (v > 0) m[tipo][k] = v; else delete m[tipo][k]; return guarda({ metas: m }); };
 export const precoUnProd = p => S.precoUn(p);
 export const itens = () => (db.settings().precif || {}).itens || [];
 const guardaItens = L => guarda({ itens: L });
@@ -129,7 +133,7 @@ export const UN = { g: 'g', ml: 'ml', pump: 'pump', colher: 'colher de sopa', us
 export function fator(p, un, c = conf()) { return un === 'pump' ? (+(p && p.pumpMl) || +c.pump || 3) : un === 'colher' ? (+c.colher || 15) : 1; }
 // unidade por defeito ao juntar: champô → pump; máscara/tratamento/condicionador → colher; o resto em gramas
 const STY = /laca|spray|protet|termic|mousse|espuma|cera|gel\b|brilho|styling|finaliz|texturiz|fixa|serum|oleo|oil\b/;
-const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return STY.test(n) ? 'ml' : /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
+export const unDef = p => { const n = norm(p.nome + ' ' + (p.cat || '')); return STY.test(n) ? 'ml' : /champ|shamp/.test(n) ? 'pump' : /mascar|tratament|condicion|amaciad|mask/.test(n) ? 'colher' : 'g'; };
 // Utilizações por embalagem pelos registos: embalagens gastas (consumos do último ano) ÷ serviços feitos desde o 1.º consumo
 // que levam este produto na precificação (a embalagem em uso conta meia)
 export function estimaUsos(p) {
@@ -153,7 +157,7 @@ export function linhaCusto(x, c = conf()) {
   if (x.un === 'uso') return +p.usos > 0 ? (+x.q || 0) * precoUnProd(p) / +p.usos : 0;
   const t = tamNum(p); return t > 0 ? (+x.q || 0) * fator(p, x.un, c) / t * precoUnProd(p) : 0;
 }
-const falta = x => { if (x.svc) { const sv = svcDe(x.svc); return !sv ? 'serviço' : !(+x.q > 0) ? 'quantidade' : ''; } if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = etapaDe(x); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
+export const falta = x => { if (x.svc) { const sv = svcDe(x.svc); return !sv ? 'serviço' : !(+x.q > 0) ? 'quantidade' : ''; } if (x.man) return +x.custo > 0 ? '' : 'valor'; if (x.kitId) { const k = etapaDe(x); return !k ? 'etapa' : (k.prods || []).some(y => falta(y)) ? 'dados no conjunto' : !(+x.q > 0) ? 'quantidade' : ''; } const p = db.get('products', x.productId); return !p ? '' : x.un === 'uso' ? (!(+p.usos > 0) ? 'nº de usos' : !precoUnProd(p) ? 'preço' : !(+x.q > 0) ? 'quantidade' : '') : !tamNum(p) ? 'tamanho' : !precoUnProd(p) ? 'preço' : x.q === '' || x.q == null || !(+x.q > 0) ? 'quantidade' : ''; };
 // tempo hands on: escrito no serviço, ou (balayages…) a soma dos minutos das etapas juntas a ele (× vezes)
 // hands on do serviço = Σ minutos das etapas (o da etapa, ou o estimado nessa linha do serviço `x.min` se a etapa não tiver) × vezes
 //   + «tempo acessório» (`it.min`, entre processos, no fim das etapas; sem etapas é o hands on todo)
@@ -282,6 +286,7 @@ export function lerPrecif(data) {
     if (p && Object.keys(v).some(k => p[k] !== v[k])) campos.set(p.id, v);
   }
   const mais = (novos, meus) => novos.concat(meus.filter(x => !novos.some(y => y.id === x.id)));
+  if (pc.metas) { const sid = {}; for (const [k, v] of Object.entries(pc.metas.sid || {})) { const s = servDaqui(k); if (s) sid[s.id] = v; } const meu = metas(); pc.metas = { cat: Object.assign({}, meu.cat, pc.metas.cat), sid: Object.assign({}, meu.sid, sid) }; }
   return { its, ks, faltam: [...faltam], campos, precif: Object.assign({}, db.settings().precif || {}, pc, { itens: mais(its, itens()), kits: mais(ks, kits()) }) };
 }
 export async function gravarPrecif(r) {
@@ -334,7 +339,7 @@ function abreCalc(cid) {
   try { calc = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { calc = null; }
 }
 const guardaCalc = () => { try { localStorage.setItem(calcK, JSON.stringify(calc)); } catch (e) { /* sem memória: fica só nesta sessão */ } };
-const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
+export const arred = v => Math.ceil(v * 2 - 1e-9) / 2;
 function calcHtml(G, B, c, ml, cl) {
   const T = [...G.values()].flat().map(x => x.it), std = calc && T.find(x => x.id === calc.std);
   const h0 = `<div class="card pr-base"><div class="fld"><label for="pc-std">Que serviço?</label><select id="pc-std"><option value="">Escolhe um serviço…</option>${[...G].map(([k, L]) => `<optgroup label="${h(k)}">${L.map(({ it: x }) => `<option value="${x.id}"${std && x.id === std.id ? ' selected' : ''}>${h(nomeDe(x))}</option>`).join('')}</optgroup>`).join('')}</select></div></div>`;
@@ -380,6 +385,7 @@ function umServico(it, T, B, c, ml) {
   const dif = s && Math.abs((+it.preco || 0) - (+s.preco || 0)) >= 0.005;
   return `<a class="back" href="#/precos">‹ Preços</a><header class="scr-hd"><div class="ttl"><h1>${h(nomeDe(it))}</h1><p class="sub">${h(catDe(it))}${it.sub ? ' · ' + h(it.sub) : ''}${dif ? ' · no precário: ' + eur(s.preco) : ''}</p></div></header>
     <div class="card pr-it" data-it="${it.id}">${resumoHtml(it, r, B, c)}
+      ${s ? `<label class="pr-ac">Valor hora para orçamentos <input data-ms inputmode="decimal" value="${metas().sid[s.id] ? ml(metas().sid[s.id]) : ''}" placeholder="${metas().cat[s.cat || 'Outros'] ? ml(metas().cat[s.cat || 'Outros']) : '—'}"> €/h <small class="muted">${metas().cat[s.cat || 'Outros'] ? 'vazio = o da categoria' : 'opcional'}</small></label>` : ''}
       ${it.ok ? '' : '<button class="btn primary pr-gd" data-gd>Está pronto</button><small class="muted">Só os serviços prontos mostram na lista quanto rendem.</small>'}</div>
     <h3 class="pr-h3">Etapas <small class="muted">Toca numa para mudar produtos e quantidades</small></h3>
     ${etapasHtml(it, c, ml, true)}
@@ -428,6 +434,9 @@ export function renderPrecos(el, args = []) {
     ${abas}
     <div class="card pr-base"><b>Tempo que conta</b><div class="chips" data-tm><button class="chip${c.tempoModo !== 'etapas' ? ' on' : ''}" data-v="salao">Cliente no salão</button><button class="chip${c.tempoModo === 'etapas' ? ' on' : ''}" data-v="etapas">Soma das etapas</button></div>
       <small class="muted">${c.tempoModo === 'etapas' ? 'Mudar o tempo de uma etapa muda logo quanto o serviço rende por hora.' : 'Conta a duração do precário, com pausas (ou a que escreveres no serviço). O tempo das etapas é só informação.'}</small></div>
+    <div class="card pr-base"><b>Valor hora para orçamentos</b>
+      <small class="muted">Quanto queres que renda cada hora, já sem produtos nem salão. Serve para a sugestão de preço na calculadora das marcações. Um serviço pode ter o seu, na página dele.</small>
+      ${[...new Set(M.services().map(s => s.cat || 'Outros'))].map((k, i) => `<div class="li in"><label for="pr-mt${i}">${h(k)}</label><span><input id="pr-mt${i}" data-mc="${h(k)}" inputmode="decimal" value="${metas().cat[k] ? ml(metas().cat[k]) : ''}" placeholder="—"> €/h</span></div>`).join('')}</div>
     <div class="card pr-base"><b>Conversões</b>
       <div class="li in"><label for="pr-cl">1 colher de sopa</label><span><input id="pr-cl" inputmode="decimal" value="${ml(c.colher)}"> ml</span></div>
       <div class="li in"><label for="pr-pp">1 pump<small>por defeito; cada produto pode ter o seu</small></label><span><input id="pr-pp" inputmode="decimal" value="${ml(c.pump)}"> ml</span></div>
@@ -453,6 +462,8 @@ export function renderPrecos(el, args = []) {
   ao('#pr-cl', 'colher', v => num(v) > 0 ? num(v) : 15);
   ao('#pr-pp', 'pump', v => num(v) > 0 ? num(v) : 3);
   el.querySelectorAll('[data-desp]').forEach(b => (b.onclick = () => { const x = expenses().find(e => e.id === b.dataset.desp); if (x) guarda({ desp: Object.assign({}, conf().desp || {}, { [x.id]: !contaDesp(x) }) }); }));
+  el.querySelectorAll('[data-mc]').forEach(i => (i.onchange = () => poeMeta('cat', i.dataset.mc, num(i.value))));
+  const ms = q('[data-ms]'); if (ms) ms.onchange = () => poeMeta('sid', pg.sid, num(ms.value));
   const tm0 = q('[data-tm]'); if (tm0) tm0.onclick = e => { const b = e.target.closest('[data-v]'); if (b) guarda({ tempoModo: b.dataset.v }); };
 
   // serviço fora do precário: uma linha só; ao tocar abre a caixa do nome e, com o nome escrito, a página dele
@@ -582,7 +593,7 @@ export function renderPrecos(el, args = []) {
 }
 
 // Pergunta quanto vem na embalagem (quando o produto não tem tamanho no stock nem no nome); grava em product.tam
-function perguntaTam(p) {
+export function perguntaTam(p) {
   return new Promise(res => {
     let feito = false;
     const pn = sheet(sheetHead('Quanto vem na embalagem?') + `<div class="form"><p><b>${h(p.nome)}</b><br><small class="muted">${h(S.catKey(p))}</small></p>
