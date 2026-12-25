@@ -1,8 +1,7 @@
 // Registo de gastos de uma marcação (Marcação › Calculadora de preços): vai-se juntando produto durante o serviço, grava logo
 // na própria marcação e no fim sugere quanto cobrar.
 // booking.gasto = { prods: [{ id, t (ms em que se juntou), productId, q, un, c? (custo nessa altura) } | { id, t, man: true, nome, custo }], min? (tempo acertado), meta? (€/h só aqui) }
-// Styling: não se escolhe. Nas marcações de coloração (balayage, coloração, correções) conta sozinha a média das etapas de styling liso e de caracóis,
-// uma vez por pessoa. gasto.sty = { n, c } guarda o valor da altura (vale depois de paga).
+// O styling não conta (todas levam, mas o valor é irrisório): os produtos das etapas de styling também não aparecem em «Costuma levar».
 // Sugestão = produtos + salão por hora × horas + valor hora de referência × horas, para cima a 0,50 €.
 // Valor hora de referência: precif.metas = { cat: {categoria: €}, sid: {serviço: €} }; o do serviço ganha ao da categoria.
 // Não mexe no stock (conta embalagens, não gramas) nem muda o preço sozinho.
@@ -15,26 +14,18 @@ import { h, icon, eur, num, money, norm, sheet, sheetHead, toHM } from './util.j
 const r2 = v => Math.round(v * 100) / 100;
 const ml = v => money(v).replace(/,00$/, '');
 const custoDe = x => (x.man ? +x.custo || 0 : x.c != null ? +x.c : P.linhaCusto(x));
-// etapas de styling guardadas: a de liso e a de caracóis
-const stylings = () => { const K = P.kits().filter(k => /styling/.test(norm(k.nome))), liso = K.find(k => k.id === 'kit-styling-liso') || K.find(k => /liso/.test(norm(k.nome))), curly = K.find(k => k !== liso && /carac|curly/.test(norm(k.nome))); return [liso, curly].filter(Boolean); };
-const eCor = i => { const v = db.get('services', i.serviceId); return v && !v.zappy ? /balay|colora|correc/.test(norm(v.cat || '')) : /balay|colora|\bcor\b|raiz|matiz/.test(norm(i.nome || '')); };
-function styDe(b) {
-  const g = (b.gasto || {}).sty; if (b.pago && g && g.c != null) return { n: g.n || 1, c: +g.c };
-  const n = new Set((b.items || []).filter(eCor).map(i => { const p = M.pesItem(b, i); return (p.clientId || '') + '|' + (p.famId || ''); })).size, K = stylings();
-  return n && K.length ? { n, c: r2(n * K.reduce((t, k) => t + P.kitCusto(k), 0) / K.length) } : { n: 0, c: 0 };
-}
 export const temGasto = b => !!(b && b.gasto && (b.gasto.prods || []).length);
 export function contaGasto(b, B = P.base()) {
-  const g = b.gasto || {}, sty = styDe(b), prod = (g.prods || []).reduce((t, x) => t + custoDe(x), 0) + sty.c, sem = [], com = []; let t = 0, m = 0;
+  const g = b.gasto || {}, prod = (g.prods || []).reduce((t, x) => t + custoDe(x), 0), sem = [], com = []; let t = 0, m = 0;
   for (const i of b.items || []) { const v = P.metaServ(i.serviceId), d = +i.dur || 0; if (v > 0 && d) { t += d; m += v * d; com.push(i.nome); } else sem.push(i.nome); }
   const ref = t ? m / t : 0, meta = +g.meta > 0 ? +g.meta : ref, min = +g.min > 0 ? +g.min : M.bDur(b), salao = min * B.custoMin, ganho = meta * min / 60;
-  return { prod, sty, min, salao, meta, ref, ganho, sem, com, custoH: B.custoMin * 60, sug: meta && min ? P.arred(prod + salao + ganho) : 0 };
+  return { prod, min, salao, meta, ref, ganho, sem, com, custoH: B.custoMin * 60, sug: meta && min ? P.arred(prod + salao + ganho) : 0 };
 }
 // linha para a janela da marcação
 export const gastoTxt = b => { if (!temGasto(b)) return ''; const r = contaGasto(b); return `Gastos: ${eur(r.prod)}${r.sug ? ` · sugestão: ${eur(r.sug)}` : ''}`; };
 // produtos que esses serviços costumam levar (Precificação), com a quantidade do costume
 function habituais(b) {
-  const R = new Map(), noSty = new Set(styDe(b).n ? stylings().flatMap(k => (k.prods || []).map(x => x.productId)) : []); // os do styling já contam sozinhos
+  const R = new Map(), noSty = new Set(P.kits().filter(k => /styling/.test(norm(k.nome))).flatMap(k => (k.prods || []).map(x => x.productId)));
   for (const i of b.items || []) for (const it of P.itens().filter(x => x.sid && x.sid === i.serviceId)) for (const x of P.plana(it.prods))
     if (x.productId && !noSty.has(x.productId) && !R.has(x.productId) && db.get('products', x.productId)) R.set(x.productId, { productId: x.productId, q: x.q, un: x.un || 'g' });
   return [...R.values()].slice(0, 14);
@@ -43,7 +34,7 @@ export function abreGastos(bid, aoFechar) {
   let sel = null, det = false; // sel = produto escolhido, à espera de «Juntar»
   const b = () => db.get('bookings', bid);
   const grava = f => { const x = b(); if (!x) return Promise.resolve(); const g = JSON.parse(JSON.stringify(x.gasto || {})); g.prods = g.prods || []; f(g);
-    delete g.sty; if (g.prods.length) { const y = styDe(x); if (y.n) g.sty = { n: y.n, c: y.c }; } x.gasto = g;
+    delete g.sty; x.gasto = g; // sty: das versões 187 e 188
     if (!g.prods.length && !g.min && !g.meta) delete x.gasto; return db.put('bookings', x); };
   const comCusto = x => { delete x.c; if (!x.man && !P.falta(x)) x.c = r2(P.linhaCusto(x)); return x; };
   const b0 = b(); if (!b0) return;
@@ -79,11 +70,9 @@ export function abreGastos(bid, aoFechar) {
   const desenha = () => {
     const x = b(); if (!x) { pn.close(); return; }
     const g = x.gasto || {}, L = g.prods || [], r = contaGasto(x), hora = t => { const d = new Date(t); return toHM(d.getHours() * 60 + d.getMinutes()); };
-    const stLn = r.sty.n ? `<div class="li"><span>Styling <small class="muted">média liso e caracóis${r.sty.n > 1 ? ' × ' + r.sty.n : ''}</small></span><span>${eur(r.sty.c)}</span></div>` : '';
     q('[data-lst]').innerHTML = `<h3 class="pr-h3">Já gastaste</h3>${L.length ? `<div class="gs-l">${L.map(y => { const p = !y.man && db.get('products', y.productId), f = !y.man && y.c == null && P.falta(y);
       return `<div class="gs-r" data-i="${y.id}"><span class="gs-t">${hora(y.t)}</span><span class="gs-n">${h(y.man ? y.nome : p ? p.nome : 'Produto apagado')}<small>${f ? `<i class="pr-dn">falta ${h(f)}</i>` : eur(custoDe(y))}</small></span><label><input data-lq inputmode="decimal" value="${ml(y.man ? y.custo : y.q)}" aria-label="${y.man ? 'Valor' : 'Quantidade'}"> ${y.man ? '€' : h(P.UN[y.un] || 'g')}</label><button class="icon-btn sm" data-ld aria-label="Tirar">${icon('x', 14)}</button></div>`; }).join('')}
-      ${stLn}
-      <div class="li tot"><span>Produtos</span><span>${eur(r.prod)}</span></div></div>` : '<p class="muted">Ainda nada. Junta à medida que gastas: fica logo guardado e podes sair e voltar.</p>' + stLn}`;
+      <div class="li tot"><span>Produtos</span><span>${eur(r.prod)}</span></div></div>` : '<p class="muted">Ainda nada. Junta à medida que gastas: fica logo guardado e podes sair e voltar.</p>'}`;
     q('[data-fim]').innerHTML = `<h3 class="pr-h3">Quanto cobrar</h3><div class="pr-3"><label><small>Tempo</small><span><input data-gm inputmode="numeric" value="${r.min}"> min</span></label>
         <label><small>Valor hora</small><span><input data-gh inputmode="decimal" value="${r.meta ? ml(r2(r.meta)) : ''}" placeholder="0"> €</span></label><div><small>Sugestão</small><b class="gs-s">${r.sug ? eur(r.sug) : '—'}</b></div></div>
       <small class="muted">${!r.meta ? 'Escreve o valor hora só para esta marcação, ou define-o por categoria em Precificação › Definições.' : +g.meta > 0 ? 'Valor hora escrito só para esta marcação.' : r.sem.length ? `Sem valor hora: ${h(r.sem.join(', '))}. Conta com o dos outros serviços.` : r.com.length > 1 ? 'Valor hora: média dos serviços, pelo tempo de cada um.' : ''}</small>
