@@ -4,6 +4,7 @@ import * as M from './model.js';
 import * as S from './stock.js';
 import { h, icon, eur, num, money, sheet, sheetHead, toast, confirmBox, todayIso, dShort, today, addIso, MF, MS, periodOf, periodByYM, periodYM, periodBase, shiftPeriod, enhanceDates } from './util.js';
 import { go, back } from './app.js';
+import { FASES, faseDe, rascunho, rascunhos, reabrir } from './fecho.js';
 
 const r2 = v => Math.round((v || 0) * 100) / 100;
 const DEF_CATS = ['Despesas fixas', 'Despesas afetas à atividade', 'Investimentos'];
@@ -11,7 +12,7 @@ const INV = 'Investimentos';
 const KEY = { 'Despesas fixas': 'fix', 'Despesas afetas à atividade': 'atv', Investimentos: 'inv' };
 
 // meses contados desde o ano 0 (para somar e subtrair meses facilmente)
-const maOf = p => p.y * 12 + p.m;
+export const maOf = p => p.y * 12 + p.m;
 const maP = ma => periodByYM(Math.floor(ma / 12), ma % 12);
 const maTxt = ma => MS[ma % 12] + ' ' + Math.floor(ma / 12);
 const curMa = () => maOf(periodOf(today()));
@@ -80,7 +81,7 @@ export function renderDespesas(el, [ym]) {
   };
 }
 function monthOpts(sel, from, to) { let o = ''; for (let m = from; m <= to; m++) o += `<option value="${m}"${m === sel ? ' selected' : ''}>${MF[m % 12]} ${Math.floor(m / 12)}</option>`; return o; }
-function expForm(x0, cat, ma) {
+export function expForm(x0, cat, ma) {
   // uma despesa nova conta, por defeito, desde o primeiro mês que ainda falta fechar
   const a0 = Math.min(ma, maOf(nextToClose()));
   const x = x0 ? Object.assign({}, x0) : { nome: '', cat, v: 0, t: 'mes', a: a0, b: a0 + 11, r: 1 };
@@ -135,7 +136,7 @@ function expForm(x0, cat, ma) {
   // mudou de valor: a despesa antiga acaba no mês anterior e nasce uma nova com o valor novo (os meses antigos não mudam)
   const mu = q('[data-mudou]');
   if (mu) mu.onclick = () => {
-    const m0 = Math.max(x0.a + 1, curMa());
+    const m0 = Math.max(x0.a + 1, ma); // o mês que se está a ver (no fecho, o que se fecha)
     const p2 = sheet(sheetHead('Mudou de valor') + `<div class="form"><p class="muted">${h(x0.nome)}: ${eur(x0.v)} por mês desde ${maTxt(x0.a)}. Os meses antes da mudança ficam com o valor antigo.</p>
       <div class="row2"><div class="fld"><label for="mv-v">Valor novo (€)</label><input id="mv-v" inputmode="decimal" placeholder="0,00" autofocus></div>
       <div class="fld"><label for="mv-m">A partir de</label><select id="mv-m">${monthOpts(m0, x0.a + 1, hi)}</select></div></div>
@@ -154,22 +155,24 @@ function expForm(x0, cat, ma) {
 }
 
 // ---------- Fecho do mês ----------
-const closings = () => db.all('closings').slice().sort((a, b) => b.ym.localeCompare(a.ym));
-function buildFecho(p, keep = {}) {
+export const closings = () => db.all('closings').slice().sort((a, b) => b.ym.localeCompare(a.ym));
+export function buildFecho(p, keep = {}) {
   const a = keep.a || p.a, b = keep.b || p.b, ma = maOf(p);
-  const cat = c => ({ t: c, k: KEY[c] || 'atv', it: expenses().filter(x => x.cat === c && dIn(x, ma) > 0).map(x => [x.nome, dIn(x, ma), x.cat === INV ? eur(x.v) + ' ÷ 12 meses' : x.t === 'mes' ? 'Mensal' : eur(x.v) + ' ÷ ' + len(x) + ' meses']) });
+  const cat = c => ({ t: c, k: KEY[c] || 'atv', it: expenses().filter(x => x.cat === c && dIn(x, ma) > 0).map(x => [x.nome, dIn(x, ma), x.cat === INV ? eur(x.v) + ' ÷ 12 meses' : x.t === 'mes' ? 'Mensal' : eur(x.v) + ' ÷ ' + len(x) + ' meses', x.id]) });
   const cs = cats(), sec = [];
   cs.filter(c => c !== INV).forEach(c => sec.push(cat(c)));
-  const comp = S.purchases().filter(c => c.data >= a && c.data <= b), by = {};
+  // com datas à mão contam as do período; com o «Mês a considerar» escolhido, conta esse mês
+  const mao = a !== p.a || b !== p.b, cabe = (c, mes) => (mao && !c.mes ? c.data >= a && c.data <= b : mes(c) === p.ym);
+  const comp = S.purchases().filter(c => cabe(c, S.mesComp)), by = {};
   comp.forEach(c => { const n = S.pName(c); by[n] = by[n] || { v: 0, n: 0 }; by[n].v += S.pTotal(c); by[n].n++; });
-  const cons = S.consumptions().filter(c => (keep.a || keep.b) && !c.mes ? c.data >= a && c.data <= b : S.mesCons(c) === p.ym).reduce((t, c) => t + S.consValue(c).total, 0);
+  const lc = S.consumptions().filter(c => cabe(c, S.mesCons)), cons = lc.reduce((t, c) => t + S.consValue(c).total, 0);
   sec.push({ t: 'Despesas variáveis', k: 'var', it: Object.entries(by).sort((x, y) => y[1].v - x[1].v).map(([n, x]) => [n, r2(x.v), x.n + (x.n === 1 ? ' compra' : ' compras')]), info: ['Consumos', r2(cons), 'O que gastaste dos produtos. Não soma: já está nas compras'] });
   sec.push(cat(INV));
   sec.forEach(s => (s.v = r2(s.it.reduce((t, x) => t + x[1], 0))));
   const st = M.stats(a, b), last = closings()[0];
-  return { id: p.ym, ym: p.ym, nome: p.nome, y: p.y, a, b, fat: keep.fatEd ? keep.fat : r2(st.fat), fatEd: !!keep.fatEd, tips: r2(st.tips), dias: keep.dias != null ? keep.dias : st.dias, ord: keep.ord != null ? keep.ord : (last ? last.ord || 0 : 0), sec };
+  return { id: p.ym, ym: p.ym, nome: p.nome, y: p.y, a, b, fat: keep.fatEd ? keep.fat : r2(st.fat), fatEd: !!keep.fatEd, tips: r2(st.tips), dias: keep.dias != null ? keep.dias : st.dias, ord: keep.ord != null ? keep.ord : (last ? last.ord || 0 : 0), sec, comp, cons: lc, consV: r2(cons) };
 }
-const tots = f => { const d = f.sec.reduce((t, s) => t + s.v, 0), l = f.fat - d; return { desp: r2(d), luc: r2(l), pou: r2(l - (f.ord || 0)), dia: f.dias ? f.fat / f.dias : 0 }; };
+export const tots = f => { const d = f.sec.reduce((t, s) => t + s.v, 0), l = f.fat - d; return { desp: r2(d), luc: r2(l), pou: r2(l - (f.ord || 0)), dia: f.dias ? f.fat / f.dias : 0 }; };
 // meses que já acabaram, desde janeiro de 2026 (o ano em que a app começou a ser usada)
 function mesesPassados() {
   const L = []; let p = periodByYM(2026, 0);
@@ -202,8 +205,8 @@ function totaisSheet() {
 function antigosSheet() {
   const fech = new Set(closings().map(c => c.ym)), L = mesesPassados().filter(p => !fech.has(p.ym)).reverse();
   if (!L.length) { toast('Todos os meses que já acabaram estão fechados'); return; }
-  const pn = sheet(sheetHead('Fechar um mês anterior') + `<div class="form"><div class="card">${L.map(p => `<button class="li btnli" data-ym="${p.ym}"><span><b>${h(p.nome)} ${p.y}</b><small>${h(p.txt)}</small></span><span>›</span></button>`).join('')}</div></div>`);
-  pn.querySelectorAll('[data-ym]').forEach(b => (b.onclick = () => { pn.close(); feSheet(buildFecho(periodYM(b.dataset.ym)), false); }));
+  const pn = sheet(sheetHead('Fechar um mês anterior') + `<div class="form"><div class="card">${L.map(p => `<button class="li btnli" data-ym="${p.ym}"><span><b>${h(p.nome)} ${p.y}</b><small>${h(p.txt)}${rascunho(p.ym) ? ' · a meio' : ''}</small></span><span>›</span></button>`).join('')}</div></div>`);
+  pn.querySelectorAll('[data-ym]').forEach(b => (b.onclick = () => { pn.close(); go('fecho/' + b.dataset.ym); }));
 }
 
 function nextToClose() {
@@ -214,10 +217,12 @@ function nextToClose() {
 const g = (f, k) => f.sec.filter(s => s.k === k).reduce((t, s) => t + s.v, 0);
 export function renderContab(el) {
   const L = closings(), nx = nextToClose(), ended = nx.b < todayIso();
+  const meio = Object.keys(rascunhos()).filter(ym => !L.some(c => c.ym === ym)).sort().reverse().map(periodYM);
   const line = (l, v, b) => `<div class="fe-l${b ? ' b' : ''}"><span>${l}</span><span>${v}</span></div>`;
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
     <header class="scr-hd"><div class="ttl"><h1>Fecho do mês</h1><p class="sub">Os meses que já fechaste. Desliza para ver os anteriores.</p></div></header>
-    ${ended ? `<button class="fe-go" data-go1>Iniciar fecho do mês<small>${nx.nome} ${nx.y} · ${nx.txt}</small></button>`
+    ${meio.map(p => { const n = faseDe(p.ym); return `<button class="fe-go" data-go1="${p.ym}">Continuar o fecho de ${p.nome.toLowerCase()}<small>${p.y !== periodOf(today()).y ? p.y + ' · ' : ''}Fase ${n + 1} de 4 · ${FASES[n][1]}</small></button>`; }).join('')}
+    ${meio.some(p => p.ym === nx.ym) ? '' : ended ? `<button class="fe-go" data-go1>Iniciar fecho do mês<small>${nx.nome} ${nx.y} · ${nx.txt}</small></button>`
       : `<p class="muted fe-n">${nx.nome} fecha a partir de ${dShort(addIso(nx.b, 1))}, quando o mês acabar. <button class="link" data-go1>Fechar já</button></p>`}
     <button class="link fe-ant" data-ant>Fechar um mês anterior</button>
     ${L.length ? `<div class="fe-row" data-row>${L.map(f => { const t = tots(f); return `<button class="fe-st" data-f="${f.id}"><span class="fe-pill">${h(f.nome.toUpperCase())}${f.y !== periodOf(today()).y ? ' ' + f.y : ''}<small>${dShort(f.a)} a ${dShort(f.b)}</small></span>
@@ -233,75 +238,52 @@ export function renderContab(el) {
       <button class="li btnli" data-go="meses"><span><b>Definir meses</b><small>Quando abre e fecha cada mês</small></span><span>›</span></button></div>`;
   el.querySelector('[data-back]').onclick = back;
   el.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => go(b.dataset.go)));
-  el.querySelectorAll('[data-go1]').forEach(b => (b.onclick = () => feSheet(buildFecho(nx), false)));
+  el.querySelectorAll('[data-go1]').forEach(b => (b.onclick = () => go('fecho/' + (b.dataset.go1 || nx.ym))));
   el.querySelector('[data-ant]').onclick = antigosSheet;
   el.querySelector('[data-tot]').onclick = totaisSheet;
-  el.querySelectorAll('[data-f]').forEach(b => (b.onclick = () => feSheet(db.get('closings', b.dataset.f), true)));
+  el.querySelectorAll('[data-f]').forEach(b => (b.onclick = () => feSheet(db.get('closings', b.dataset.f))));
   const row = el.querySelector('[data-row]');
   if (row) row.onscroll = () => { const i = Math.round(row.scrollLeft / (row.firstElementChild.offsetWidth + 10)); el.querySelectorAll('[data-dots] i').forEach((d, k) => d.classList.toggle('on', k === i)); };
 }
-function feSheet(F, ro) {
-  const open = {}; let desc = false, perEdit = false;
-  const pn = sheet('<div data-fe></div>');
+// Um mês já fechado (só de leitura; a nota pode mudar). O fecho em si faz-se por fases, em fecho.js
+function feSheet(F) {
+  const open = {}; let desc = false;
+  const pn = sheet('<div data-fe></div>', { livre: true });
   const box = pn.querySelector('[data-fe]');
   const draw = () => {
-    const t = tots(F), ended = F.b < todayIso(), st = pn.scrollTop;
-    const fld = (id, v, lab, suf) => (ro ? `<span class="v">${v}${suf || ''}</span>` : `<span class="fe-in"><input id="${id}" inputmode="decimal" aria-label="${lab}" value="${v}">${suf || ''}</span>`);
-    let hh = sheetHead((ro ? 'Fecho de ' : 'Fechar ') + F.nome + (F.y !== periodOf(today()).y ? ' ' + F.y : ''))
-      + `<div class="fe-sec"><div class="fe-h"><span><b>Período a considerar</b><small>${ro ? 'O período usado neste fecho' : 'O teu mês habitual, do Definir meses'}</small></span>${perEdit && !ro ? '' : `<span class="v">${dShort(F.a)} a ${dShort(F.b)}</span>`}</div>
-        ${perEdit && !ro ? `<div class="row2"><div class="fld"><label for="fe-a">De</label><input type="date" id="fe-a" value="${F.a}"></div><div class="fld"><label for="fe-b">Até</label><input type="date" id="fe-b" value="${F.b}"></div></div>` : (!ro ? '<button class="link" data-x="per">Alterar período</button>' : '')}
-        ${!ro && !ended ? `<p class="warn">O período só acaba a ${dShort(F.b)}. Se fechares já, o que faturares até lá não entra.</p>` : ''}</div>
-      <div class="fe-sec"><div class="fe-h"><span><b>Faturação</b><small>${F.fatEd ? 'Alterada por ti' : 'Vem dos Relatórios deste período' + (F.tips ? ' · com ' + eur(F.tips) + ' de tips' : '')}</small></span>${fld('fe-fat', money(F.fat), 'Faturação', ' €')}</div>
-        <div class="fe-h sm"><span>Dias trabalhados</span>${fld('fe-dias', F.dias, 'Dias trabalhados')}</div><div class="fe-h sm"><span>Faturação por dia</span><span class="v">${eur(t.dia)}</span></div></div>`;
+    const t = tots(F), st = pn.scrollTop, val = v => `<span class="v">${v}</span>`;
+    let hh = sheetHead('Fecho de ' + F.nome + (F.y !== periodOf(today()).y ? ' ' + F.y : ''))
+      + `<div class="fe-sec"><div class="fe-h"><span><b>Período a considerar</b><small>O período usado neste fecho</small></span>${val(dShort(F.a) + ' a ' + dShort(F.b))}</div></div>
+      <div class="fe-sec"><div class="fe-h"><span><b>Faturação</b><small>${F.fatEd ? 'Alterada por ti' : 'Vem dos Relatórios deste período' + (F.tips ? ' · com ' + eur(F.tips) + ' de tips' : '')}</small></span>${val(eur(F.fat))}</div>
+        <div class="fe-h sm"><span>Dias trabalhados</span>${val(F.dias)}</div><div class="fe-h sm"><span>Faturação por dia</span>${val(eur(t.dia))}</div></div>`;
     F.sec.forEach(s => {
       const op = open[s.t];
       hh += `<div class="fe-sec"><button class="fe-h fe-tg" data-x="tog" data-k="${h(s.t)}" aria-expanded="${op ? 'true' : 'false'}"><span><b>${h(s.t)}</b><small>${s.it.length} ${s.it.length === 1 ? 'despesa' : 'despesas'}</small></span><span class="v">${eur(s.v)} <i class="chev${op ? ' up' : ''}">${icon('down', 16)}</i></span></button>`;
       if (op) {
         if (s.k === 'var' && s.it.length) hh += `<button class="link" data-x="desc">${desc ? 'Fechar descritivo' : 'Abrir descritivo'}</button>`;
         hh += `<div class="fe-it">${s.it.length ? (s.k !== 'var' || desc ? s.it.map(x => `<div class="fe-h sm"><span>${h(x[0])}<small>${h(x[2])}</small></span><span class="v">${eur(x[1])}</span></div>`).join('') : `<div class="fe-h sm"><span>Compras do período<small>${s.it.length} ${s.it.length === 1 ? 'descrição' : 'descrições'}</small></span><span class="v">${eur(s.v)}</span></div>`) : '<p class="muted">Nada neste mês.</p>'}
-          ${s.info ? `<div class="fe-h sm info"><span>${s.info[0]}<small>${s.info[2]}</small></span><span class="v">${eur(s.info[1])}</span></div>` : ''}
-          ${s.k === 'var' && !ro ? '<div class="fe-add"><input id="fe-an" placeholder="Material de desgaste" aria-label="Nome do material"><input id="fe-av" inputmode="decimal" placeholder="0,00 €" aria-label="Valor"><button class="btn sm" data-x="add">Adicionar</button></div>' : ''}</div>`;
+          ${s.info ? `<div class="fe-h sm info"><span>${s.info[0]}<small>${s.info[2]}</small></span><span class="v">${eur(s.info[1])}</span></div>` : ''}</div>`;
       }
       hh += '</div>';
     });
     hh += `<div class="fe-tot"><div class="fe-h sm"><span>Faturação</span><span class="v">${eur(F.fat)}</span></div><div class="fe-h sm"><span>Total de despesas</span><span class="v">− ${eur(t.desp)}</span></div>
       <div class="fe-h big"><span><b>Lucro</b></span><span class="v${t.luc < 0 ? ' red' : ''}">${eur(t.luc)}</span></div>
-      <div class="fe-h sm"><span>Ordenado</span>${fld('fe-ord', money(F.ord || 0), 'Ordenado', ' €')}</div>
+      <div class="fe-h sm"><span>Ordenado</span>${val(eur(F.ord || 0))}</div>
       <div class="fe-h"><span><b>Poupança</b><small>Lucro menos ordenado</small></span><span class="v${t.pou < 0 ? ' red' : ''}">${eur(t.pou)}</span></div></div>
-      <div class="fe-sec fe-nota"><label for="fe-nota"><b>Nota do mês</b><small>Uma observação sobre os valores deste mês${ro ? ' (guarda sozinha)' : ''}</small></label><textarea id="fe-nota" rows="3" placeholder="Ex.: férias 2 semanas; comprei stock a dobrar para o Natal">${h(F.nota || '')}</textarea></div>`
-      + (ro ? '<button class="btn danger-ghost" data-x="reopen">Reabrir este mês</button>' : `<button class="btn primary big" data-x="ok">Fechar ${h(F.nome)}</button>`);
-    box.innerHTML = hh; enhanceDates(box); pn.scrollTop = st;
+      <div class="fe-sec fe-nota"><label for="fe-nota"><b>Nota do mês</b><small>Uma observação sobre os valores deste mês (guarda sozinha)</small></label><textarea id="fe-nota" rows="3" placeholder="Ex.: férias 2 semanas; comprei stock a dobrar para o Natal">${h(F.nota || '')}</textarea></div>
+      <button class="btn danger-ghost" data-x="reopen">Reabrir este mês</button>`;
+    box.innerHTML = hh; pn.scrollTop = st;
   };
-  const rebuild = () => { const nota = F.nota; F = buildFecho(periodYM(F.ym), { a: F.a, b: F.b, fat: F.fat, fatEd: F.fatEd, dias: F.dias, ord: F.ord }); if (nota) F.nota = nota; };
-  // a nota escreve-se à vontade; num mês já fechado fica guardada logo
   box.addEventListener('input', e => { if (e.target.id === 'fe-nota') F.nota = e.target.value; });
-  box.addEventListener('change', async e => { if (e.target.id !== 'fe-nota' || !ro) return; F.nota = e.target.value.trim(); if (!F.nota) delete F.nota; await db.put('closings', F); toast('Nota guardada'); });
+  box.addEventListener('change', async e => { if (e.target.id !== 'fe-nota') return; F.nota = e.target.value.trim(); if (!F.nota) delete F.nota; await db.put('closings', F); toast('Nota guardada'); });
   box.addEventListener('click', async e => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     const k = b.dataset.x;
     if (k === 'tog') { open[b.dataset.k] = !open[b.dataset.k]; draw(); }
     else if (k === 'desc') { desc = !desc; draw(); }
-    else if (k === 'per') { perEdit = true; draw(); }
-    else if (k === 'add') {
-      const n = box.querySelector('#fe-an').value.trim(), v = num(box.querySelector('#fe-av').value);
-      if (!n || !v) { toast('Escreve o nome e o valor'); return; }
-      const d = F.b < todayIso() ? F.b : todayIso();
-      await db.put('purchases', { data: d, desc: n, items: [{ productId: null, nome: n, q: 1, preco: v }], criada: Date.now() });
-      rebuild(); open['Despesas variáveis'] = true; desc = true; draw(); toast(n + ' adicionado às compras de ' + F.nome);
-    } else if (k === 'ok') {
-      await db.put('closings', Object.assign({}, F, { fechadoEm: Date.now() })); pn.close(); toast(F.nome + ' fechado');
-    } else if (k === 'reopen') {
-      if (await confirmBox(`Reabrir ${F.nome}? O fecho é apagado e podes voltar a fechá-lo com os valores atuais.`, 'Reabrir', true)) { await db.del('closings', F.id); pn.close(); toast(F.nome + ' reaberto'); }
+    else if (k === 'reopen') {
+      if (await confirmBox(`Reabrir ${F.nome}? O fecho é apagado e podes voltar a fechá-lo com os valores atuais.`, 'Reabrir', true)) { await reabrir(F); pn.close(); toast(F.nome + ' reaberto'); go('fecho/' + F.ym + '/4'); }
     }
-  });
-  box.addEventListener('change', e => {
-    const id = e.target.id, v = e.target.value;
-    if (id === 'fe-fat') { F.fat = num(v); F.fatEd = true; }
-    else if (id === 'fe-dias') F.dias = Math.max(0, parseInt(v, 10) || 0);
-    else if (id === 'fe-ord') F.ord = num(v);
-    else if (id === 'fe-a' || id === 'fe-b') { if (!v) return; F[id === 'fe-a' ? 'a' : 'b'] = v; const st = M.stats(F.a, F.b); if (!F.fatEd) F.fat = r2(st.fat); F.dias = st.dias; rebuild(); }
-    else return;
-    draw();
   });
   draw();
 }

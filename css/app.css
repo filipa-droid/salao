@@ -828,3 +828,16 @@ h1 .bl-dot{width:12px;height:12px;margin-right:8px;vertical-align:.15em}
 .gs-r label{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.gs-r input{width:58px!important;min-height:0!important;height:36px;padding:2px 4px!important;text-align:center}
 .gs-s{color:var(--lav-t)}.gs-tx{margin:6px 0 0;font-weight:600;color:var(--lav-t)}
 .gs-fx{white-space:pre-line;margin:0 0 4px}.gs-r .gs-n select{width:100%!important;min-height:0!important;height:36px;padding:2px 28px 2px 8px!important}[data-for] .btn{width:100%;margin-top:10px}
+/* ---------- Fecho do mês por fases ---------- */
+button.day-hd{width:calc(100% + 28px);border:0;min-height:34px;align-items:center;text-align:left;cursor:pointer}
+.fc-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fc-steps button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;border-bottom:3px solid var(--line);background:none;padding:6px 0 8px;font-size:12px;color:var(--muted);min-width:0}
+.fc-steps button.on{border-color:var(--lav-b);color:var(--ink);font-weight:700}
+.fc-steps i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--field);font-style:normal;font-size:12px;font-weight:700;color:var(--ink)}
+.fc-steps .ok i{background:var(--lav)}.fc-steps .mud i{background:var(--save)}
+.fc-dia{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}.fc-dia:first-child{border-top:0}
+.fc-dia .btnli{border-top:0;flex:1;min-width:0;min-height:48px}
+.fc-v{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-left:-10px;border:0;background:none;color:var(--ink);position:relative}
+.fc-v::before{content:'';position:absolute;inset:10px;border-radius:50%;border:1.5px solid var(--lav-b)}
+.fc-v .ic{position:relative}.fc-dia.ok .fc-v::before{background:var(--lav)}
+.fc-dia em{font-style:normal}

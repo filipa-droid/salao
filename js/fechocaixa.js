@@ -8,6 +8,9 @@ import { h, sheet, sheetHead, toast, eur, money, num, dWeek, dShort, confirmBox,
 const cid = d => 'cx-' + d;
 export const fechada = d => db.get('caixas', cid(d));
 
+// A caixa onde está um dia: a dele, ou a de um período escolhido à mão que o inclua
+export const caixaDe = d => { if (fechada(d)) return d; const c = db.all('caixas').find(c => (c.linhas || []).some(x => x.data === d) || (c.a || c.data) <= d && d <= (c.b || c.data)); return c ? c.data : d; };
+
 // A caixa de um dia = as marcações pagas desse dia (todas, também as que vieram da Zappy), como nos relatórios.
 // Um pagamento que já está noutra caixa fechada não entra outra vez.
 // «Desde» escolhido à mão numa caixa (fica guardado no fecho; antes de fechar fica em rascDesde)
@@ -50,6 +53,7 @@ export function caixaSheet(d, onChange) {
     const f = fechada(d), L = recebidos(d), pend = porFechar(d);
     const a = inicio(d);
     const tot = L.reduce((t, x) => t + x.valor, 0);
+    const lPend = pend.length ? `<div class="card"><h3>Por receber</h3>${pend.map(b => `<button class="li btnli" data-cxbk="${h(b.id)}"><span>${h(M.whoName(b))}<small>${h(quando(b, d))}</small></span><span>${eur(M.bTotal(b))} ›</span></button>`).join('')}</div>` : '';
     let html = `<label class="cx-dia date-pick"><b>${h(dWeek(d))} ▾</b><input type="date" data-cxd value="${d}" aria-label="Escolher dia"></label>
       <p class="hint cx-dh">Conta os pagamentos:</p><div class="row2 cx-desde"><div class="fld"><label for="cx-a">Desde</label><input type="date" class="compact" id="cx-a" value="${a}" max="${fim(d)}"></div><div class="fld"><label for="cx-b">Até</label><input type="date" class="compact" id="cx-b" value="${fim(d)}" min="${a}"></div></div>
       ${(f && (f.a || f.b)) || rascDesde[d] || rascAte[d] ? '<button class="link" data-cxauto>Voltar ao automático (só este dia)</button>' : ''}`;
@@ -57,10 +61,10 @@ export function caixaSheet(d, onChange) {
       const fl = f.linhas || [], mud = Math.abs((+f.total || 0) - tot) > 0.005 || fl.length !== L.length || fl.some((x, i) => x.id !== L[i].id || Math.abs(x.valor - L[i].valor) > 0.005 || x.metodo !== L[i].metodo);
       html += `<p class="cx-ok">Caixa fechada às ${h(new Date(f.em).toTimeString().slice(0, 5))}</p>${relatorio(fl, d, f.tips)}
         ${mud ? `<p class="warn">Os pagamentos deste dia mudaram depois do fecho (agora: ${L.length} ${L.length === 1 ? 'pagamento' : 'pagamentos'}, ${eur(tot)}).</p><button class="btn" data-cxup>Atualizar fecho</button>` : ''}
-        <button class="btn danger-ghost" data-cxreab>Reabrir caixa</button>`;
+        ${lPend}<button class="btn danger-ghost" data-cxreab>Reabrir caixa</button>`;
     } else {
       html += `<h3 class="cx-h">Recebido até agora</h3>${relatorio(L, d, rascTips[d])}
-        ${pend.length ? `<p class="hint">Por fechar: ${pend.map(b => h(M.whoName(b)) + ' (' + h(quando(b, d)) + ')').join(', ')}</p>` : ''}
+        ${lPend}
         <p class="hint">As tips entram na faturação quando fechares a caixa.</p>
         <button class="btn primary big" data-cxfe>Fechar caixa</button>`;
     }

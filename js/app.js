@@ -8,6 +8,7 @@ import * as menu from './menu.js';
 import * as rel from './relatorios.js';
 import * as stock from './stock.js';
 import * as contab from './contab.js';
+import * as fecho from './fecho.js';
 import * as series from './series.js';
 import * as precos from './precos.js';
 
@@ -30,6 +31,7 @@ const ROUTES = {
   consumos: (el, p) => (p[0] === 'mes' ? stock.renderConsumoMes(el, p.slice(1)) : stock.renderConsumos(el)),
   grafico: (el, p) => stock.renderGrafico(el, p),
   contabilidade: el => contab.renderContab(el),
+  fecho: (el, p) => fecho.renderFecho(el, p),
   despesas: (el, p) => contab.renderDespesas(el, p),
   meses: (el, p) => contab.renderMeses(el, p),
 };
