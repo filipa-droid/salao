@@ -105,11 +105,34 @@ final class WebController: NSObject, ObservableObject {
         if let u = body["url"] as? String, let url = URL(string: u) { items.append(url) }
 
         guard !items.isEmpty else { finishShare(id, error: "DataError"); return }
+        #if targetEnvironment(macCatalyst)
+        // On the Mac a file is saved with the normal «Save in…» panel (the share sheet has no save option there)
+        let files = items.compactMap { $0 as? URL }.filter(\.isFileURL)
+        if !files.isEmpty, files.count == items.count {
+            exportFiles(files) { [weak self] saved in
+                self?.finishShare(id, error: saved ? nil : "AbortError")
+                try? FileManager.default.removeItem(at: dir)
+            }
+            return
+        }
+        #endif
         presentShareSheet(items) { [weak self] completed in
             self?.finishShare(id, error: completed ? nil : "AbortError")
             try? FileManager.default.removeItem(at: dir)
         }
     }
+
+    #if targetEnvironment(macCatalyst)
+    private var exporter: ExportDelegate? // the picker keeps its delegate weak
+    private func exportFiles(_ files: [URL], completion: @escaping (Bool) -> Void) {
+        guard let top = topViewController() else { completion(false); return }
+        let picker = UIDocumentPickerViewController(forExporting: files, asCopy: true)
+        let d = ExportDelegate { [weak self] saved in self?.exporter = nil; completion(saved) }
+        exporter = d
+        picker.delegate = d
+        top.present(picker, animated: true)
+    }
+    #endif
 
     private func finishShare(_ id: Int, error: String?) {
         let arg = error.map { "'\($0)'" } ?? "null"
@@ -184,6 +207,15 @@ final class WebController: NSObject, ObservableObject {
         for name in old { try? fm.removeItem(at: dir.appendingPathComponent(name)) }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+private final class ExportDelegate: NSObject, UIDocumentPickerDelegate {
+    private let done: (Bool) -> Void
+    init(_ done: @escaping (Bool) -> Void) { self.done = done }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(!urls.isEmpty) }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done(false) }
+}
+#endif
 
 // MARK: - Navigation (phone links, downloads)
 

@@ -4,6 +4,7 @@ import * as M from './model.js';
 import * as S from './stock.js';
 import { h, icon, eur, num, money, sheet, sheetHead, toast, confirmBox, todayIso, dShort, today, addIso, MF, MS, periodOf, periodByYM, periodYM, periodBase, shiftPeriod, enhanceDates } from './util.js';
 import { pConta } from './destinos.js';
+import { descarregaPdf } from './fechopdf.js';
 import { go, back } from './app.js';
 import { FASES, faseDe, rascunho, rascunhos, reabrir } from './fecho.js';
 
@@ -273,6 +274,7 @@ function feSheet(F) {
       <div class="fe-h sm"><span>Ordenado</span>${val(eur(F.ord || 0))}</div>
       <div class="fe-h"><span><b>Poupança</b><small>Lucro menos ordenado</small></span><span class="v${t.pou < 0 ? ' red' : ''}">${eur(t.pou)}</span></div></div>
       <div class="fe-sec fe-nota"><label for="fe-nota"><b>Nota do mês</b><small>Uma observação sobre os valores deste mês (guarda sozinha)</small></label><textarea id="fe-nota" rows="3" placeholder="Ex.: férias 2 semanas; comprei stock a dobrar para o Natal">${h(F.nota || '')}</textarea></div>
+      <button class="btn" data-x="pdf">${icon('download', 18)} Descarregar PDF do fecho</button>
       <button class="btn danger-ghost" data-x="reopen">Reabrir este mês</button>`;
     box.innerHTML = hh; pn.scrollTop = st;
   };
@@ -282,6 +284,7 @@ function feSheet(F) {
     const b = e.target.closest('[data-x]'); if (!b) return;
     const k = b.dataset.x;
     if (k === 'tog') { open[b.dataset.k] = !open[b.dataset.k]; draw(); }
+    else if (k === 'pdf') descarregaPdf(F);
     else if (k === 'desc') { desc = !desc; draw(); }
     else if (k === 'reopen') {
       if (await confirmBox(`Reabrir ${F.nome}? O fecho é apagado e podes voltar a fechá-lo com os valores atuais.`, 'Reabrir', true)) { await reabrir(F); pn.close(); toast(F.nome + ' reaberto'); go('fecho/' + F.ym + '/4'); }

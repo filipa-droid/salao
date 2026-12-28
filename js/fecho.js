@@ -8,6 +8,7 @@ import { h, icon, eur, num, money, toast, confirmBox, todayIso, dShort, dWeek, p
 import { caixaSheet } from './fechocaixa.js';
 import { buildFecho, tots, closings, expForm, maOf } from './contab.js';
 import { conta, pConta, abertos, destHtml, destSheet } from './destinos.js';
+import { fechadoSheet } from './fechopdf.js';
 import { go, back } from './app.js';
 
 const r2 = v => Math.round((v || 0) * 100) / 100;
@@ -94,7 +95,7 @@ export function renderFecho(el, [ym, fase]) {
 }
 
 // Dias com pagamentos, tips ou marcações por receber, com o valor de cada um
-function diasDe(F, st) {
+export function diasDe(F, st) {
   const D = {}, dia = x => D[x] = D[x] || { v: 0, n: 0, tips: 0, pend: 0 }, hoje = todayIso();
   st.pagas.forEach(b => { const x = dia(M.diaPago(b)); x.v += M.paidValue(b); x.n++; });
   st.lTips.forEach(t => { const x = dia(t.data); x.v += t.valor; x.tips += t.valor; });
@@ -183,7 +184,7 @@ function ligaFim(el, p, F, st) {
     clearTimeout(espera.tempo); espera = {};
     const G = Object.assign({}, F, { fechadoEm: Date.now() }); delete G.cons; delete G.comp; delete G.consV; G.nota = (G.nota || '').trim(); if (!G.nota) delete G.nota;
     await db.put('closings', G); await muda(ym, () => null);
-    toast(F.nome + ' fechado'); go('contabilidade', true);
+    toast(F.nome + ' fechado'); go('contabilidade', true); fechadoSheet(G);
   };
   conta();
 }
