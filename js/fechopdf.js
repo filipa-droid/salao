@@ -5,6 +5,8 @@ import * as S from './stock.js';
 import { buildFecho, tots } from './contab.js';
 import { diasDe } from './fecho.js';
 import { conta, pConta, destinos } from './destinos.js';
+import { calcula, oQue } from './depositos.js';
+import { go } from './app.js';
 import { novoPdf } from './pdf.js';
 import { eur, sheet, sheetHead, toast, h, download, dLong, dShort, dWeek, periodYM, iso } from './util.js';
 
@@ -44,6 +46,11 @@ export function fechoPdf(F) {
     comp.forEach((c, i) => { const v = pConta(c); d.linha(`${dShort(c.data)} · ${S.pName(c)}`, eur(S.pTotal(c)), { neg: true, traco: i > 0, sub: v < S.pTotal(c) ? 'Sai do valor destinado' + (v ? `; ${eur(v)} contam como despesa` : '') : '' });
       (c.items || []).forEach(x => d.linha(`${x.nome} · ${qt(x.q)} × ${eur(x.preco)}`, eur((+x.q || 0) * (+x.preco || 0)), { rec: 12, tam: 9 })); });
   }
+  if (F.dep) {
+    const x = calcula(F), U = x.C.filter(c => c.s.length || c.e.length);
+    if (U.length) { d.seccao('Depósitos'); U.forEach((c, i) => { d.linha(c.c.nome, oQue(c), { neg: true, traco: i > 0 }); c.s.forEach(y => d.linha(y.nome, eur(y.v), { rec: 12, tam: 9 })); c.e.forEach(y => d.linha('Já recebido em ' + y.m, '− ' + eur(y.v), { rec: 12, tam: 9 })); });
+      if (x.semS.length) d.linha('Sem conta escolhida', eur(x.semS.reduce((a, y) => a + y.v, 0)), { traco: true }); }
+  }
   const inf = (F.sec.find(s => s.k === 'var') || {}).info;
   d.seccao('Consumos de produtos', eur(D.consV)); d.texto('Só informativo: não soma às despesas.' + (inf && Math.abs(inf[1] - D.consV) > 0.005 ? ` Ao fechar eram ${eur(inf[1])}.` : ''), 'm', 9);
   Object.entries(S.gruposConsumo(D.cons)).sort((a, b) => b[1].v - a[1].v).forEach(([c, g]) => { d.linha(c, eur(g.v), { neg: true, traco: true }); Object.entries(g.it).forEach(([n, x]) => d.linha(`${n} · ${qt(x.q)} un.`, eur(x.v), { rec: 12, tam: 9 })); });
@@ -62,6 +69,8 @@ export async function descarregaPdf(F) {
 // a seguir a fechar o mês
 export function fechadoSheet(F) {
   const t = tots(F), pn = sheet(sheetHead(F.nome + ' está fechado') + `<div class="form"><div class="card"><div class="li"><span>Faturação</span><span>${eur(F.fat)}</span></div><div class="li"><span>Despesas</span><span>− ${eur(t.desp)}</span></div><div class="li tot big"><span>Lucro</span><span>${eur(t.luc)}</span></div></div>
-    <button class="btn primary big" data-pdf>Descarregar PDF do fecho</button><p class="hint">Também o encontras depois, ao abrir ${h(F.nome.toLowerCase())} em Contabilidade.</p></div>`, { livre: true });
-  pn.querySelector('[data-pdf]').onclick = () => descarregaPdf(F);
+    <button class="btn primary big" data-dep>Seguinte: depósitos</button><p class="hint">Quanto pôr em cada conta e quanto deixar em cash.</p>
+    <button class="btn" data-pdf>Descarregar PDF do fecho</button><p class="hint">Encontras os dois depois, ao abrir ${h(F.nome.toLowerCase())} em Contabilidade.</p></div>`, { livre: true });
+  pn.querySelector('[data-pdf]').onclick = () => descarregaPdf(db.get('closings', F.id) || F);
+  pn.querySelector('[data-dep]').onclick = () => { pn.close(); go('depositos/' + F.ym); };
 }

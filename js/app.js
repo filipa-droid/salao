@@ -10,6 +10,7 @@ import * as stock from './stock.js';
 import { renderEncomendas } from './encomendas.js';
 import * as contab from './contab.js';
 import * as fecho from './fecho.js';
+import { renderDepositos } from './depositos.js';
 import * as series from './series.js';
 import * as precos from './precos.js';
 
@@ -34,6 +35,7 @@ const ROUTES = {
   grafico: (el, p) => stock.renderGrafico(el, p),
   contabilidade: el => contab.renderContab(el),
   fecho: (el, p) => fecho.renderFecho(el, p),
+  depositos: (el, p) => renderDepositos(el, p),
   despesas: (el, p) => contab.renderDespesas(el, p),
   meses: (el, p) => contab.renderMeses(el, p),
 };

@@ -36,7 +36,7 @@ export async function reabrir(F) {
     if (F.a !== p.a || F.b !== p.b) { d.a = F.a; d.b = F.b; }
     if (F.fatEd) d.fat = F.fat;
     if (F.dias !== st.dias) d.nd = F.dias;
-    d.ord = F.ord || 0; if (F.nota) d.nota = F.nota;
+    d.ord = F.ord || 0; if (F.nota) d.nota = F.nota; if (F.dep) d.dep = F.dep;
     const v = k => r2(F.sec.filter(s => (s.k === 'var') === (k === 'enc')).reduce((t, s) => t + s.v, 0));
     d.ok = { fat: F.fatEd ? r2(st.fat) : F.fat, desp: v('desp'), enc: v('enc') };
   });
@@ -182,7 +182,7 @@ function ligaFim(el, p, F, st) {
     const falta = q('.warn');
     if (falta && !(await confirmBox([...el.querySelectorAll('.warn')].map(x => x.textContent).join(' ') + ' Queres fechar mesmo assim?', 'Fechar mesmo assim'))) return;
     clearTimeout(espera.tempo); espera = {};
-    const G = Object.assign({}, F, { fechadoEm: Date.now() }); delete G.cons; delete G.comp; delete G.consV; G.nota = (G.nota || '').trim(); if (!G.nota) delete G.nota;
+    const G = Object.assign({}, F, { fechadoEm: Date.now() }); delete G.cons; delete G.comp; delete G.consV; G.nota = (G.nota || '').trim(); if (!G.nota) delete G.nota; const dep = (rascunho(ym) || {}).dep; if (dep) G.dep = dep;
     await db.put('closings', G); await muda(ym, () => null);
     toast(F.nome + ' fechado'); go('contabilidade', true); fechadoSheet(G);
   };
