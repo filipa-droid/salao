@@ -3,6 +3,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { h, icon, eur, num, money, sheet, sheetHead, toast, confirmBox, todayIso, dShort, today, addIso, MF, MS, periodOf, periodByYM, periodYM, periodBase, shiftPeriod, enhanceDates } from './util.js';
+import { pConta } from './destinos.js';
 import { go, back } from './app.js';
 import { FASES, faseDe, rascunho, rascunhos, reabrir } from './fecho.js';
 
@@ -164,9 +165,10 @@ export function buildFecho(p, keep = {}) {
   // com datas à mão contam as do período; com o «Mês a considerar» escolhido, conta esse mês
   const mao = a !== p.a || b !== p.b, cabe = (c, mes) => (mao && !c.mes ? c.data >= a && c.data <= b : mes(c) === p.ym);
   const comp = S.purchases().filter(c => cabe(c, S.mesComp)), by = {};
-  comp.forEach(c => { const n = S.pName(c); by[n] = by[n] || { v: 0, n: 0 }; by[n].v += S.pTotal(c); by[n].n++; });
+  // valores destinados contam por inteiro; as compras que saem deles só contam no que passar
+  comp.forEach(c => { const v = pConta(c), n = S.pName(c), p = c.reserva ? 'r' : v < S.pTotal(c) ? 'e' : 'c', k = p + n; if (!v && p === 'e') return; by[k] = by[k] || { nome: n, p, v: 0, n: 0 }; by[k].v += v; by[k].n++; });
   const lc = S.consumptions().filter(c => cabe(c, S.mesCons)), cons = lc.reduce((t, c) => t + S.consValue(c).total, 0);
-  sec.push({ t: 'Despesas variáveis', k: 'var', it: Object.entries(by).sort((x, y) => y[1].v - x[1].v).map(([n, x]) => [n, r2(x.v), x.n + (x.n === 1 ? ' compra' : ' compras')]), info: ['Consumos', r2(cons), 'O que gastaste dos produtos. Não soma: já está nas compras'] });
+  sec.push({ t: 'Despesas variáveis', k: 'var', it: Object.values(by).sort((x, y) => y.v - x.v).map(x => [x.nome, r2(x.v), x.p === 'r' ? 'Valor destinado' : x.p === 'e' ? 'O que passou do valor destinado' : x.n + (x.n === 1 ? ' compra' : ' compras')]), info: ['Consumos', r2(cons), 'O que gastaste dos produtos. Não soma: já está nas compras'] });
   sec.push(cat(INV));
   sec.forEach(s => (s.v = r2(s.it.reduce((t, x) => t + x[1], 0))));
   const st = M.stats(a, b), last = closings()[0];

@@ -7,6 +7,7 @@ import * as S from './stock.js';
 import { h, icon, eur, num, money, toast, confirmBox, todayIso, dShort, dWeek, periodYM } from './util.js';
 import { caixaSheet } from './fechocaixa.js';
 import { buildFecho, tots, closings, expForm, maOf } from './contab.js';
+import { conta, pConta, abertos, destHtml, destSheet } from './destinos.js';
 import { go, back } from './app.js';
 
 const r2 = v => Math.round((v || 0) * 100) / 100;
@@ -86,6 +87,7 @@ export function renderFecho(el, [ym, fase]) {
   // 3 Encomendas
   todos('[data-enc]', b => (b.onclick = () => go('encomendas/' + ym)));
   todos('[data-nc]', b => (b.onclick = () => S.addSheet('compras', null, { mes: ym })));
+  todos('[data-nd]', b => (b.onclick = () => destSheet(null, ym)));
   todos('[data-c]', b => (b.onclick = () => S.addSheet('compras', db.get('purchases', b.dataset.c))));
   // 4 Fechar
   if (k === 'fim') ligaFim(el, p, F, st);
@@ -126,13 +128,18 @@ function fDesp({ F, agora, aviso, seguinte }) {
     ${seguinte('Despesas conferidas')}`;
 }
 function fEnc({ F, agora, aviso, seguinte }) {
-  return `<div class="card hero"><small>Encomendas e compras (despesas variáveis)</small><b class="big">${eur(agora.enc)}</b><small class="muted">${F.comp.length} ${F.comp.length === 1 ? 'compra' : 'compras'} a contar em ${h(F.nome.toLowerCase())}</small></div>
+  const mes = h(F.nome.toLowerCase()), dest = F.comp.filter(c => c.reserva).map(c => conta(c)), C = F.comp.filter(c => !c.reserva), ant = abertos().filter(x => S.mesComp(x.r) < F.ym);
+  return `<div class="card hero"><small>Encomendas e compras (despesas variáveis)</small><b class="big">${eur(agora.enc)}</b><small class="muted">${dest.length ? `${eur(r2(dest.reduce((t, x) => t + x.total, 0)))} destinados a compras · ` : ''}${C.length} ${C.length === 1 ? 'compra' : 'compras'} em ${mes}</small></div>
     ${aviso}
-    <div class="card"><h3>1. Faz as encomendas</h3><p class="hint">As sugestões pelo que está baixo em stock e pelo consumo. Podes sair da app e voltar depois: o fecho fica aqui.</p><button class="btn" data-enc>Ver o que falta encomendar</button></div>
-    <div class="card"><h3>2. Regista quanto pagaste</h3><p class="hint">Entra no stock e conta em ${h(F.nome.toLowerCase())}, mesmo que a data já seja do mês seguinte.</p>
-      ${F.comp.map(c => `<button class="li btnli" data-c="${c.id}"><span><b>${h(S.pName(c))}</b><small>${h(dShort(c.data))}${(c.items || []).length > 1 ? ' · ' + c.items.length + ' produtos' : ''}</small></span><span>${eur(S.pTotal(c))} ›</span></button>`).join('') || '<p class="muted">Ainda nenhuma compra neste mês.</p>'}
+    <div class="card"><h3>1. Vê o que falta encomendar</h3><p class="hint">As sugestões pelo que está baixo em stock e pelo consumo. Podes sair da app e voltar depois: o fecho fica aqui.</p><button class="btn" data-enc>Ver o que falta encomendar</button></div>
+    <div class="card"><h3>2. Destina um valor a cada compra</h3><p class="hint">Podes arredondar. Conta já em ${mes} e não mexe no stock.</p>
+      ${dest.map(x => destHtml(x)).join('')}
+      <button class="btn" data-nd>+ Destinar valor</button>
+      ${ant.length ? `<h3 class="ds-ant">Saldos de meses anteriores</h3>${ant.map(x => destHtml(x, true)).join('')}` : ''}</div>
+    <div class="card"><h3>3. Quando tiveres a fatura, regista a compra</h3><p class="hint">Produtos e preços reais: entra no stock e sai do valor destinado. Podes fazê-lo mais tarde, mesmo com o mês fechado.</p>
+      ${C.map(c => `<button class="li btnli" data-c="${c.id}"><span><b>${h(S.pName(c))}</b><small>${h(dShort(c.data))}${(c.items || []).length > 1 ? ' · ' + c.items.length + ' produtos' : ''}${pConta(c) < S.pTotal(c) ? ' · sai do valor destinado' + (pConta(c) ? ', passa ' + eur(pConta(c)) : '') : ''}</small></span><span>${eur(S.pTotal(c))} ›</span></button>`).join('') || '<p class="muted">Ainda nenhuma compra neste mês.</p>'}
       <button class="btn" data-nc>+ Registar compra</button></div>
-    ${seguinte('Encomendas registadas')}`;
+    ${seguinte('Encomendas conferidas')}`;
 }
 function fFim({ p, d, F, st, feito, mudou }) {
   const falta = FASES.slice(0, 3).filter(([x]) => !feito(x) || mudou(x)).map(x => x[1].toLowerCase());
