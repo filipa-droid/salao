@@ -493,13 +493,12 @@ function mesesOp(s) {
   const cur = s.mes || p0.ym; if (!L.some(p => p.ym === cur)) L.push(periodYM(cur));
   return L.map(p => `<option value="${p.ym}"${p.ym === cur ? ' selected' : ''}>${p.nome} ${p.y}</option>`).join('');
 }
-// ini: { mes, items } para começar já com o mês a considerar e os produtos (fecho do mês, encomenda)
+// ini: { mes } para começar já com o mês a considerar (fecho do mês)
 export function addSheet(kind, edit, ini) {
   let k = kind;
   const st = edit ? JSON.parse(JSON.stringify(edit)) : null;
   const state = { compras: k === 'compras' && st ? st : { data: todayIso(), desc: '', items: [] }, gastos: k === 'gastos' && st ? st : { data: todayIso(), items: [] } };
   if (ini && ini.mes) for (const s of [state.compras, state.gastos]) { s.mes = ini.mes; s.mesMao = true; }
-  if (ini && ini.items) state[k].items = ini.items;
   const pn = sheet(`<div class="sh-hd">${edit ? `<h2>${k === 'compras' ? 'Editar compra' : 'Editar consumo'}</h2>` : `<div class="seg grow" role="tablist"><button role="tab" data-k="compras">Compras</button><button role="tab" data-k="gastos">Gastos</button></div>`}<button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div><div class="form" data-body></div>`);
   const body = pn.querySelector('[data-body]');
   // Pesquisa: todas as palavras têm de aparecer no nome (ou na marca/categoria); um toque num resultado junta-o logo

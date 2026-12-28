@@ -70,15 +70,14 @@ export function renderEncomendas(el, [ym]) {
   const NR = S.products().filter(p => !S.renov(p) && ult[p.id]).sort((a, b) => S.stockOf(a.id).q - S.stockOf(b.id).q || S.ordemNome(a.nome, b.nome));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>${S.tabs('encomendas')}
     <header class="scr-hd"><div class="ttl"><h1>Encomendas</h1><p class="sub">${L.length ? `${V.length} ${V.length === 1 ? 'sugestão' : 'sugestões'} · ${nv} ${nv === 1 ? 'vista' : 'vistas'}` : 'Sugestões pelo stock e pelo consumo'}</p></div></header>
-    ${mes ? `<p class="hint">A compra que registares aqui conta em ${h(periodYM(mes).nome.toLowerCase())}, no fecho do mês.</p>` : ''}
     ${L.length ? `<p class="hint">Toca na bola para marcares como visto. Se não quiseres encomendar um produto, põe a quantidade a 0.</p>
     ${marcas.length > 1 ? `<div class="chips scroll-x"><button class="chip${marca ? '' : ' on'}" data-m="">Todas</button>${marcas.map(m => `<button class="chip${m === marca ? ' on' : ''}" data-m="${h(m)}">${h(m)}</button>`).join('')}</div>` : ''}
     ${marcas.filter(m => !marca || m === marca).map(m => { const G = V.filter(x => marcaDe(x.p) === m); return `<div class="card fc-dias"><div class="ghd">${h(m)}<span>${G.filter(x => x.ok).length} de ${G.length}</span></div>${G.map(linha).join('')}</div>`; }).join('')}` : `<p class="ok-line">${icon('check', 16)} Nada baixo em stock, e o que tens chega para um mês.</p>`}
     ${nBase ? `<button class="link" data-base>${comBase ? 'Esconder' : 'Mostrar também'} os que só faltam para o stock base (${nBase})</button>` : ''}
     ${V.length ? `<div class="card"><div class="li tot"><span>${un} ${un === 1 ? 'unidade' : 'unidades'}${marca ? ' · ' + h(marca) : ''}</span><span>${val ? 'cerca de ' + eur(val) : ''}</span></div>
       <p class="hint">A lista leva todos os produtos com quantidade${marca ? ' desta marca' : ''}, vistos ou não.</p>
-      <div class="row-btns"><button class="btn primary big" data-cp>Copiar lista</button>${navigator.share ? '<button class="btn big" data-sh>Partilhar</button>' : ''}</div>
-      <button class="btn" data-reg>Já encomendei: registar nas compras</button></div>` : ''}
+      <div class="row-btns"><button class="btn primary big" data-cp>Copiar lista</button>${navigator.share ? '<button class="btn big" data-sh>Partilhar</button>' : ''}</div></div>` : ''}
+    ${mes || V.length ? '<button class="btn big" data-seg>Seguinte</button>' : ''}
     ${tudo.some(x => x.ok) ? '<button class="link" data-limpa>Limpar os vistos</button>' : ''}
     ${NR.length ? `<div class="card enc-nr"><h3>Nota · não renováveis em uso</h3><p class="hint">Não entram na encomenda. Vão acabar: pensa no produto que os vai substituir.</p>${NR.map(p => `<button class="li btnli" data-p="${p.id}"><span><b>${h(p.nome)}</b><small>${h(S.catKey(p))} · usado a ${h(dShort(ult[p.id]))}</small></span><span class="${S.stockOf(p.id).q ? '' : 'red'}">${S.stockOf(p.id).q ? qtxt(S.emStock(p)) + ' em stock' + (S.usoOf(p) ? ' + ' + qtxt(S.usoOf(p)) + ' a uso' : '') : 'acabou'}</span></button>`).join('')}</div>` : ''}
     <p class="hint">${med.meses.length ? `Consumo por mês: ${med.meses.length === 1 ? 'só há um mês com consumos registados (' + h(periodYM(med.meses[0]).nome.toLowerCase()) + ')' : 'média de ' + med.meses.map(m => h(periodYM(m).nome.toLowerCase())).join(', ')}. Quantos mais meses registares, mais certa fica a sugestão.` : 'Ainda não há consumos registados: por agora as sugestões contam só com o stock.'}</p>`;
@@ -96,6 +95,6 @@ export function renderEncomendas(el, [ym]) {
   const com = fn => () => (leva().length ? fn() : toast('Não há nada com quantidade'));
   lig('[data-cp]', com(async () => { (await import('./lembretes.js')).copiar(texto()); toast('Lista copiada'); }));
   lig('[data-sh]', com(() => navigator.share({ title: 'Encomenda', text: texto() }).catch(() => {})));
-  // passa as quantidades para uma compra nova, com o último preço de cada produto, para corrigir
-  lig('[data-reg]', com(() => S.addSheet('compras', null, Object.assign(mes ? { mes } : {}, { items: leva().map(x => ({ productId: x.p.id, nome: x.p.nome, q: x.q, preco: S.precoUn(x.p) || 0 })) }))));
+  // «Seguinte» não leva a lista: o que se encomenda nem sempre é igual. Do fecho volta à fase 3, para registar o que se pagou; senão vai às Compras
+  lig('[data-seg]', () => (mes ? go('fecho/' + mes + '/3', true) : go('compras')));
 }
