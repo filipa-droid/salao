@@ -299,10 +299,14 @@ export function dayBlocks(dIso) {
 }
 
 // ---------- Contas de um período ----------
+// Tips: guardam-se com o fecho da caixa. Contam no dia dessa caixa (ou no último dia do período escolhido à mão), como os pagamentos dela.
+export const tipsDe = (a, b = a) => db.all('caixas').filter(c => +c.tips > 0).map(c => ({ data: c.b || c.data, caixa: c.data, valor: +c.tips })).filter(x => x.data >= a && x.data <= b);
+export const somaTips = L => L.reduce((t, x) => t + x.valor, 0);
 export function stats(a, b) {
   const list = rangeBookings(a, b);
   const pagas = list.filter(x => x.pago), faltas = list.filter(x => x.estado === 'falta');
-  const fat = pagas.reduce((t, x) => t + paidValue(x), 0);
+  const lTips = tipsDe(a, b), tips = somaTips(lTips);
+  const fat = pagas.reduce((t, x) => t + paidValue(x), 0) + tips;
   const t = todayIso();
   const porFazer = list.filter(x => !x.pago && x.estado !== 'falta' && x.data >= t);
   const prev = fat + porFazer.reduce((s, x) => s + bTotal(x), 0);
@@ -311,5 +315,6 @@ export function stats(a, b) {
   pagas.forEach(x => (x.pago.itens || x.items).forEach(i => { const k = i.nome; serv[k] = serv[k] || { n: 0, v: 0 }; serv[k].n++; serv[k].v += +i.preco || 0; }));
   const metodos = {};
   pagas.forEach(x => { const m = x.pago.metodo || 'Dinheiro'; metodos[m] = (metodos[m] || 0) + paidValue(x); });
-  return { list, pagas, faltas, fat, prev, nPrev: pagas.length + porFazer.length, dias, medio: dias ? fat / dias : 0, serv, metodos };
+  if (tips) metodos.Tips = (metodos.Tips || 0) + tips;
+  return { list, pagas, faltas, fat, tips, lTips, prev, nPrev: pagas.length + porFazer.length, dias, medio: dias ? fat / dias : 0, serv, metodos };
 }

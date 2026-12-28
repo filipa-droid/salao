@@ -30,7 +30,7 @@ function recebidos(d) {
 export const porFechar = d => doPeriodo(d).filter(b => !b.pago && b.estado !== 'falta' && b.estado !== 'cancelada');
 const quando = (x, d) => (x.data && x.data !== d ? dShort(x.data) + ' · ' : '') + (x.hora || x.inicio);
 
-// tips: escritas à mão no fim do report; somam ao total do dia e ficam guardadas com o fecho
+// tips: escritas à mão no fim do report; somam ao total do dia e ficam guardadas com o fecho; contam na faturação (M.tipsDe) com a caixa fechada
 const rascTips = {}; // ao reabrir uma caixa, as tips que lá estavam ficam no campo
 function relatorio(L, d, tips) {
   const tot = L.reduce((t, x) => t + x.valor, 0) + (tips || 0), met = {};
@@ -61,6 +61,7 @@ export function caixaSheet(d, onChange) {
     } else {
       html += `<h3 class="cx-h">Recebido até agora</h3>${relatorio(L, d, rascTips[d])}
         ${pend.length ? `<p class="hint">Por fechar: ${pend.map(b => h(M.whoName(b)) + ' (' + h(quando(b, d)) + ')').join(', ')}</p>` : ''}
+        <p class="hint">As tips entram na faturação quando fechares a caixa.</p>
         <button class="btn primary big" data-cxfe>Fechar caixa</button>`;
     }
     box.innerHTML = html;
@@ -84,7 +85,7 @@ export function caixaSheet(d, onChange) {
     }));
     const ti = q('#cx-tips'), lin = f ? (f.linhas || []) : L, tipsV = () => Math.max(0, Math.round(num(ti.value) * 100) / 100);
     ti.oninput = () => { rascTips[d] = tipsV(); q('[data-cxtot]').textContent = eur(lin.reduce((t, x) => t + x.valor, 0) + tipsV()); };
-    if (f) ti.onchange = async () => { f.tips = tipsV(); await db.put('caixas', f); toast('Tips guardadas'); };
+    if (f) ti.onchange = async () => { f.tips = tipsV(); await db.put('caixas', f); if (onChange) onChange(); toast('Tips guardadas'); };
     const guardar = async () => { const R = recebidos(d); const a = (f && f.a) || rascDesde[d], z = (f && f.b) || rascAte[d]; await db.put('caixas', { id: cid(d), v: 2, data: d, em: new Date().toISOString(), linhas: R, total: R.reduce((t, x) => t + x.valor, 0), tips: tipsV(), ...(a ? { a } : {}), ...(z ? { b: z } : {}) }); delete rascTips[d]; delete rascDesde[d]; delete rascAte[d]; if (onChange) onChange(); };
     const fe = q('[data-cxfe]');
     if (fe) fe.onclick = async () => {

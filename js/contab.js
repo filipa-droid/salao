@@ -167,7 +167,7 @@ function buildFecho(p, keep = {}) {
   sec.push(cat(INV));
   sec.forEach(s => (s.v = r2(s.it.reduce((t, x) => t + x[1], 0))));
   const st = M.stats(a, b), last = closings()[0];
-  return { id: p.ym, ym: p.ym, nome: p.nome, y: p.y, a, b, fat: keep.fatEd ? keep.fat : r2(st.fat), fatEd: !!keep.fatEd, dias: keep.dias != null ? keep.dias : st.dias, ord: keep.ord != null ? keep.ord : (last ? last.ord || 0 : 0), sec };
+  return { id: p.ym, ym: p.ym, nome: p.nome, y: p.y, a, b, fat: keep.fatEd ? keep.fat : r2(st.fat), fatEd: !!keep.fatEd, tips: r2(st.tips), dias: keep.dias != null ? keep.dias : st.dias, ord: keep.ord != null ? keep.ord : (last ? last.ord || 0 : 0), sec };
 }
 const tots = f => { const d = f.sec.reduce((t, s) => t + s.v, 0), l = f.fat - d; return { desp: r2(d), luc: r2(l), pou: r2(l - (f.ord || 0)), dia: f.dias ? f.fat / f.dias : 0 }; };
 // meses que já acabaram, desde janeiro de 2026 (o ano em que a app começou a ser usada)
@@ -251,7 +251,7 @@ function feSheet(F, ro) {
       + `<div class="fe-sec"><div class="fe-h"><span><b>Período a considerar</b><small>${ro ? 'O período usado neste fecho' : 'O teu mês habitual, do Definir meses'}</small></span>${perEdit && !ro ? '' : `<span class="v">${dShort(F.a)} a ${dShort(F.b)}</span>`}</div>
         ${perEdit && !ro ? `<div class="row2"><div class="fld"><label for="fe-a">De</label><input type="date" id="fe-a" value="${F.a}"></div><div class="fld"><label for="fe-b">Até</label><input type="date" id="fe-b" value="${F.b}"></div></div>` : (!ro ? '<button class="link" data-x="per">Alterar período</button>' : '')}
         ${!ro && !ended ? `<p class="warn">O período só acaba a ${dShort(F.b)}. Se fechares já, o que faturares até lá não entra.</p>` : ''}</div>
-      <div class="fe-sec"><div class="fe-h"><span><b>Faturação</b><small>${F.fatEd ? 'Alterada por ti' : 'Vem dos Relatórios deste período'}</small></span>${fld('fe-fat', money(F.fat), 'Faturação', ' €')}</div>
+      <div class="fe-sec"><div class="fe-h"><span><b>Faturação</b><small>${F.fatEd ? 'Alterada por ti' : 'Vem dos Relatórios deste período' + (F.tips ? ' · com ' + eur(F.tips) + ' de tips' : '')}</small></span>${fld('fe-fat', money(F.fat), 'Faturação', ' €')}</div>
         <div class="fe-h sm"><span>Dias trabalhados</span>${fld('fe-dias', F.dias, 'Dias trabalhados')}</div><div class="fe-h sm"><span>Faturação por dia</span><span class="v">${eur(t.dia)}</span></div></div>`;
     F.sec.forEach(s => {
       const op = open[s.t];

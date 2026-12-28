@@ -117,11 +117,11 @@ function renderDay(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours([d]);
   const todas = M.agendaDay(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
   const blocks = M.dayBlocks(d);
-  const rec = list.reduce((t, b) => t + M.paidValue(b), 0);
+  const tips = M.somaTips(M.tipsDe(d)), rec = list.reduce((t, b) => t + M.paidValue(b), 0) + tips;
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>
-    <p class="sub">${diaTodo(d).map(k => `<b class="fer">${h(k.motivo || 'Bloqueado')}</b> · `).join('')}${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
+    <p class="sub">${diaTodo(d).map(k => `<b class="fer">${h(k.motivo || 'Bloqueado')}</b> · `).join('')}${M.horario(d).aberto ? '' : 'Dia fechado · '}${nAt(list)} ${nAt(list) === 1 ? 'marcação' : 'marcações'}${rec ? ' · recebido ' + eur0(rec) + (tips ? ' (' + eur0(tips) + ' de tips)' : '') : ''}${notas ? ` · <a href="#/notas">${notas} ${notas === 1 ? 'nota' : 'notas'}</a>` : ''}${esc.length ? ` · <button class="link" data-ocultas>${verOcultas ? 'tornar a esconder' : esc.length + (esc.length === 1 ? ' escondida' : ' escondidas')}</button>` : ''}</p></div>
     <span class="hd-btns"><button class="btn add cx-btn${fechada(cxDia(d)) ? ' on' : ''}" data-caixa aria-label="Caixa" title="Caixa">${icon('caixa', 24)}</button><button class="btn primary add" data-new aria-label="Nova marcação">${icon('plus', 20)}</button></span></header>
     <div class="ag-bar">${topBar('dia', d)}</div>${clipBar('dia')}
     <div class="legend"><span class="lg marcada">Marcação</span><span class="lg paga">Paga</span><span class="lg pre">Pré</span><span class="lg falta">Falta</span>${list.some(M.isDesm) ? '<span class="lg desm">Desmarcou</span>' : ''}${list.some(x => M.eNova(x)) ? '<span class="lg nova">1ª vez</span>' : ''}${list.some(M.bZappy) ? '<span class="lg zap">Serviço Zappy</span>' : ''}</div>
