@@ -107,6 +107,7 @@ export function wireCommon(el) {
   el.querySelectorAll('[data-tab-to]').forEach(x => (x.onclick = () => go(x.dataset.tabTo, true)));
   el.querySelectorAll('[data-addc]').forEach(x => (x.onclick = () => addSheet('compras')));
   el.querySelectorAll('[data-addg]').forEach(x => (x.onclick = () => addSheet('gastos')));
+  el.querySelectorAll('[data-impc]').forEach(x => (x.onclick = importarCompra));
   el.querySelectorAll('[data-go]').forEach(x => (x.onclick = () => go(x.dataset.go)));
   el.querySelectorAll('[data-low]').forEach(x => (x.onclick = () => { const o = x.getAttribute('aria-expanded') !== 'true'; x.setAttribute('aria-expanded', o); x.nextElementSibling.hidden = !o; }));
 }
@@ -216,8 +217,8 @@ export function renderProduto(el, [id]) {
 // into: desenha o formulário dentro da página (página do produto), em vez de numa folha.
 // A página volta a desenhar-se quando os dados mudam (ex.: sincronização): o que estava a ser escrito fica no rascunho.
 let rascunho = null;
-export function productForm(p0, { nome, onSave, into } = {}) {
-  const p = p0 ? Object.assign({}, p0) : { nome: nome || '', tam: '', cat: '', sub: '', min: 1, ini: { q: 0, preco: 0 } };
+export function productForm(p0, { nome, onSave, into, novo } = {}) {
+  const p = p0 ? Object.assign({}, p0) : { nome: nome || '', tam: '', cat: '', sub: '', min: 1, ini: { q: 0, preco: 0 }, ...(novo || {}) };
   const all = db.all('products');
   const cats = [...new Set(all.map(x => x.cat).filter(Boolean))], subs = [...new Set(all.map(x => x.sub).filter(Boolean))];
   const html = `<div class="form">
@@ -424,7 +425,7 @@ function monthsList(kind) {
 export function renderCompras(el) {
   const cur = periodOf(today());
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>${tabs('compras')}
-    <header class="scr-hd"><div class="ttl"><h1>Compras</h1><p class="sub">${cur.nome} · ${cur.txt}</p></div><div class="hd-btns"><button class="btn sm" data-addc>+ Compras</button></div></header>
+    <header class="scr-hd"><div class="ttl"><h1>Compras</h1><p class="sub">${cur.nome} · ${cur.txt}</p></div><div class="hd-btns"><button class="btn sm" data-impc>Importar</button><button class="btn sm" data-addc>+ Compras</button></div></header>
     ${lowBox()}
     ${abertos().length ? `<div class="card"><h3>Valores destinados a compras</h3><p class="hint">Já contaram no fecho. Ao registares a fatura, escolhe de que valor sai.</p>${abertos().map(x => destHtml(x, true)).join('')}</div>` : ''}
     <button class="btn ghost" data-go="grafico">${icon('chart', 18)} Resumo do ano</button>
@@ -440,7 +441,7 @@ export function renderCompraMes(el, [ym]) {
   const p = periodYM(ym || periodOf(today()).ym), t = monthTotals(p);
   const byDay = {}; t.comp.forEach(c => (byDay[c.data] = byDay[c.data] || []).push(c));
   el.innerHTML = `<button class="back" data-back>‹ Voltar</button>
-    <header class="scr-hd"><div class="ttl"><h1>Compras · ${p.nome}</h1><p class="sub">${p.txt} · total ${eur(t.tComp)}</p></div><div class="hd-btns"><button class="btn sm" data-addc>+ Compras</button></div></header>
+    <header class="scr-hd"><div class="ttl"><h1>Compras · ${p.nome}</h1><p class="sub">${p.txt} · total ${eur(t.tComp)}</p></div><div class="hd-btns"><button class="btn sm" data-impc>Importar</button><button class="btn sm" data-addc>+ Compras</button></div></header>
     <div class="pager"><button class="icon-btn bd" data-m="${shiftPeriod(p, -1).ym}" aria-label="Mês anterior">${icon('left')}</button><span>${p.nome} ${p.y}</span><button class="icon-btn bd" data-m="${shiftPeriod(p, 1).ym}" aria-label="Mês seguinte">${icon('right')}</button></div>
     ${t.comp.length ? Object.keys(byDay).sort().reverse().map(d => `<div class="card">${byDay[d].map(c => c.reserva ? destHtml(contaDest(c)) : `<button class="buy" data-c="${c.id}"><div class="li"><span><b>${h(dShort(d))} · ${h(pName(c))}</b>${c.mes && c.mes !== periodOf(parse(c.data)).ym ? ' <small class="pill">conta em ' + periodYM(c.mes).nome + '</small>' : ''}${pConta(c) !== pTotal(c) ? ` <small class="pill">${pConta(c) ? 'só ' + eur(pConta(c)) + ' conta: o resto' : 'não soma:'} sai de «${h(pName(db.get('purchases', c.dest)))}»</small>` : ''}</span><b>${eur(pTotal(c))}</b></div>${(c.items || []).map(i => `<div class="li sm"><span>${h(i.nome)}${i.productId ? '' : ' <small class="muted">(fora do stock)</small>'}</span><span class="muted">${qtxt(i.q)} × ${eur(i.preco)}</span></div>`).join('')}</button>`).join('')}</div>`).join('')
       : '<div class="empty"><p>Sem compras neste mês.</p></div>'}`;
@@ -497,6 +498,43 @@ function mesesOp(s) {
   return L.map(p => `<option value="${p.ym}"${p.ym === cur ? ' selected' : ''}>${p.nome} ${p.y}</option>`).join('');
 }
 // ini: { mes } para começar já com o mês a considerar (fecho do mês); { dest } = sai desse valor destinado
+// Importar uma compra (encomenda de um fornecedor passada para .json): {app:'salao-compra', data?, desc?, items:[{nome, q, preco, oferta?, chaves?, nao?, novo?}]}.
+// Cada artigo liga-se a um produto do stock: primeiro pelo nome igual, depois pelas «chaves» (todas têm de estar no nome do produto;
+// as que têm números são a cor e comparam-se palavra a palavra: 7,0 = 7.0 = 7/0) e sem nenhuma das palavras de «nao». Só liga se houver um único.
+// Os que não ligam ficam «fora do stock» com «Ligar a um produto» / «Criar produto» (com `novo` = nome, tamanho, categoria). Abre a folha da compra para rever antes de guardar.
+const corTok = t => t.replace(/[,/]/g, '.');
+const COR = /^\d+([.,/]\d+)?$/; // chave que é um número de cor (as outras procuram-se dentro do nome, ex.: «20v»)
+function achaProduto(x) {
+  const p = productByName(x.nome); if (p && !p.inativo) return p;
+  const ch = (x.chaves || []).map(c => norm(c)), nao = (x.nao || []).map(c => norm(c)); if (!ch.length) return null;
+  const ok = (p, solto) => { const t = norm(p.nome + ' ' + (p.sub || '')), junto = t.replace(/\s+/g, ''), toks = t.split(/[\s()]+/).map(corTok);
+    return ch.every(c => COR.test(c) ? toks.includes(corTok(c)) || (solto && toks.includes(corTok(c).replace(/\.0$/, ''))) : c.split('|').some(a => junto.includes(a.replace(/\s+/g, '')))) && !nao.some(c => junto.includes(c.replace(/\s+/g, ''))); };
+  const L = db.all('products').filter(p => !p.inativo);
+  let M = L.filter(p => ok(p, false)); if (!M.length) M = L.filter(p => ok(p, true));
+  return M.length === 1 ? M[0] : null;
+}
+export function importarCompra() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let d; try { d = JSON.parse(await f.text()); } catch (e) { d = null; }
+    if (!d || d.app !== 'salao-compra' || !Array.isArray(d.items) || !d.items.length) { toast('Este ficheiro não é uma compra'); return; }
+    const items = [];
+    for (const x of d.items) {
+      if (!x || !x.nome || !(+x.q > 0)) continue;
+      const p = x.fora ? null : achaProduto(x), preco = Math.max(0, +x.preco || 0), j = p && items.find(i => i.productId === p.id);
+      if (j) { j.preco = (j.q * j.preco + +x.q * preco) / (j.q + +x.q); j.q = r2(j.q + +x.q); continue; }
+      items.push(p ? { productId: p.id, nome: p.nome, q: +x.q, preco, ...(x.oferta ? { oferta: true } : {}) }
+        : { productId: null, nome: String(x.nome), q: +x.q, preco, imp: true, ...(x.oferta ? { oferta: true } : {}), ...(x.fora ? {} : { procura: (x.chaves || []).map(c => c.split('|')[0]).join(' '), novo: { nome: String(x.nome), tam: x.tam || '', cat: x.cat || '', sub: x.sub || '', ...(x.renov === false ? { renov: false } : {}) } }) });
+    }
+    if (!items.length) { toast('Esta compra não tem artigos'); return; }
+    const data = /^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? d.data : todayIso(), falta = items.filter(i => i.imp && i.novo).length;
+    addSheet('compras', null, { compra: { data, desc: d.desc || '', items } });
+    toast(items.length + ' artigos importados' + (falta ? ' · ' + falta + ' por ligar a um produto' : ''));
+  };
+  inp.click();
+}
+
 export function addSheet(kind, edit, ini) {
   if (kind === 'compras' && edit && edit.reserva) return destSheet(edit);
   let k = kind;
@@ -504,6 +542,7 @@ export function addSheet(kind, edit, ini) {
   const state = { compras: k === 'compras' && st ? st : { data: todayIso(), desc: '', items: [] }, gastos: k === 'gastos' && st ? st : { data: todayIso(), items: [] } };
   if (ini && ini.mes) for (const s of [state.compras, state.gastos]) { s.mes = ini.mes; s.mesMao = true; }
   if (ini && ini.dest) state.compras.dest = ini.dest;
+  if (ini && ini.compra) state.compras = ini.compra;
   const pn = sheet(`<div class="sh-hd">${edit ? `<h2>${k === 'compras' ? 'Editar compra' : 'Editar consumo'}</h2>` : `<div class="seg grow" role="tablist"><button role="tab" data-k="compras">Compras</button><button role="tab" data-k="gastos">Gastos</button></div>`}<button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div><div class="form" data-body></div>`);
   const body = pn.querySelector('[data-body]');
   // Pesquisa: todas as palavras têm de aparecer no nome (ou na marca/categoria); um toque num resultado junta-o logo
@@ -539,7 +578,10 @@ export function addSheet(kind, edit, ini) {
       if (L.length) { q('[data-destb]').innerHTML = `<div class="fld"><label for="a-dest">Sai do valor destinado</label><select id="a-dest">${!edit && s.dest == null ? '<option value="?" selected>Escolher…</option>' : ''}<option value=""${edit && !s.dest || s.dest === '' ? ' selected' : ''}>Nenhum (conta como despesa)</option>${L.map(x => `<option value="${x.r.id}"${s.dest === x.r.id ? ' selected' : ''}>${h(pName(x.r))} · saldo ${eur(x.saldo)}</option>`).join('')}</select><small class="hint" data-dest-h></small></div>`;
         q('#a-dest').onchange = e => { s.dest = e.target.value === '?' ? undefined : e.target.value; destH(); }; } }
     const tem = id => s.items.find(i => i.productId === id);
+    let ligar = null; // n.º do artigo importado à espera de ser ligado a um produto (próximo toque num resultado)
     const juntar = (pr, nome) => {
+      if (ligar != null && pr && s.items[ligar]) { const i = s.items[ligar]; i.productId = pr.id; i.nome = pr.nome; delete i.novo; delete i.procura; ligar = null; busca = ''; q('#a-p').value = ''; toast(pr.nome + ' ligado'); drawItems(); drawRes(); return; }
+      ligar = null;
       const ja = pr && tem(pr.id);
       if (ja) ja.q = r2((+ja.q || 0) + 1);
       else if (pr) s.items.push(C ? { productId: pr.id, nome: pr.nome, q: 1, preco: stockOf(pr.id).last || (pr.ini && +pr.ini.preco) || 0 } : { productId: pr.id, nome: pr.nome, q: 1 });
@@ -566,7 +608,7 @@ export function addSheet(kind, edit, ini) {
     const drawItems = () => {
       const el = q('[data-items]');
       el.innerHTML = s.items.length ? `<div class="card it-list">${s.items.map((i, n) => { const pr = product(i.productId), f = !C && previewFifo(i.productId, +i.q).falta;
-        return `<div class="li it-row"><span><b>${h(pr ? pr.nome : i.nome)}</b><small><span>${eur(valor(i))}</span>${C && !i.productId ? ' · fora do stock' : ''}${f ? ' · sem stock suficiente' : ''}</small></span>
+        return `<div class="li it-row"><span><b>${h(pr ? pr.nome : i.nome)}</b><small><span>${eur(valor(i))}</span>${C && i.oferta ? ' · oferta' : ''}${C && !i.productId ? ' · fora do stock' : ''}${f ? ' · sem stock suficiente' : ''}</small>${C && !i.productId && i.imp ? `<span class="it-lig"><button class="link" data-lig="${n}">${ligar === n ? 'Toca no produto na pesquisa' : 'Ligar a um produto'}</button>${i.novo ? `<button class="link" data-cria="${n}">Criar produto</button>` : ''}</span>` : ''}</span>
           <span class="it-ctl"><button class="icon-btn sm bd" data-dec="${n}" aria-label="Menos">−</button><input data-iq="${n}" inputmode="decimal" value="${qtxt(i.q)}" aria-label="Quantidade"><button class="icon-btn sm bd" data-inc="${n}" aria-label="Mais">+</button>${C ? `<input class="it-pr" data-ip="${n}" inputmode="decimal" value="${money(i.preco || 0)}" aria-label="Preço por unidade"><small class="it-eu">€</small>` : ''}<button class="icon-btn sm" data-rm="${n}" aria-label="Tirar">${icon('x', 16)}</button></span></div>`; }).join('')}</div>`
         : `<p class="muted">Ainda nada. Procura o produto e toca nele para o juntar (tocar outra vez soma mais 1).</p>`;
       const tot = r2(s.items.reduce((t, i) => t + valor(i), 0));
@@ -574,7 +616,9 @@ export function addSheet(kind, edit, ini) {
       const upd = () => { drawItems(); drawRes(); };
       el.querySelectorAll('[data-dec]').forEach(b => (b.onclick = () => { const i = s.items[+b.dataset.dec]; i.q = r2((+i.q || 0) - 1); if (i.q <= 0) s.items.splice(+b.dataset.dec, 1); upd(); }));
       el.querySelectorAll('[data-inc]').forEach(b => (b.onclick = () => { const i = s.items[+b.dataset.inc]; i.q = r2((+i.q || 0) + 1); upd(); }));
-      el.querySelectorAll('[data-rm]').forEach(b => (b.onclick = () => { s.items.splice(+b.dataset.rm, 1); upd(); }));
+      el.querySelectorAll('[data-rm]').forEach(b => (b.onclick = () => { s.items.splice(+b.dataset.rm, 1); ligar = null; upd(); }));
+      el.querySelectorAll('[data-lig]').forEach(b => (b.onclick = () => { const n = +b.dataset.lig, i = s.items[n]; ligar = n; busca = i.procura || i.nome; sel = 0; const p = q('#a-p'); p.value = busca; drawItems(); drawRes(); p.focus(); }));
+      el.querySelectorAll('[data-cria]').forEach(b => (b.onclick = () => { const i = s.items[+b.dataset.cria]; productForm(null, { novo: i.novo, onSave: pr => { i.productId = pr.id; i.nome = pr.nome; delete i.novo; delete i.procura; drawItems(); drawRes(); } }); }));
       // escrever a quantidade ou o preço só atualiza os valores (sem redesenhar a lista enquanto se escreve)
       const conta = () => { s.items.forEach((i, n) => { const r = el.querySelector(`[data-iq="${n}"]`); if (r) r.closest('.it-row').querySelector('small>span').textContent = eur(valor(i)); }); q('[data-tot]').textContent = eur(r2(s.items.reduce((t, i) => t + valor(i), 0))); destH(); };
       el.querySelectorAll('[data-iq]').forEach(x => { x.onfocus = () => x.select(); x.oninput = () => { const v = num(x.value); if (v > 0) { s.items[+x.dataset.iq].q = v; conta(); } }; });
@@ -595,7 +639,8 @@ export function addSheet(kind, edit, ini) {
     drawItems(); drawRes();
     q('[data-save]').onclick = async () => {
       if (!s.items.length) { toast('Junta pelo menos um produto'); return; }
-      if (C && s.items.some(i => !(+i.preco > 0))) { toast('Falta o preço de ' + s.items.find(i => !(+i.preco > 0)).nome); return; }
+      if (C && s.items.some(i => !(+i.preco > 0) && !i.oferta)) { toast('Falta o preço de ' + s.items.find(i => !(+i.preco > 0) && !i.oferta).nome); return; }
+      if (C) s.items.forEach(i => { delete i.imp; delete i.novo; delete i.procura; });
       if (C && (q('#a-dest') || {}).value === '?') { toast('Escolhe de que valor sai esta compra'); q('#a-dest').focus(); return; }
       if (C && !s.dest) delete s.dest;
       if (C && s.dest && !(s.desc || '').trim()) s.desc = pName(db.get('purchases', s.dest));

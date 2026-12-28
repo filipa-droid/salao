@@ -854,3 +854,4 @@ button.day-hd{width:calc(100% + 28px);border:0;min-height:34px;align-items:cente
 .dp-l{display:flex;align-items:center;gap:10px;padding:7px 0}.dp-l>span{flex:1 1 0;min-width:0}.dp-l>span b,.dp-l>span small{display:block;overflow-wrap:anywhere}.dp-l>span small{color:var(--muted)}.dp-l select{flex:0 0 51%;width:51%;min-width:0;padding-left:11px;font-size:16px;text-overflow:ellipsis}
 .dp-l select.dp-sem{outline:1.5px solid var(--lav)}
 .dp-v{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}.dp-h>b{min-width:0;overflow-wrap:anywhere}.dp-c .dp-v{font-size:15px;gap:6px;flex:none}.dp-c .dp-v .fe-in input{width:98px!important;flex:0 0 98px;min-width:0;text-align:right}.dp-arr{width:100%;margin-bottom:12px}.dp-c .hint .link{display:inline;padding:0 0 0 6px;width:auto}
+.it-lig{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:2px}.it-lig .link{font-size:13px}
