@@ -1,7 +1,7 @@
 // Arranque e navegação
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { $, h, icon, toast, enhanceDates, autoGrow } from './util.js';
+import { $, h, icon, toast, enhanceDates, autoGrow, NAO_GUARDOU } from './util.js';
 import * as agenda from './agenda.js';
 import * as clientes from './clientes.js';
 import * as menu from './menu.js';
@@ -72,6 +72,8 @@ function pintaLado() {
   sd.querySelectorAll('[data-to]').forEach(b => (b.onclick = () => go(b.dataset.to)));
 }
 
+// uma gravação que falhe nunca passa em silêncio
+window.addEventListener('unhandledrejection', e => { console.error(e.reason); const r = e.reason; if (!r || r instanceof DOMException || /base de dados|interrompida/.test(r.message || '')) toast(NAO_GUARDOU); });
 async function start() {
   $('#tabs').innerHTML = [['menu', 'Menu', 'menu'], ['agenda', 'Agenda', 'agenda/dia'], ['clientes', 'Clientes', 'clientes']]
     .map(([k, l, to]) => `<button data-tab="${k}" data-to="${to}">${icon(k)}<span>${l}</span></button>`).join('');

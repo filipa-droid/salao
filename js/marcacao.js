@@ -4,7 +4,7 @@ import * as M from './model.js';
 import { newClientForm, renderFicha } from './clientes.js';
 import { depoisDeMarcar } from './espera.js';
 import { go } from './app.js';
-import { enhanceDates, h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox } from './util.js';
+import { enhanceDates, h, icon, sheet, sheetHead, toast, todayIso, addIso, parse, iso, addDays, toMin, toHM, dLong, durTxt, money, num, eur, norm, confirmBox, aoGuardar } from './util.js';
 
 function timeOpts(sel, incEnd) {
   const s = db.settings(); let o = '';
@@ -47,6 +47,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   // itens: serviços já escolhidos (ex.: o que a cliente da lista de espera quer); o valor entra ao abrir, com os preços dela
   if (itens && itens.length && !edit && !copia) b.items = itens.map(i => ({ serviceId: i.serviceId || '', nome: i.nome, dur: +i.dur || 30, preco: 0 }));
   if (!b.items.length) b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 });
+  const est0 = b.estado, data0 = edit && (db.get('bookings', edit.id) || edit).data; // como estava ao abrir
   const st = { rep: '', ate: addIso(b.data, 91) };
   // marcação já paga: tudo editável (pessoa, serviços, valores, duração, dia); a data do pagamento não muda
   const pg = edit && edit.pago, somaIt = () => b.items.reduce((t, i) => t + (+i.preco || 0), 0);
@@ -196,14 +197,15 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
   const rep = q('#f-rep'); if (rep) { let auto = q('#f-ate').value; rep.onchange = () => { q('[data-atebox]').hidden = !rep.value; const a = q('#f-ate'); if (a.value === auto) { a.value = auto = ateDef(rep.value); a.dispatchEvent(new Event('change')); } }; }
   const gb = q('[data-goblock]'); if (gb) gb.onclick = () => { pn.close(); blockForm({ data: q('#f-data').value, inicio: q('#f-hora').value }); };
 
-  q('[data-save]').onclick = async () => {
+  aoGuardar(q('[data-save]'), async () => {
     if (!b.clientId) { toast('Escolhe ou cria a cliente'); q('#f-cli') && q('#f-cli').focus(); return; }
     const cb = M.client(b.clientId);
     if (!edit && !passada && M.bl(cb) && !(await confirmBox(`${cb.nome} está na blacklist${cb.blacklist.motivo ? ' (' + cb.blacklist.motivo + ')' : ''}. Marcar mesmo assim?`, 'Marcar mesmo assim', true))) return;
     b.items = b.items.filter(i => i.serviceId || i.nome);
     if (!b.items.length) { b.items.push({ serviceId: '', nome: '', dur: 30, preco: 0 }); itemsBox(); toast('Escolhe pelo menos um serviço'); return; }
     b.items.forEach(i => { delete i.outro; delete i.semValor; delete i.normal; i.dur = +i.dur || 30; i.preco = +i.preco || 0; });
-    b.data = q('#f-data').value || todayIso(); b.inicio = q('#f-hora').value; M.acertaHoras(b); M.acertaPessoas(b);
+    if (!q('#f-data').value) { toast('Escolhe o dia'); return; }
+    b.data = q('#f-data').value; b.inicio = q('#f-hora').value; M.acertaHoras(b); M.acertaPessoas(b);
     if (passada) {
       const e = est.value;
       if (b.data > todayIso() && !(await confirmBox('Este dia ainda não passou. Adicionar mesmo assim?', 'Adicionar'))) return;
@@ -220,7 +222,13 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       M.poeDia(b.pago, q('#f-pdat').value, b.data);
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
-    const agora = edit && db.get('bookings', edit.id); if (agora) { if (agora.gasto) b.gasto = agora.gasto; else delete b.gasto; } // pode ter mudado no outro aparelho
+    // o que este formulário não edita pode ter mudado entretanto (no outro aparelho): fica o mais recente
+    const agora = edit && db.get('bookings', edit.id);
+    if (agora) {
+      for (const k of ['gasto', 'lembrete', 'oculta', 'desm', 'serie', 'separado']) if (agora[k] !== undefined) b[k] = agora[k]; else delete b[k];
+      if (!pg && agora.pago) { b.pago = agora.pago; b.estado = agora.estado; }
+      else if (agora.estado !== est0) b.estado = agora.estado;
+    }
     const antes = edit && db.get('bookings', edit.id), mudouDia = !passada && (!antes || antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId);
     // mudou de dia, hora ou pessoa: o lembrete que já foi (com a data antiga) deixa de valer
     if (antes && (antes.data !== b.data || antes.inicio !== b.inicio || antes.clientId !== b.clientId)) delete b.lembrete;
@@ -234,7 +242,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     } else {
       await db.put('bookings', b);
       if (serieTodas) { // mesma mudança nas outras da série: pessoa, serviços, hora, notas e o mesmo desvio de dias
-        const delta = Math.round((parse(b.data) - parse(edit.data)) / 864e5); let n = 0;
+        const delta = Math.round((parse(b.data) - parse(data0)) / 864e5); let n = 0;
         for (const x of serieAbertas(edit)) {
           if (x.id === b.id) continue;
           if (delta || x.inicio !== b.inicio || x.clientId !== b.clientId) delete x.lembrete;
@@ -250,7 +258,7 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
     pn.close();
     if (onSave) onSave(b);
     if (mudouDia && b.estado !== 'cancelada') depoisDeMarcar(b);
-  };
+  });
   cliBox(); famBox(); if (itens && itens.length && !edit && !copia) refreshItems(); else itemsBox();
   return pn;
 }
@@ -308,14 +316,14 @@ export function blockForm({ data, inicio, edit, copia, excluir } = {}) {
     <button class="btn primary big" data-save>Guardar bloqueio</button>${edit ? '<button class="btn" data-copy>Copiar</button><button class="btn danger-ghost" data-del>Tirar bloqueio</button>' : ''}</div>`);
   const q = s => pn.querySelector(s);
   q('#b-rep').onchange = () => { const r = q('#b-rep').value; q('[data-ate]').hidden = !r; q('[data-dlab]').textContent = r === 'diario' ? 'De' : 'Dia'; q('[data-ateh]').textContent = r === 'diario' ? '(inclusive)' : '(vazio = sempre)'; };
-  q('[data-save]').onclick = async () => {
-    const o = Object.assign(k, { motivo: q('#b-mot').value.trim(), data: q('#b-data').value || todayIso(), inicio: q('#b-ini').value, fim: q('#b-fim').value, rep: q('#b-rep').value, ate: q('#b-ate').value || '' });
+  aoGuardar(q('[data-save]'), async () => {
+    const o = Object.assign({}, k, { motivo: q('#b-mot').value.trim(), data: q('#b-data').value || k.data, inicio: q('#b-ini').value, fim: q('#b-fim').value, rep: q('#b-rep').value, ate: q('#b-ate').value || '' });
     if (toMin(o.fim) <= toMin(o.inicio)) { toast('A hora de fim tem de ser depois do início'); return; }
     if (o.rep === 'diario' && !o.ate) { toast('Escolhe até que dia'); return; }
     if (o.ate && o.ate < o.data) { toast('O «Até» tem de ser depois do primeiro dia'); return; }
     if (excluir) { excluir.k.excl = [...new Set([...(excluir.k.excl || []), excluir.dia])]; await db.put('blocks', excluir.k); }
-    await db.put('blocks', o); toast('Agenda bloqueada'); pn.close();
-  };
+    await db.put('blocks', o); toast(edit ? 'Bloqueio alterado' : 'Agenda bloqueada'); pn.close();
+  });
   const cp = q('[data-copy]'); if (cp) cp.onclick = () => { M.copiar('blk', k); pn.close(); toast('Copiado. Vai ao dia e toca em Colar'); go(location.hash.slice(2), true); };
   const dl = q('[data-del]');
   if (dl) dl.onclick = async () => { if (await confirmBox('Tirar este bloqueio' + (k.rep ? ' (todas as repetições)' : '') + '?', 'Tirar', true)) { await db.del('blocks', k.id); toast('Bloqueio tirado'); pn.close(); } };

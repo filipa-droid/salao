@@ -165,7 +165,9 @@ export function sheet(html, { onClose, wide, livre } = {}) {
   root.appendChild(wrap);
   const pn = wrap.lastElementChild;
   enhanceDates(pn); autoGrow(pn);
-  const close = () => { if (!wrap.isConnected) return; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
+  let fechada = false; // a fechar (220 ms): um segundo clique já não conta (repetia o «Guardar»)
+  wrap.addEventListener('click', e => { if (fechada) { e.stopPropagation(); e.preventDefault(); } }, true);
+  const close = () => { if (fechada || !wrap.isConnected) return; fechada = true; wrap.classList.remove('on'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); };
   pn.close = close;
   let mexido = false, aPerguntar = false;
   const escreveu = e => { if (!e.target.matches('[type=search], #a-p')) mexido = true; }; // as pesquisas não contam
@@ -209,6 +211,15 @@ if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
   const w = [...document.querySelectorAll('#sheets > .sheet.on')].pop();
   if (w && w.tentar) { e.preventDefault(); w.tentar(); }
 });
+// Botão de guardar: enquanto grava não aceita outro clique; se falhar, avisa e a janela fica aberta com tudo escrito
+export const NAO_GUARDOU = 'Não ficou guardado. Tenta outra vez; se continuar, fecha e abre a app.';
+export function aoGuardar(bt, fn) {
+  let corre = false;
+  bt.onclick = async () => {
+    if (corre) return; corre = true;
+    try { await fn(); } catch (e) { console.error(e); toast(NAO_GUARDOU); } finally { corre = false; }
+  };
+}
 export const sheetHead = t => `<div class="sh-hd"><h2>${h(t)}</h2><button class="icon-btn" data-close aria-label="Fechar">${icon('x')}</button></div>`;
 
 export function confirmBox(msg, okTxt = 'Confirmar', danger = false, noTxt = 'Cancelar') {

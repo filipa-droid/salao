@@ -7,7 +7,7 @@ export const STORES = ['settings', 'clients', 'services', 'bookings', 'blocks', 
 let dbp = null;
 function open() {
   if (dbp) return dbp;
-  dbp = abrir(DB_VERSION).catch(e => {
+  const p = dbp = comPrazo(abrir(DB_VERSION).catch(e => {
     // Base já aberta antes por uma versão mais recente da app: abre-a tal como está (sem perder dados)
     if (e && e.name === 'VersionError') return abrir();
     throw e;
@@ -15,8 +15,39 @@ function open() {
     // Se faltar alguma store, sobe a versão só o necessário para a criar
     if (STORES.every(s => db.objectStoreNames.contains(s))) return db;
     const v = db.version + 1; db.close(); return abrir(v);
-  });
-  return dbp;
+  }).then(db => {
+    // o sistema pode fechar a ligação com a app aberta (Mac em suspensão, pouca memória): a seguinte abre outra
+    const solta = () => { if (dbp === p) dbp = null; };
+    db.onclose = solta; db.onversionchange = () => { db.close(); solta(); };
+    return db;
+  }), 20000);
+  p.catch(() => { if (dbp === p) dbp = null; }); // não fica presa a uma abertura que falhou
+  return p;
+}
+const comPrazo = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('A base de dados não responde.')), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
+// Corre fn(base). Se a ligação tiver caído, abre outra e repete (gravar duas vezes o mesmo registo não faz mal).
+const SEM_REPETIR = ['DataCloneError', 'DataError', 'QuotaExceededError', 'ConstraintError'];
+async function comBase(fn, ms = 15000) {
+  for (let n = 0; ; n++) {
+    let p = null;
+    try { p = open(); const r = await comPrazo(p.then(fn), ms + 20000 * !n); await repoe(); return r; }
+    catch (e) {
+      if (n >= 3 || (e && SEM_REPETIR.includes(e.name))) throw e || new Error('A gravação foi interrompida.');
+      if (dbp === p) dbp = null;
+      p.then(d => { try { d.close(); } catch (x) {} }, () => {});
+      await new Promise(r => setTimeout(r, [0, 300, 1200][n]));
+    }
+  }
+}
+// Registos que não se conseguiram gravar: o objeto em memória pode já ter a alteração; quando a base voltar, fica o que está gravado
+const porRepor = new Map();
+async function repoe() {
+  if (!porRepor.size) return;
+  const L = [...porRepor.values()]; porRepor.clear();
+  for (const { s, o } of L) try {
+    const v = await tx1(await open(), s, 'readonly', st => req(st.get(o.id)));
+    if (get(s, o.id) === o && v) { for (const k of Object.keys(o)) delete o[k]; Object.assign(o, v); }
+  } catch (e) { porRepor.set(s + '/' + o.id, { s, o }); }
 }
 function abrir(v) {
   return new Promise((resolve, reject) => {
@@ -25,22 +56,23 @@ function abrir(v) {
       const db = r.result;
       for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: 'id' });
     };
-    r.onsuccess = () => { const db = r.result; db.onversionchange = () => db.close(); resolve(db); };
+    r.onsuccess = () => { const db = r.result; resolve(db); };
     r.onerror = () => reject(r.error);
     r.onblocked = () => {};
   });
 }
 
-function tx(store, mode, fn) {
-  return open().then(db => new Promise((resolve, reject) => {
+const tx = (store, mode, fn) => comBase(db => tx1(db, store, mode, fn));
+function tx1(db, store, mode, fn) {
+  return new Promise((resolve, reject) => {
     const t = db.transaction(store, mode);
     const s = t.objectStore(store);
     let out;
-    Promise.resolve(fn(s)).then(v => { out = v; });
+    Promise.resolve(fn(s)).then(v => { out = v; }, () => {}); // o erro chega por onerror/onabort
     t.oncomplete = () => resolve(out);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error);
-  }));
+  });
 }
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
@@ -56,7 +88,9 @@ export const get = (s, id) => all(s).find(x => x.id === id) || null;
 export async function put(s, obj) {
   if (!obj.id) obj.id = uid();
   obj.updatedAt = Date.now();
-  await tx(s, 'readwrite', st => req(st.put(obj)));
+  porRepor.delete(s + '/' + obj.id);
+  try { await tx(s, 'readwrite', st => req(st.put(obj))); }
+  catch (e) { if (get(s, obj.id) === obj) porRepor.set(s + '/' + obj.id, { s, o: obj }); throw e; }
   const a = cache[s] || (cache[s] = []);
   const i = a.findIndex(x => x.id === obj.id);
   if (i >= 0) a[i] = obj; else a.push(obj);
@@ -84,13 +118,12 @@ export async function applyRemote(puts, dels) {
   const tombs = new Map([...all('apagados'), ...(puts.apagados || [])].map(x => [x.id, x]));
   for (const s in puts) if (s !== 'apagados') puts[s] = puts[s].filter(o => { const c = get(s, o.id); return !c || (c.updatedAt || 0) <= (o.updatedAt || 0); });
   for (const s in dels) if (s !== 'apagados') dels[s] = dels[s].filter(id => { const c = get(s, id), k = tombs.get(s + '/' + id); return !c || !k || (c.updatedAt || 0) <= k.at; });
-  const db = await open();
-  await new Promise((resolve, reject) => {
+  await comBase(db => new Promise((resolve, reject) => {
     const t = db.transaction(STORES, 'readwrite');
     for (const s in puts) { const st = t.objectStore(s); for (const o of puts[s]) st.put(o); }
     for (const s in dels) { const st = t.objectStore(s); for (const id of dels[s]) st.delete(id); }
     t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
-  });
+  }), 60000);
   for (const s in puts) {
     const a = cache[s] || (cache[s] = []);
     for (const o of puts[s]) { const i = a.findIndex(x => x.id === o.id);
@@ -143,12 +176,11 @@ export function exportData() {
 }
 export async function importData(data) {
   if (!data || data.app !== 'salao' || !data.dados) throw new Error('Este ficheiro não é uma cópia da app.');
-  const db = await open();
-  await new Promise((resolve, reject) => {
+  await comBase(db => new Promise((resolve, reject) => {
     const t = db.transaction(STORES, 'readwrite');
     for (const s of STORES) { const st = t.objectStore(s); st.clear(); for (const o of data.dados[s] || []) st.put(o); }
-    t.oncomplete = resolve; t.onerror = () => reject(t.error);
-  });
+    t.oncomplete = resolve; t.onerror = () => reject(t.error); t.onabort = () => reject(t.error);
+  }), 60000);
   await load();
   changed();
 }

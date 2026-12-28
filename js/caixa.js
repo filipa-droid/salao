@@ -1,7 +1,7 @@
 // Ações de uma marcação e caixa (receber pagamento)
 import * as db from './db.js';
 import * as M from './model.js';
-import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, toMin, confirmBox, todayIso } from './util.js';
+import { h, icon, sheet, sheetHead, toast, eur, money, num, dLong, toHM, toMin, confirmBox, todayIso, aoGuardar } from './util.js';
 import { bookingForm, escolhaSerie, serieAbertas } from './marcacao.js';
 import { go } from './app.js';
 import * as SR from './series.js';
@@ -154,7 +154,7 @@ export function caixa(b, resto, editar) {
   const diaH = () => { q('[data-dia-h]').textContent = dia() !== b.data ? 'A marcação é de ' + dLong(b.data) + ', mas o valor conta na caixa de ' + dLong(dia()) + '.' : ''; };
   q('#cx-dia').addEventListener('change', diaH); diaH();
   q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
-  q('[data-pay]').onclick = async () => {
+  aoGuardar(q('[data-pay]'), async () => {
     const falta = [...pn.querySelectorAll('[data-k],[data-jx]')].find(x => !x.value.trim());
     if (falta) { toast('Escreve o valor de ' + (falta.dataset.k != null ? it[+falta.dataset.k].nome : (([j, k]) => J[j].it[k].nome)(falta.dataset.jx.split(':').map(Number)))); falta.focus(); return; }
     if (ant) {
@@ -184,6 +184,6 @@ export function caixa(b, resto, editar) {
     if (resto) await db.put('bookings', resto);
     toast('Recebido ' + eur(tot()) + ' · ' + p.metodo + (Jon.length ? ' (' + (Jon.length + 1) + ' marcações)' : '')); pn.close();
     if (resto) caixa(resto); // segue para quem falta pagar
-  };
+  });
   upd();
 }
