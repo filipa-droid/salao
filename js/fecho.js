@@ -84,7 +84,7 @@ export function renderFecho(el, [ym, fase]) {
   todos('[data-ne]', b => (b.onclick = () => expForm(null, b.dataset.ne, maOf(p))));
   todos('[data-ng]', b => (b.onclick = () => S.addSheet('gastos', null, { mes: ym })));
   // 3 Encomendas
-  todos('[data-enc]', b => (b.onclick = () => S.encomendaSheet({ mes: ym })));
+  todos('[data-enc]', b => (b.onclick = () => go('encomendas/' + ym)));
   todos('[data-nc]', b => (b.onclick = () => S.addSheet('compras', null, { mes: ym })));
   todos('[data-c]', b => (b.onclick = () => S.addSheet('compras', db.get('purchases', b.dataset.c))));
   // 4 Fechar
@@ -128,7 +128,7 @@ function fDesp({ F, agora, aviso, seguinte }) {
 function fEnc({ F, agora, aviso, seguinte }) {
   return `<div class="card hero"><small>Encomendas e compras (despesas variáveis)</small><b class="big">${eur(agora.enc)}</b><small class="muted">${F.comp.length} ${F.comp.length === 1 ? 'compra' : 'compras'} a contar em ${h(F.nome.toLowerCase())}</small></div>
     ${aviso}
-    <div class="card"><h3>1. Faz as encomendas</h3><p class="hint">A lista do que falta para chegar ao stock base. Podes sair da app e voltar depois: o fecho fica aqui.</p><button class="btn" data-enc>Ver o que falta encomendar</button></div>
+    <div class="card"><h3>1. Faz as encomendas</h3><p class="hint">As sugestões pelo que está baixo em stock e pelo consumo. Podes sair da app e voltar depois: o fecho fica aqui.</p><button class="btn" data-enc>Ver o que falta encomendar</button></div>
     <div class="card"><h3>2. Regista quanto pagaste</h3><p class="hint">Entra no stock e conta em ${h(F.nome.toLowerCase())}, mesmo que a data já seja do mês seguinte.</p>
       ${F.comp.map(c => `<button class="li btnli" data-c="${c.id}"><span><b>${h(S.pName(c))}</b><small>${h(dShort(c.data))}${(c.items || []).length > 1 ? ' · ' + c.items.length + ' produtos' : ''}</small></span><span>${eur(S.pTotal(c))} ›</span></button>`).join('') || '<p class="muted">Ainda nenhuma compra neste mês.</p>'}
       <button class="btn" data-nc>+ Registar compra</button></div>

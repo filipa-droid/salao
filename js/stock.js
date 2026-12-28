@@ -79,8 +79,6 @@ export const emStock = p => Math.max(0, Math.round((stockOf(p.id).q - usoOf(p)) 
 const usoTxt = p => usoOf(p) ? ` + ${qtxt(usoOf(p))} a uso` : '';
 // Baixo em stock: menos unidades fechadas do que o stock mínimo (mínimo 1 → avisa quando chega a 0)
 export const isLow = p => renov(p) && emStock(p) < (p.min == null ? 1 : +p.min);
-// Encomenda: o que falta para chegar ao stock base (só produtos renováveis com stock base)
-export const faltaBase = p => (renov(p) && +p.base > 0 ? Math.max(0, Math.ceil(+p.base - emStock(p))) : 0);
 export const precoUn = p => { const s = stockOf(p.id); return s.last || (p.ini && +p.ini.preco) || s.medio || 0; };
 export const lowList = () => products().filter(isLow);
 // Valor que um consumo vai gastar agora (FIFO), para a pré-visualização no formulário
@@ -101,9 +99,9 @@ export function monthTotals(p) {
 }
 
 // ---------- Partes comuns ----------
-const TABS = [['stock', 'Stock'], ['compras', 'Compras'], ['consumos', 'Consumos']];
-const tabs = on => `<div class="seg" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${k === on ? 'on' : ''}" data-tab-to="${k}">${l}</button>`).join('')}</div>`;
-function wireCommon(el) {
+const TABS = [['stock', 'Stock'], ['encomendas', 'Encomendas'], ['compras', 'Compras'], ['consumos', 'Consumos']];
+export const tabs = on => `<div class="seg" role="tablist">${TABS.map(([k, l]) => `<button role="tab" class="${k === on ? 'on' : ''}" data-tab-to="${k}">${l}</button>`).join('')}</div>`;
+export function wireCommon(el) {
   const b = el.querySelector('[data-back]'); if (b) b.onclick = back;
   el.querySelectorAll('[data-tab-to]').forEach(x => (x.onclick = () => go(x.dataset.tabTo, true)));
   el.querySelectorAll('[data-addc]').forEach(x => (x.onclick = () => addSheet('compras')));
@@ -133,7 +131,7 @@ export function renderStock(el) {
     <div class="card tbl" data-tbl></div>` : `<div class="empty"><p>Ainda não tens produtos no stock.</p><p>Cria os produtos que usas (tintas, oxidantes, tratamentos…) com a quantidade que tens agora. Depois as compras somam e os consumos tiram.</p></div>`}
     <div class="row-btns"><button class="btn big" data-newp>+ Novo produto</button><button class="btn big" data-linha>+ Coloração (vários números)</button></div>
     ${semTam().length ? `<button class="btn big" data-tams>Tamanhos por preencher (${semTam().length})</button>` : ''}
-    ${list.length ? '<button class="btn big primary enc-bt" data-enc>Fazer encomenda (até ao stock base)</button>' : ''}
+    ${list.length ? '<button class="btn big primary enc-bt" data-enc>Encomendas</button>' : ''}
     <div class="row-btns">${list.length ? '<button class="btn big" data-contar>Contar stock</button>' : ''}<button class="btn big" data-imp>Importar produtos</button></div>
     ${inativos().length ? `<button class="link" data-inat>Produtos inativos (${inativos().length})</button>` : ''}`;
   wireCommon(el);
@@ -146,7 +144,7 @@ export function renderStock(el) {
     pn.querySelectorAll('[data-ra]').forEach(b => (b.onclick = async () => { const p = product(b.dataset.ra); delete p.inativo; await db.put('products', p); toast(p.nome + ' voltou à lista'); b.closest('.li').remove(); }));
   };
   const tm = el.querySelector('[data-tams]'); if (tm) tm.onclick = tamanhosSheet;
-  const ec = el.querySelector('[data-enc]'); if (ec) ec.onclick = () => encomendaSheet();
+  const ec = el.querySelector('[data-enc]'); if (ec) ec.onclick = () => go('encomendas');
   const ct = el.querySelector('[data-contar]'); if (ct) ct.onclick = () => contarSheet(products().filter(p => stCat === 'Tudo' || (p.cat || 'Sem categoria') === stCat), stCat === 'Tudo' ? 'Todos os produtos' : stCat);
   const tbl = el.querySelector('[data-tbl]');
   if (!tbl) return;
@@ -194,44 +192,6 @@ function tamanhosSheet() {
     for (const x of F) { const p = product(x.i.dataset.tp); if (p) { p.tam = x.tam; await db.put('products', p); } }
     pn.close(); toast(F.length + (F.length === 1 ? ' tamanho guardado' : ' tamanhos guardados'));
   };
-}
-
-// ---------- Encomenda ----------
-// Lista do que falta para completar o stock base, por marca. Dá para mudar as quantidades e copiar ou partilhar a lista.
-export function encomendaSheet(ini) {
-  const L = products().filter(p => faltaBase(p) > 0), semBase = products().filter(p => renov(p) && !(+p.base > 0)).length;
-  const q = {}; L.forEach(p => (q[p.id] = faltaBase(p)));
-  const marcas = [...new Set(L.map(p => p.sub || p.cat || 'Outros'))];
-  const de = m => L.filter(p => (p.sub || p.cat || 'Outros') === m);
-  // Não renováveis que já se usaram: não se encomendam, mas ficam em nota (vão acabar e ser substituídos por outro)
-  const ultUso = {}; for (const c of consumptions()) for (const i of c.items || []) if (i.productId && !(ultUso[i.productId] >= c.data)) ultUso[i.productId] = c.data;
-  const NR = products().filter(p => !renov(p) && ultUso[p.id]).sort((a, b) => stockOf(a.id).q - stockOf(b.id).q || ordemNome(a.nome, b.nome));
-  const notaNR = NR.length ? `<div class="card enc-nr"><h3>Nota · não renováveis em uso</h3><p class="hint">Não entram na encomenda. Vão acabar: pensa no produto que os vai substituir.</p>${NR.map(p => `<button class="li btnli" data-nr="${p.id}"><span><b>${h(p.nome)}</b><small>${h(catKey(p))} · usado a ${h(dShort(ultUso[p.id]))}</small></span><span class="${stockOf(p.id).q ? '' : 'red'}">${stockOf(p.id).q ? qtxt(emStock(p)) + ' em stock' + (usoOf(p) ? ' + ' + qtxt(usoOf(p)) + ' a uso' : '') : 'acabou'}</span></button>`).join('')}</div>` : '';
-  const pn = sheet(sheetHead('Encomenda') + `<div class="form">
-    ${L.length ? `<p class="muted">O que falta para chegar ao stock base de cada produto (conta só as unidades fechadas). Podes mudar as quantidades.</p>
-    ${marcas.map(m => `<div class="card"><div class="ghd">${h(m)}</div>${de(m).map(p => `<div class="li enc-row"><span><b>${h(p.nome)}</b><small>Tem ${qtxt(emStock(p))} · base ${qtxt(p.base)}${precoUn(p) ? ' · ' + eur(precoUn(p)) + '/un.' : ''}</small></span><input data-eq="${p.id}" inputmode="numeric" value="${q[p.id]}" aria-label="Quantidade de ${h(p.nome)}"></div>`).join('')}</div>`).join('')}
-    <p class="enc-tot" data-etot></p>
-    <div class="row-btns"><button class="btn primary big" data-ecp>Copiar lista</button>${navigator.share ? '<button class="btn big" data-esh>Partilhar</button>' : ''}</div>
-    <button class="btn" data-ereg>Já encomendei: registar nas compras</button>`
-    : '<p class="ok-line">Todos os produtos estão no stock base. Não há nada para encomendar.</p>'}
-    ${notaNR}
-    ${semBase ? `<p class="hint">${semBase} ${semBase === 1 ? 'produto não tem' : 'produtos não têm'} stock base definido e não ${semBase === 1 ? 'entra' : 'entram'} na encomenda (defines no produto › Editar).</p>` : ''}</div>`, { livre: true });
-  pn.querySelectorAll('[data-nr]').forEach(b => (b.onclick = () => { pn.close(); go('produto/' + b.dataset.nr); }));
-  if (!L.length) return;
-  const tot = () => { let n = 0, v = 0; L.forEach(p => { n += q[p.id]; v += q[p.id] * precoUn(p); }); pn.querySelector('[data-etot]').innerHTML = `<b>${n} ${n === 1 ? 'unidade' : 'unidades'}</b>${v ? ' · cerca de ' + eur(v) : ''}`; };
-  pn.querySelectorAll('[data-eq]').forEach(i => (i.oninput = () => { q[i.dataset.eq] = Math.max(0, Math.round(num(i.value)) || 0); tot(); }));
-  tot();
-  const texto = () => 'Encomenda ' + new Date().toLocaleDateString('pt-PT') + '\n' + marcas.map(m => {
-    const it = de(m).filter(p => q[p.id] > 0); return it.length ? '\n' + m + '\n' + it.map(p => `- ${p.nome}${p.tam ? ' (' + p.tam + ')' : ''}: ${q[p.id]}`).join('\n') : '';
-  }).join('') + '\n';
-  pn.querySelector('[data-ecp]').onclick = async () => { (await import('./lembretes.js')).copiar(texto()); toast('Lista copiada'); };
-  // passa as quantidades para uma compra nova, com o último preço de cada produto, para corrigir
-  pn.querySelector('[data-ereg]').onclick = () => {
-    const items = L.filter(p => q[p.id] > 0).map(p => ({ productId: p.id, nome: p.nome, q: q[p.id], preco: precoUn(p) || 0 }));
-    if (!items.length) { toast('Não há nada para registar'); return; }
-    pn.close(); addSheet('compras', null, Object.assign({}, ini, { items }));
-  };
-  const sh = pn.querySelector('[data-esh]'); if (sh) sh.onclick = () => navigator.share({ title: 'Encomenda', text: texto() }).catch(() => {});
 }
 
 export function renderProduto(el, [id]) {

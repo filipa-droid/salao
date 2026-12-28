@@ -7,6 +7,7 @@ import * as clientes from './clientes.js';
 import * as menu from './menu.js';
 import * as rel from './relatorios.js';
 import * as stock from './stock.js';
+import { renderEncomendas } from './encomendas.js';
 import * as contab from './contab.js';
 import * as fecho from './fecho.js';
 import * as series from './series.js';
@@ -26,6 +27,7 @@ const ROUTES = {
   definicoes: el => menu.renderDefinicoes(el),
   relatorios: (el, p) => rel.render(el, p),
   stock: el => stock.renderStock(el),
+  encomendas: (el, p) => renderEncomendas(el, p),
   produto: (el, p) => stock.renderProduto(el, p),
   compras: (el, p) => (p[0] === 'mes' ? stock.renderCompraMes(el, p.slice(1)) : stock.renderCompras(el)),
   consumos: (el, p) => (p[0] === 'mes' ? stock.renderConsumoMes(el, p.slice(1)) : stock.renderConsumos(el)),

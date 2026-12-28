@@ -844,3 +844,5 @@ button.day-hd{width:calc(100% + 28px);border:0;min-height:34px;align-items:cente
 /* teclado do iPhone aberto: as janelas cabem no que se vê acima dele (util.js) */
 #sheets.kb .sheet{top:var(--vv-t);bottom:auto;height:var(--vv-h)}
 #sheets.kb .sheet-pn{max-height:calc(100% - env(safe-area-inset-top, 0px) - 8px);padding-bottom:18px}
+.en-q{flex:none;display:flex;align-items:center;gap:2px}.en-q>b{min-width:22px;text-align:center}.en-q button:disabled{opacity:.35}
+.en-l .btnli>span{flex:1 1 0;min-width:0;white-space:normal;overflow-wrap:anywhere}.en-l .btnli small{white-space:normal}.en-l.ok .btnli{opacity:.6}.fc-dias .ghd+.fc-dia{border-top:0}

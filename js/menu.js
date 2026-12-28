@@ -22,6 +22,7 @@ export function menuHtml() {
       ${it('relatorios', '', 'Relatórios', 'relatorios/mes', { sub: 1 })}
       ${it('despesas', '', 'Despesas gerais', 'despesas', { sub: 1 })}
       ${it('stock', 'box', 'Gestão de Stock', 'stock')}
+      ${it('encomendas', '', 'Encomendas', 'encomendas', { sub: 1 })}
       ${it('compras', '', 'Compras', 'compras', { sub: 1 })}
       ${it('consumos', '', 'Consumos', 'consumos', { sub: 1 })}
       ${it('notas', 'note', 'Notas', 'notas')}
