@@ -5,7 +5,7 @@ import * as db from './db.js';
 import * as M from './model.js';
 import * as S from './stock.js';
 import { h, icon, eur, num, money, toast, confirmBox, todayIso, dShort, dWeek, periodYM } from './util.js';
-import { caixaSheet, caixaDe } from './fechocaixa.js';
+import { caixaSheet } from './fechocaixa.js';
 import { buildFecho, tots, closings, expForm, maOf } from './contab.js';
 import { go, back } from './app.js';
 
@@ -71,7 +71,7 @@ export function renderFecho(el, [ym, fase]) {
   todos('[data-go]', b => (b.onclick = () => go(b.dataset.go)));
   const ok = q('[data-ok]'); if (ok) ok.onclick = async () => { await muda(ym, x => { x.ok[k] = agora[k]; }); go('fecho/' + ym + '/' + (n + 2), true); };
   // 1 Faturação
-  todos('[data-dia]', b => (b.onclick = () => caixaSheet(caixaDe(b.dataset.dia))));
+  todos('[data-dia]', b => (b.onclick = () => caixaSheet(b.dataset.dia)));
   todos('[data-visto]', b => (b.onclick = () => muda(ym, x => { if (b.getAttribute('aria-pressed') === 'true') delete x.dias[b.dataset.visto]; else x.dias[b.dataset.visto] = +b.dataset.v; })));
   const pa = q('#fc-a'), pb = q('#fc-b');
   if (pa) pa.onchange = pb.onchange = () => {
@@ -94,7 +94,7 @@ export function renderFecho(el, [ym, fase]) {
 // Dias com pagamentos, tips ou marcações por receber, com o valor de cada um
 function diasDe(F, st) {
   const D = {}, dia = x => D[x] = D[x] || { v: 0, n: 0, tips: 0, pend: 0 }, hoje = todayIso();
-  st.pagas.forEach(b => { const x = dia(b.data); x.v += M.paidValue(b); x.n++; });
+  st.pagas.forEach(b => { const x = dia(M.diaPago(b)); x.v += M.paidValue(b); x.n++; });
   st.lTips.forEach(t => { const x = dia(t.data); x.v += t.valor; x.tips += t.valor; });
   st.list.forEach(b => { if (!b.pago && b.estado !== 'falta' && b.estado !== 'cancelada' && b.data <= hoje) dia(b.data).pend++; });
   return Object.keys(D).sort().map(k => Object.assign(D[k], { data: k, v: r2(D[k].v) }));

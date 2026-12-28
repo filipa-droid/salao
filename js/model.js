@@ -230,6 +230,10 @@ export function acertaHoras(b) {
 export const bDur = b => Math.max(0, ...itemHoras(b.items).map(x => x[1])) || 30;
 export const bEnd = b => toMin(b.inicio) + bDur(b);
 export const bServ = b => juntaServ((b.items || []).map(i => i.nome));
+// Dia em que o pagamento conta: o da marcação, ou outro se foi recebido noutro dia (pago.dia, só gravado quando é diferente)
+export const diaPago = b => (b.pago && b.pago.dia) || b.data;
+export const pagasEm = (a, b = a) => bookings().filter(x => x.pago && active(x) && inRange(diaPago(x), a, b));
+export const poeDia = (pago, dia, data) => { if (dia && dia !== data) pago.dia = dia; else delete pago.dia; return pago; };
 export const paidValue = b => (b.pago ? +b.pago.total || 0 : 0);
 export function dayBookings(dIso, withCancel = false) {
   return bookings().filter(b => b.data === dIso && (withCancel || active(b))).sort((a, b) => a.inicio.localeCompare(b.inicio));
@@ -304,13 +308,13 @@ export const tipsDe = (a, b = a) => db.all('caixas').filter(c => +c.tips > 0).ma
 export const somaTips = L => L.reduce((t, x) => t + x.valor, 0);
 export function stats(a, b) {
   const list = rangeBookings(a, b);
-  const pagas = list.filter(x => x.pago), faltas = list.filter(x => x.estado === 'falta');
+  const pagas = pagasEm(a, b), faltas = list.filter(x => x.estado === 'falta');
   const lTips = tipsDe(a, b), tips = somaTips(lTips);
   const fat = pagas.reduce((t, x) => t + paidValue(x), 0) + tips;
   const t = todayIso();
   const porFazer = list.filter(x => !x.pago && x.estado !== 'falta' && x.data >= t);
   const prev = fat + porFazer.reduce((s, x) => s + bTotal(x), 0);
-  const dias = new Set(pagas.map(x => x.data)).size;
+  const dias = new Set(pagas.map(diaPago)).size;
   const serv = {};
   pagas.forEach(x => (x.pago.itens || x.items).forEach(i => { const k = i.nome; serv[k] = serv[k] || { n: 0, v: 0 }; serv[k].n++; serv[k].v += +i.preco || 0; }));
   const metodos = {};

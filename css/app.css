@@ -841,3 +841,6 @@ button.day-hd{width:calc(100% + 28px);border:0;min-height:34px;align-items:cente
 .fc-v::before{content:'';position:absolute;inset:10px;border-radius:50%;border:1.5px solid var(--lav-b)}
 .fc-v .ic{position:relative}.fc-dia.ok .fc-v::before{background:var(--lav)}
 .fc-dia em{font-style:normal}
+/* teclado do iPhone aberto: as janelas cabem no que se vê acima dele (util.js) */
+#sheets.kb .sheet{top:var(--vv-t);bottom:auto;height:var(--vv-h)}
+#sheets.kb .sheet-pn{max-height:calc(100% - env(safe-area-inset-top, 0px) - 8px);padding-bottom:18px}

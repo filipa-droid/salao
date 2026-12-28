@@ -19,7 +19,7 @@ export function bookingActions(b) {
       <p><b>${h(dLong(b.data))} · ${b.inicio}–${toHM(M.bEnd(b))}</b></p>
       ${b.items.map((i, n) => `<div class="li"><span>${h(i.nome)}${M.pessoas(b).length > 1 ? `<small class="it-h">${h(M.nomeUm(M.pesItem(b, i)).split(' ')[0])}</small>` : ''}${b.items.some(x => x.desl != null) ? `<small class="it-h">${M.itemHoras(b.items)[n].map(m => toHM(toMin(b.inicio) + m)).join('–')}</small>` : ''}</span><span>${eur(b.pago ? (((b.pago.itens || [])[n] || {}).nome === i.nome ? b.pago.itens[n] : (b.pago.itens || []).find(x => x.nome === i.nome) || i).preco : i.preco)}</span></div>`).join('')}
       ${b.pago && b.pago.desconto ? `<div class="li"><span>Desconto</span><span>−${eur(b.pago.desconto)}</span></div>` : ''}
-      <div class="li tot"><span>${b.pago ? 'Recebido' : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
+      <div class="li tot"><span>${b.pago ? 'Recebido' + (b.pago.dia ? ' a ' + h(dLong(b.pago.dia)) : '') : 'Total'}</span><span>${eur(b.pago ? b.pago.total : M.bTotal(b))}</span></div>
       ${b.pago && b.pago.com && db.get('bookings', b.pago.com) ? `<p class="hint">Pago junto com ${h(M.whoName(db.get('bookings', b.pago.com)))}</p>` : ''}
       ${M.temFamSimples(b) ? `<p class="hint">${b.pago ? 'Pago por' : 'Paga'}: ${h(M.pagadores(b).map(M.nomeUm).join(' e '))}</p>` : ''}
       <p class="gs-tx" data-gst${temGasto(b) ? '' : ' hidden'}>${h(gastoTxt(b))}</p>
@@ -122,6 +122,7 @@ export function caixa(b, resto, editar) {
   const p = ant ? { metodo: ant.metodo || 'Dinheiro', desconto: +ant.desconto || 0 } : { metodo: 'Dinheiro', desconto: 0 };
   // outras marcações do mesmo agregado nesse dia, por receber (ex.: mãe e filha marcadas à parte): pagam-se juntas aqui
   const J = ant || resto ? [] : juntaveis(b).map(x => ({ b: x, on: true, it: x.items.map(i => ({ nome: i.nome, preco: +i.preco || 0 })), pvp: x.items.map(pvpDe) }));
+  const diaP = M.diaPago(ant ? b : { data: b.data }); // conta neste dia na caixa, nos relatórios e no fecho
   const pn = sheet(sheetHead((ant ? 'Editar pagamento · ' : 'Caixa · ') + M.whoName(b)) + `<div class="form">
     ${ant && !M.METODOS.includes(p.metodo) ? `<p class="hint">Estava como «${h(p.metodo)}». Escolhe como foi pago.</p>` : ''}
     ${resto ? `<p class="hint">Pagamento separado: só <b>${h(M.nomeUm(M.pessoas(b)[0]))}</b>. Fica por receber: ${h(M.whoName(resto))}, ${eur(M.bTotal(resto))}.</p>`
@@ -130,6 +131,7 @@ export function caixa(b, resto, editar) {
     ${J.length ? `<div class="fld"><label>Pagar também (mesma família, neste dia)</label><div class="chips" data-jun>${J.map((x, j) => `<button class="chip on" data-j="${j}">${h(M.whoName(x.b))} · ${x.b.inicio}</button>`).join('')}</div></div><div data-jits></div>` : ''}
     <div class="li in"><label for="cx-desc">Desconto</label><span><input id="cx-desc" inputmode="decimal" value="${money(p.desconto)}"> €</span></div>
     <div class="fld"><label>Pagamento</label><div class="chips" data-met>${M.METODOS.map(m => `<button class="chip${m === p.metodo ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>
+    <div class="fld"><label for="cx-dia">Dia em que recebeste</label><input type="date" id="cx-dia" value="${diaP}"><small class="hint" data-dia-h></small></div>
     <div class="li tot big"><span>Total</span><span data-tot></span></div>
     <button class="btn primary big" data-pay></button>
     ${!ant && !resto && M.pessoas(b).length > 1 ? '<button class="btn big" data-separar>Separar pagamento</button>' : ''}</div>`);
@@ -148,6 +150,9 @@ export function caixa(b, resto, editar) {
   q('[data-its]').innerHTML = it.map((i, k) => `<div class="li in"><label for="cx-${k}">${h(i.nome)}${M.pessoas(b).length > 1 ? ` <small class="muted">${h(M.nomeUm(M.pesItem(b, b.items[k])).split(' ')[0])}</small>` : ''}</label><span><input id="cx-${k}" data-k="${k}" inputmode="decimal" value="${pvp[k] ? '' : money(i.preco)}"${pvp[k] ? ` placeholder="${h(pvp[k])}"` : ''}> €</span></div>`).join('');
   q('[data-its]').addEventListener('input', e => { const k = e.target.dataset.k; if (k == null) return; it[+k].preco = num(e.target.value); upd(); });
   q('#cx-desc').addEventListener('input', e => { p.desconto = num(e.target.value); upd(); });
+  const dia = () => q('#cx-dia').value || b.data;
+  const diaH = () => { q('[data-dia-h]').textContent = dia() !== b.data ? 'A marcação é de ' + dLong(b.data) + ', mas o valor conta na caixa de ' + dLong(dia()) + '.' : ''; };
+  q('#cx-dia').addEventListener('change', diaH); diaH();
   q('[data-met]').onclick = e => { const m = e.target.closest('[data-m]'); if (!m) return; p.metodo = m.dataset.m; pn.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === m)); };
   q('[data-pay]').onclick = async () => {
     const falta = [...pn.querySelectorAll('[data-k],[data-jx]')].find(x => !x.value.trim());
@@ -155,7 +160,9 @@ export function caixa(b, resto, editar) {
     if (ant) {
       if (!M.METODOS.includes(p.metodo) && !(await confirmBox('Fica como «' + p.metodo + '»?', 'Fica assim'))) return;
       const n = Object.assign({}, ant, { metodo: p.metodo, itens: it, desconto: p.desconto, total: Math.round(tot() * 100) / 100 });
-      b.pago = n; await db.put('bookings', b);
+      M.poeDia(n, dia(), b.data); b.pago = n; await db.put('bookings', b);
+      // pagas juntas: o dia é o mesmo para todas
+      if (dia() !== diaP) for (const id of ant.junto || []) { const x = db.get('bookings', id); if (x && x.pago && x.pago.com === b.id) { M.poeDia(x.pago, dia(), x.data); await db.put('bookings', x); } }
       toast('Pagamento corrigido · ' + eur(n.total) + ' · ' + p.metodo); pn.close(); return;
     }
     const em = new Date().toISOString(), Jon = J.filter(x => x.on), r2 = v => Math.round(v * 100) / 100;
@@ -163,13 +170,14 @@ export function caixa(b, resto, editar) {
     // o desconto fica na que abriste; se for maior do que os serviços dela, o resto desconta nas outras (a soma é sempre o total recebido)
     const desc = Jon.length ? Math.min(p.desconto, soma(it)) : p.desconto; let sobra = r2(p.desconto - desc);
     b.pago = { metodo: p.metodo, itens: it, desconto: r2(desc), total: r2(Math.max(0, soma(it) - desc)), em };
+    M.poeDia(b.pago, dia(), b.data);
     if (so) b.pago.proprio = true;
     if (Jon.length) b.pago.junto = Jon.map(x => x.b.id);
     if (b.estado === 'pre' || b.estado === 'falta') b.estado = 'marcada';
     await db.put('bookings', b);
     for (const x of Jon) {
       const dx = r2(Math.min(sobra, soma(x.it))); sobra = r2(sobra - dx);
-      x.b.pago = { metodo: p.metodo, itens: x.it, desconto: dx, total: r2(soma(x.it) - dx), em, com: b.id };
+      x.b.pago = { metodo: p.metodo, itens: x.it, desconto: dx, total: r2(soma(x.it) - dx), em, com: b.id }; M.poeDia(x.b.pago, dia(), x.b.data);
       if (x.b.estado === 'pre' || x.b.estado === 'falta') x.b.estado = 'marcada';
       await db.put('bookings', x.b);
     }

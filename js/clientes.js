@@ -530,7 +530,7 @@ function histLigar(el, key, hist, redraw, c, membros = [], daqui = p => p.client
     const lim = f.tudo || on ? 300 : 5; // sem filtros, só as 5 mais recentes; «Ver todas» mostra o resto
     q('[data-hlist]').innerHTML = (L.length ? L.slice(0, lim).map(b => { const e = estadoDe(b); return `<button class="hrow" data-bk="${b.id}">
         <span class="hd"><b>${h(dShort(b.data))}</b><small>${b.inicio}</small></span>
-        <span class="hs">${comFam ? `<i class="quem${b.famId || b.clientId !== c.id ? ' f' : ''}">${h(quem(b))}</i>` : ''}${h(M.servDe(b, meu) || '—')}${b.pago && b.pago.em ? `<small>Pago${h(porQuem(b))} ${h(dShort(iso(new Date(b.pago.em))))} · ${h(b.pago.metodo || '')}${h(inclui(b))}</small>` : ''}</span>
+        <span class="hs">${comFam ? `<i class="quem${b.famId || b.clientId !== c.id ? ' f' : ''}">${h(quem(b))}</i>` : ''}${h(M.servDe(b, meu) || '—')}${b.pago && b.pago.em ? `<small>Pago${h(porQuem(b))} ${h(dShort(b.pago.dia || iso(new Date(b.pago.em))))} · ${h(b.pago.metodo || '')}${h(inclui(b))}</small>` : ''}</span>
         <span class="hv"><b>${eur(M.valorDe(b, paga(b)))}</b><small class="est e-${e}">${EST[e]}</small></span></button>`; }).join('')
       : `<p class="muted">Nenhuma marcação${on ? ' com estes filtros' : ''}.</p>`)
       + (!on && L.length > 5 ? `<button class="link" data-htudo>${f.tudo ? 'Ver só as 5 mais recentes' : 'Ver todas (' + L.length + ')'}</button>` : '')

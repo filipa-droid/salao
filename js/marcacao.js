@@ -65,7 +65,8 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       <div class="fld"><label for="f-pdat">Data de pagamento</label><input type="date" id="f-pdat" data-ph="No dia da marcação"></div></div>`
     : pg ? `<div class="paged"><div class="row2"><div class="fld"><label for="f-pval">Valor pago (€)</label><input id="f-pval" inputmode="decimal" value="${money(pg.total)}"${Math.abs(pg.total - somaIt()) > 0.005 ? ' data-mao="1"' : ''}></div>
       <div class="fld"><label for="f-pmet">Pagamento</label><select id="f-pmet">${mets.map(m => `<option${m === pg.metodo ? ' selected' : ''}>${h(m)}</option>`).join('')}</select></div></div>
-      <p class="hint">Já está paga. O valor acompanha as alterações que fizeres; a data do pagamento fica a mesma.</p></div>`
+      <div class="fld"><label for="f-pdat">Dia em que recebeste</label><input type="date" id="f-pdat" data-ph="No dia da marcação" value="${pg.dia || ''}"></div>
+      <p class="hint">Já está paga. O valor acompanha as alterações que fizeres e conta no dia em que recebeste.</p></div>`
     : `<label class="check"><input type="checkbox" id="f-pre"${b.estado === 'pre' ? ' checked' : ''}> Pré-marcação <small>(por confirmar com a cliente)</small></label>`}
     ${edit || passada ? '' : `<div class="fld"><label for="f-rep">Repetir</label><select id="f-rep"><option value="">Não repete</option><option value="7">Todas as semanas</option><option value="14">De 2 em 2 semanas</option><option value="21">De 3 em 3 semanas</option><option value="28">De 4 em 4 semanas</option><option value="35">De 5 em 5 semanas</option><option value="42">De 6 em 6 semanas</option><option value="49">De 7 em 7 semanas</option><option value="56">De 8 em 8 semanas</option><option value="63">De 9 em 9 semanas</option><option value="70">De 10 em 10 semanas</option><option value="77">De 11 em 11 semanas</option><option value="84">De 12 em 12 semanas (3 meses)</option></select></div>
     <div class="fld" data-atebox hidden><label for="f-ate">Até</label><input type="date" id="f-ate" value="${st.ate}"></div>`}
@@ -210,11 +211,13 @@ export function bookingForm({ data, inicio, clientId, famId, edit, passada, nota
       if (e === 'concluida') {
         const tot = b.items.reduce((t, i) => t + i.preco, 0), v = q('#f-pval').value.trim() ? num(q('#f-pval').value) : tot;
         b.pago = { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100, em: (q('#f-pdat').value || b.data) + 'T' + b.inicio + ':00', manual: true };
+        M.poeDia(b.pago, q('#f-pdat').value, b.data);
       }
       b.manual = true;
     } else if (pg) {
       const tot = somaIt(), v = q('#f-pval').value.trim() ? num(q('#f-pval').value) : tot;
-      b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100 }); // `em` fica: editar não muda a data em que pagou
+      b.pago = Object.assign({}, b.pago, { metodo: q('#f-pmet').value, itens: b.items.map(i => ({ nome: i.nome, preco: i.preco })), desconto: Math.max(0, Math.round((tot - v) * 100) / 100), total: Math.round(v * 100) / 100 }); // `em` fica: é quando se registou
+      M.poeDia(b.pago, q('#f-pdat').value, b.data);
     } else b.estado = q('#f-pre').checked ? 'pre' : (b.estado === 'pre' ? 'marcada' : (b.estado || 'marcada'));
     b.notas = q('#f-notas').value.trim();
     const agora = edit && db.get('bookings', edit.id); if (agora) { if (agora.gasto) b.gasto = agora.gasto; else delete b.gasto; } // pode ter mudado no outro aparelho

@@ -117,7 +117,7 @@ function renderDay(el, d) {
   const { ini, fim, abre, fecha, vIni, vFim } = hours([d]);
   const todas = M.agendaDay(d), esc = todas.filter(b => b.oculta), list = verOcultas ? todas : todas.filter(b => !b.oculta);
   const blocks = M.dayBlocks(d);
-  const tips = M.somaTips(M.tipsDe(d)), rec = list.reduce((t, b) => t + M.paidValue(b), 0) + tips;
+  const tips = M.somaTips(M.tipsDe(d)), rec = M.pagasEm(d).reduce((t, b) => t + M.paidValue(b), 0) + tips;
   const notas = db.all('notes').filter(n => n.data === d && !n.feita).length;
   el.innerHTML = `<header class="scr-hd">
     <div class="ttl"><label class="date-pick"><h1>${h(dWeek(d))}</h1><input type="date" data-pick value="${d}" aria-label="Escolher dia"></label>

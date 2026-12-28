@@ -185,6 +185,23 @@ export function sheet(html, { onClose, wide, livre } = {}) {
   setTimeout(() => { const f = pn.querySelector('[autofocus]'); if (f) f.focus(); }, 260);
   return pn;
 }
+// iPhone: com o teclado aberto o iOS empurrava a janela para cima e o início ficava fora do ecrã, sem se poder rolar até lá.
+// Enquanto o teclado está aberto, as janelas ocupam só a parte visível, acima dele.
+if (typeof window !== 'undefined' && window.visualViewport) {
+  const vv = window.visualViewport, ajusta = e => {
+    const r = document.getElementById('sheets'); if (!r) return;
+    const escreve = document.activeElement && document.activeElement.matches('input, textarea, select');
+    const kb = escreve && vv.scale < 1.05 && document.documentElement.clientHeight - vv.height > 120, antes = r.classList.contains('kb');
+    r.classList.toggle('kb', kb);
+    if (!kb) return;
+    r.style.setProperty('--vv-t', Math.max(0, vv.offsetTop) + 'px'); r.style.setProperty('--vv-h', vv.height + 'px');
+    const a = document.activeElement; // o campo onde se escreve fica à vista ao abrir o teclado
+    if ((!antes || e.type === 'resize') && a && r.contains(a)) requestAnimationFrame(() => a.scrollIntoView({ block: 'center' }));
+  };
+  vv.addEventListener('resize', ajusta); vv.addEventListener('scroll', ajusta);
+  // ao fechar o teclado o iOS nem sempre avisa do tamanho final: sem campo ativo, a janela volta logo ao normal
+  document.addEventListener('focusout', e => [60, 500].forEach(t => setTimeout(() => ajusta(e), t)));
+}
 // Esc fecha a janela de cima (as listas de horas e as pesquisas tratam do seu próprio Esc primeiro)
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('.tpop')) return;
