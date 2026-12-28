@@ -5,7 +5,7 @@ import * as S from './stock.js';
 import { buildFecho, tots } from './contab.js';
 import { diasDe } from './fecho.js';
 import { conta, pConta, destinos } from './destinos.js';
-import { calcula, oQue } from './depositos.js';
+import { calcula, oQue, soma } from './depositos.js';
 import { go } from './app.js';
 import { novoPdf } from './pdf.js';
 import { eur, sheet, sheetHead, toast, h, download, dLong, dShort, dWeek, periodYM, iso } from './util.js';
@@ -49,6 +49,7 @@ export function fechoPdf(F) {
   if (F.dep) {
     const x = calcula(F), U = x.C.filter(c => c.s.length || c.e.length);
     if (U.length) { d.seccao('Depósitos'); U.forEach((c, i) => { d.linha(c.c.nome, oQue(c), { neg: true, traco: i > 0 }); c.s.forEach(y => d.linha(y.nome, eur(y.v), { rec: 12, tam: 9 })); c.e.forEach(y => d.linha('Já recebido em ' + y.m, '− ' + eur(y.v), { rec: 12, tam: 9 })); });
+      const t = soma(x); d.linha('Total distribuído', eur(t.t), { neg: true, traco: true }); d.linha('Recebido', eur(t.rec)); d.linha('Diferença', (t.dif < 0 ? '− ' : t.dif > 0 ? '+ ' : '') + eur(Math.abs(t.dif)));
       if (x.semS.length) d.linha('Sem conta escolhida', eur(x.semS.reduce((a, y) => a + y.v, 0)), { traco: true }); }
   }
   const inf = (F.sec.find(s => s.k === 'var') || {}).info;
