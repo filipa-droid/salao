@@ -342,8 +342,14 @@ function patchQtd(p, x) {
   if (uso) n.uso = uso; else delete n.uso;
   return n;
 }
+// O campo tem de estar na página: solto, o WebKit das apps nativas deita-o fora com a janela de escolher aberta e o ficheiro não chega
+function campoFicheiro() {
+  document.querySelectorAll('body > input[data-ficheiro]').forEach(x => x.remove());
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.hidden = true; inp.dataset.ficheiro = '';
+  document.body.append(inp); return inp;
+}
 export function importarProdutos() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  const inp = campoFicheiro();
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
     let d; try { d = JSON.parse(await f.text()); } catch (e) { toast('Este ficheiro não é uma lista de produtos'); return; }
@@ -514,7 +520,7 @@ function achaProduto(x) {
   return M.length === 1 ? M[0] : null;
 }
 export function importarCompra() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  const inp = campoFicheiro();
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
     let d; try { d = JSON.parse(await f.text()); } catch (e) { d = null; }
